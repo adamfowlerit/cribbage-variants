@@ -1,0 +1,50 @@
+// Plays whole games against the locally running server with two "human" sockets and one bot.
+import WebSocket from 'ws';
+import assert from 'node:assert/strict';
+const base = process.argv[2] || 'ws://127.0.0.1:8787';
+const http = base.replace('ws', 'http');
+async function game(cfg, label) {
+  const { code } = await (await fetch(http + '/api/new')).json();
+  const mk = (id, name, create) => new Promise((res) => {
+    const ws = new WebSocket(`${base}/ws?room=${code}`); const c = { ws, id, name, S: null, errs: [] };
+    ws.on('open', () => { ws.send(JSON.stringify({ t: 'join', id, name, create })); });
+    ws.on('message', (d) => { const m = JSON.parse(d); if (m.t === 'error') c.errs.push(m.msg); else { c.S = m; c.on && c.on(m); } if (!c.done) { c.done = true; res(c); } });
+  });
+  // joining a room that does not exist is refused
+  const ghost = await mk('ghost-12345678', 'Ghost', false); assert.ok(ghost.errs[0].includes('No room')); ghost.ws.close();
+  const a = await mk('aaaaaaaa-1111', 'Adam', true);
+  const b = await mk('bbbbbbbb-2222', 'Sam', false);
+  const send = (c, o) => c.ws.send(JSON.stringify(o));
+  send(b, { t: 'start' }); // non-host cannot start
+  send(a, { t: 'addBot' }); send(a, { t: 'config', cfg }); send(a, { t: 'start' });
+  let hands = 0;
+  const act = (c) => (m) => {
+    const g = m.game; if (!g) return;
+    // hidden information: a view never contains another player's cards during play
+    assert.ok(!('deck' in g) && !('crib' in g));
+    if (g.phase !== 'pick' || g.me !== g.dealer) assert.equal(g.side, null);
+    const key = g.handNo + g.phase + (g.peg ? g.peg.table.length : '') + g.ready.length + (g.need ? 'n' : '');
+    if (c.last === key) return; c.last = key;
+    if (g.phase === 'discard' && g.need) send(c, { t: 'discard', crib: g.hand.slice(0, g.need.crib), side: g.need.side ? g.hand[g.need.crib] : undefined });
+    else if (g.phase === 'pick' && g.side) send(c, { t: 'pick', card: g.side[0] });
+    else if (g.phase === 'peg' && g.peg.turn === g.me) { assert.ok(g.playable.length > 0, 'has a playable card on own turn'); send(c, { t: 'play', card: g.playable[0] }); }
+    else if (g.phase === 'show' && !g.ready.includes(g.me)) { if (c === a) hands = g.handNo; send(c, { t: 'ready' }); }
+  };
+  a.on = act(a); b.on = act(b);
+  if (a.S) a.on(a.S); if (b.S) b.on(b.S);
+  const t0 = Date.now();
+  await new Promise((res, rej) => { const h = setInterval(() => { if (a.S.game && a.S.game.over) { clearInterval(h); res(); } if (Date.now() - t0 > 240000) { clearInterval(h); rej(new Error(label + ' timed out in phase ' + (a.S.game && a.S.game.phase) + ' hand ' + (a.S.game && a.S.game.handNo))); } }, 200); });
+  assert.ok(b.errs.some((e) => /host/.test(e)), 'non-host start refused');
+  assert.equal(a.errs.length, 0, 'host saw no errors: ' + a.errs.join('; '));
+  // reconnect keeps the seat and state
+  b.ws.close(); await new Promise((r) => setTimeout(r, 300));
+  const b2 = await mk('bbbbbbbb-2222', 'Sam', false);
+  assert.equal(b2.S.game.me, 1); assert.ok(b2.S.game.over);
+  const g = a.S.game;
+  console.log(`${label}: finished in ${hands + 1} hands, scores ${g.players.map((p) => p.name + ' ' + p.score).join(', ')}, winner ${g.winners.map((i) => g.players[i].name).join('+')}${g.sudden ? ' (sudden end)' : ''}`);
+  a.ws.close(); b2.ws.close();
+}
+await game({ mode: 'standard', target: 61, mods: { steal: true, trump: true, royal: true, springs: true } }, 'standard + steal/trump/royal/springs');
+await game({ mode: 'nine', target: 121, mods: { jokers: true, poker: true, open: true } }, 'nine-card + jokers/poker/open');
+console.log('ws tests passed');
+process.exit(0);

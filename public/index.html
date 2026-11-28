@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cribbage Variants</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%2314532d%22/%3E%3Ccircle cx=%228%22 cy=%228%22 r=%223%22 fill=%22%23f2c14e%22/%3E%3C/svg%3E">
+<style>
+:root{--felt:#14532d;--felt2:#0f3d22;--ink:#f5f1e6;--dim:#b9c9bd;--gold:#f2c14e;--card:#fbf8ef;--red:#c0392b;--black:#1b1b1b;--panel:rgba(0,0,0,.28);--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:linear-gradient(180deg,var(--felt),var(--felt2) 600px) var(--felt2);-webkit-tap-highlight-color:transparent}
+#app{max-width:980px;margin:0 auto;padding:12px 12px calc(20px + env(safe-area-inset-bottom))}
+h1{font-size:1.5rem;margin:.2em 0 .1em;letter-spacing:.02em}
+h2{font-size:1.05rem;margin:0 0 .5em;color:var(--gold);font-weight:600}
+p{margin:.3em 0}
+.sub{color:var(--dim);font-size:.9rem}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1 1 auto}
+input[type=text],select{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:var(--ink);min-width:0}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:10px 16px;background:var(--gold);color:#2b2100;font-weight:600}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}
+button.small{padding:5px 10px;font-size:.85rem}
+button:disabled{opacity:.45;cursor:default}
+.code{font:700 1.6rem/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.18em;color:var(--gold)}
+.seat{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.2);margin:6px 0}
+.tag{font-size:.72rem;padding:2px 7px;border-radius:99px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.tag.gold{color:#2b2100;background:var(--gold);border-color:var(--gold);font-weight:700}
+.tag.off{color:#ffb4a8;border-color:#ffb4a8}
+.opt{display:flex;gap:10px;padding:9px 4px;border-top:1px solid var(--line);align-items:flex-start}
+.opt:first-of-type{border-top:0}
+.opt input{margin-top:4px;width:18px;height:18px;flex:none}
+.opt b{display:block}
+.opt.disabled{opacity:.45}
+.scores{display:grid;gap:6px}
+.sc{display:grid;grid-template-columns:minmax(90px,1.1fr) 3fr auto;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.2);border:1px solid transparent}
+.sc.act{border-color:var(--gold)}
+.sc .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:10px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--gold);border-radius:99px;transition:width .4s}
+.num{font:700 1.05rem ui-monospace,Menlo,Consolas,monospace;min-width:3ch;text-align:right}
+.cards{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end}
+.card{position:relative;width:clamp(44px,12.5vw,68px);aspect-ratio:5/7;border-radius:8px;background:var(--card);color:var(--black);border:1px solid #cfc8b4;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;box-shadow:0 2px 5px rgba(0,0,0,.35);line-height:1;flex:none}
+.card .r{font-size:clamp(1rem,4.2vw,1.45rem)}
+.card .s{font-size:clamp(1.1rem,4.6vw,1.6rem)}
+.card.red{color:var(--red)}
+.card.jk{color:#6b3fa0}
+.card.jk .r{font-size:.62rem;letter-spacing:.05em}
+.card.sm{width:clamp(34px,9vw,46px);border-radius:6px}
+.card.sm .r{font-size:.9rem}.card.sm .s{font-size:1rem}
+.card:disabled{opacity:1;cursor:default}
+.card.dim,.card.dim:disabled{opacity:.4}
+.card.sm.jk .r{font-size:.42rem;letter-spacing:0}
+.card.sel{transform:translateY(-10px);outline:3px solid var(--gold)}
+.card.can{outline:2px solid var(--gold)}
+.card .bd{position:absolute;top:-9px;left:50%;transform:translateX(-50%);font-size:.6rem;background:var(--gold);color:#2b2100;border-radius:4px;padding:1px 4px;white-space:nowrap}
+.card .who{position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);font-size:.6rem;background:#0b2a17;color:var(--ink);border-radius:4px;padding:1px 4px;white-space:nowrap;max-width:60px;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.back{background:repeating-linear-gradient(45deg,#7a1f2b,#7a1f2b 5px,#8f2a37 5px,#8f2a37 10px);border-color:#5c1620}
+.mid{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start}
+.count{font:700 2rem/1 ui-monospace,Menlo,Consolas,monospace;color:var(--gold)}
+.prompt{font-weight:600;font-size:1.05rem;padding:8px 0}
+.log{font-size:.82rem;color:var(--dim);max-height:9.5em;overflow:auto}
+.log div{padding:1px 0}
+.showhand{padding:8px 0;border-top:1px solid var(--line)}
+.showhand:first-of-type{border-top:0}
+.parts{font-size:.88rem;color:var(--dim)}
+.tot{font-weight:700;color:var(--gold)}
+.win{font-size:1.3rem;font-weight:700;color:var(--gold)}
+#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#3a0d0d;color:#ffd9d2;padding:10px 16px;border-radius:8px;border:1px solid #7a2b2b;max-width:90vw;display:none;z-index:5}
+#conn{font-size:.8rem;color:#ffb4a8;min-height:1.2em}
+dialog{background:#0f3d22;color:var(--ink);border:1px solid var(--line);border-radius:12px;max-width:min(640px,92vw);padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+@media (max-width:560px){.mid{grid-template-columns:1fr}.sc{grid-template-columns:minmax(80px,1fr) 2fr auto}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" role="alert"></div>
+<dialog id="rules"><div id="rulesBody"></div><p style="text-align:right;margin-top:12px"><button onclick="document.getElementById('rules').close()">Close</button></p></dialog>
+<script>
+'use strict';
+const MODES = {
+  standard: ['Standard', '2 players: 6 cards each, 2 to the crib. 3 or 4 players: 5 cards each, 1 to the crib (with 3 players one card is dealt to the crib). The count goes to 31.'],
+  nine: ['Nine-card', '9 cards each. Discard 3: 2 to the crib and 1 to the side. The dealer picks the starter from the side cards. The count goes to 51, with 2 points at 15, 31 and 51. A flush needs 5 or more cards of one suit (1 point each, plus 1 if the starter matches).'],
+};
+const MODS = [
+  ['steal', 'Crib Steal', 'A non-dealer whose hand scores 0 steals the crib, or loses 19 if the crib is 0. If the dealer’s hand scores 0 the crib counts double, and any other zero hand loses double. If the dealer’s own crib is 0 they flip the top card: red adds its rank, black subtracts it. If the dealer’s hand and crib are both 0 the game ends and the best non-dealer wins. Scores cannot go below 0.', true],
+  ['open', 'Open Crib', 'Everyone’s crib discards are shown face up once they are all in.'],
+  ['trump', 'Trump Starter', 'The starter’s suit is trump. A flush in trump scores double. Hitting 15, 31 or the count limit with a trump card pegs 1 extra.'],
+  ['doublecut', 'Double Cut', 'Two starters are cut. Each hand and the crib score with whichever starter is better. Pegging uses the first one for trump.', true],
+  ['jokers', 'Jokers Wild', 'Two jokers join the deck. In the show a joker counts as whichever card scores most. In pegging it copies the card played before it, which makes a pair. Led first, it counts 0.'],
+  ['springs', 'Springs & Pits', 'Land exactly on a multiple of 11 and spring forward 5. Land exactly on a multiple of 13 and fall back 5.'],
+  ['royal', 'Royal Decrees', 'Playing a King skips the next player. Playing a Queen reverses the play order (3 or 4 players).'],
+  ['poker', 'Poker Bonus', 'In the show: full house +4, four of a kind +8, straight flush (5 in a row in one suit) +10. Only the highest counts.'],
+  ['lowball', 'Lowball', 'When anyone reaches the target the game ends and the lowest score wins.'],
+  ['goalposts', 'Moving Goalposts', 'Each hand the count limit is 21, 31 or 41, chosen at random.', true],
+];
+const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+let pid = store.get('crib.pid');
+if (!pid) { pid = (crypto.randomUUID ? crypto.randomUUID() : 'p-' + Math.random().toString(36).slice(2) + Date.now().toString(36)); store.set('crib.pid', pid); }
+let myName = store.get('crib.name') || '';
+let ws = null, S = null, code = null, wantCreate = false, sel = {}, selKey = '', retry = null, closedByUser = false;
+
+function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = 'none'), 3500); }
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+function connect() {
+  closedByUser = false;
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws?room=${code}`);
+  ws.onopen = () => { setConn(''); send({ t: 'join', id: pid, name: myName, create: wantCreate }); };
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.t === 'error') { toast(m.msg); if (m.fatal) { closedByUser = true; ws.close(); code = null; S = null; history.replaceState(null, '', location.pathname); render(); } return; }
+    if (m.t === 'state') { S = m; wantCreate = false; if (location.hash !== '#' + m.code) history.replaceState(null, '', '#' + m.code); render(); }
+  };
+  ws.onclose = () => { if (closedByUser || !code) return; setConn('Connection lost. Reconnecting…'); clearTimeout(retry); retry = setTimeout(connect, 1500); };
+}
+function setConn(t) { const c = $('conn'); if (c) c.textContent = t; }
+
+function cardHtml(c, cls = '', extra = '', attrs = '') {
+  if (c[0] === 'X') return `<button class="card jk ${cls}" data-c="${c}" ${attrs}><span class="s">★</span><span class="r">JOKER</span>${extra}</button>`;
+  const r = c[0] === 'T' ? '10' : c[0], red = c[1] === 'H' || c[1] === 'D';
+  return `<button class="card ${red ? 'red' : ''} ${cls}" data-c="${c}" ${attrs} aria-label="${r} of ${{ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' }[c[1]]}"><span class="r">${r}</span><span class="s">${SUIT[c[1]]}</span>${extra}</button>`;
+}
+const cardText = (c) => (c[0] === 'X' ? 'Joker' : (c[0] === 'T' ? '10' : c[0]) + SUIT[c[1]]);
+const backHtml = (n) => Array.from({ length: n }, () => '<span class="card sm back"></span>').join('');
+
+function render() {
+  const app = $('app');
+  if (!code || !S) return (app.innerHTML = homeHtml());
+  app.innerHTML = S.game ? tableHtml() : lobbyHtml();
+}
+
+function homeHtml() {
+  const pre = (location.hash || '').replace('#', '').toUpperCase().slice(0, 4);
+  return `<h1>Cribbage Variants</h1><p class="sub">2 to 4 players. Bots can fill empty seats.</p>
+  <div class="panel"><h2>Your name</h2><input type="text" id="name" maxlength="16" value="${esc(myName)}" placeholder="Name" style="width:100%"></div>
+  <div class="panel"><h2>New table</h2><button data-a="create">Create a table</button></div>
+  <div class="panel"><h2>Join a table</h2><div class="row"><input type="text" id="joincode" maxlength="4" placeholder="CODE" value="${esc(pre)}" style="width:7em;text-transform:uppercase;letter-spacing:.2em"><button data-a="join">Join</button></div></div>
+  <div id="conn"></div>`;
+}
+
+function lobbyHtml() {
+  const host = S.host === S.you, cfg = S.cfg, nine = cfg.mode === 'nine';
+  const seats = S.seats.map((x, i) => `<div class="seat"><span class="grow">${esc(x.name)}</span>${x.you ? '<span class="tag gold">You</span>' : ''}${x.bot ? '<span class="tag">Bot</span>' : ''}${!x.on ? '<span class="tag off">Offline</span>' : ''}${host && !x.you ? `<button class="ghost small" data-a="remove" data-i="${i}">Remove</button>` : ''}</div>`).join('');
+  const dis = host ? '' : 'disabled';
+  const modes = Object.entries(MODES).map(([k, v]) => `<label class="opt"><input type="radio" name="mode" value="${k}" ${cfg.mode === k ? 'checked' : ''} ${dis}><span><b>${v[0]}</b><span class="sub">${v[1]}</span></span></label>`).join('');
+  const mods = MODS.map(([k, n, d, stdOnly]) => { const off = stdOnly && nine; return `<label class="opt ${off ? 'disabled' : ''}"><input type="checkbox" data-mod="${k}" ${cfg.mods[k] ? 'checked' : ''} ${dis} ${off ? 'disabled' : ''}><span><b>${n}${stdOnly ? ' <span class="tag">Standard only</span>' : ''}</b><span class="sub">${d}</span></span></label>`; }).join('');
+  return `<div class="row"><h1 class="grow">Cribbage Variants</h1><button class="ghost small" data-a="leave">Leave</button></div>
+  <div class="panel"><div class="row"><div class="grow"><div class="sub">Table code</div><div class="code">${esc(S.code)}</div></div><button class="ghost" data-a="copy">Copy invite link</button></div></div>
+  <div class="panel"><h2>Seats (${S.seats.length} of 4)</h2>${seats}
+    ${host ? `<div class="row" style="margin-top:8px"><button class="ghost" data-a="addbot" ${S.seats.length >= 4 ? 'disabled' : ''}>Add a bot</button><span class="grow"></span><button data-a="start" ${S.seats.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p class="sub">Waiting for the host to start the game.</p>'}</div>
+  <div class="panel"><h2>Game</h2>${modes}
+    <div class="opt"><span class="grow"><b>Play to</b></span><select id="target" ${dis}>${[61, 121, 241].map((t) => `<option ${cfg.target === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+  <div class="panel"><h2>Variants</h2>${host ? '' : '<p class="sub">Only the host can change these.</p>'}${mods}</div><div id="conn"></div>`;
+}
+
+function rulesHtml(cfg) {
+  const on = MODS.filter(([k]) => cfg.mods[k]);
+  return `<h2>${MODES[cfg.mode][0]} to ${cfg.target}</h2><p class="sub">${MODES[cfg.mode][1]}</p>` + (on.length ? on.map(([k, n, d]) => `<p><b>${n}.</b> <span class="sub">${d}</span></p>`).join('') : '<p class="sub">No variants switched on.</p>');
+}
+
+function tableHtml() {
+  const g = S.game, me = g.me, n = g.players.length, host = S.host === S.you;
+  const key = g.handNo + ':' + g.phase;
+  if (key !== selKey) { sel = {}; selKey = key; }
+  const acting = (i) => (g.phase === 'discard' ? !g.players[i].discarded : g.phase === 'pick' ? i === g.dealer : g.phase === 'peg' ? g.peg.turn === i : false);
+  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm">${esc(p.name)} ${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num">${p.score}</div></div>`).join('');
+
+  let prompt = '', action = '';
+  if (g.over) {
+    const w = g.winners.map((i) => esc(g.players[i].name));
+    prompt = `<div class="win">${g.winners.length > 1 ? 'Tie: ' + w.join(' and ') : w[0] + ' wins!'}</div>${g.sudden ? '<p class="sub">Sudden end: the dealer’s hand and crib both scored 0.</p>' : ''}`;
+    action = host ? '<button data-a="lobby">Back to the lobby</button>' : '<p class="sub">Waiting for the host.</p>';
+  } else if (g.phase === 'discard') {
+    if (g.need) {
+      const cr = Object.values(sel).filter((v) => v === 'crib').length, sd = Object.values(sel).filter((v) => v === 'side').length;
+      prompt = g.need.side ? `Tap once for the crib (${cr}/${g.need.crib}), twice for the side card (${sd}/1).` : `Choose ${g.need.crib} card${g.need.crib > 1 ? 's' : ''} for ${g.dealer === me ? 'your' : esc(g.players[g.dealer].name) + '’s'} crib.`;
+      action = `<button data-a="discard" ${cr === g.need.crib && sd === g.need.side ? '' : 'disabled'}>Discard</button>`;
+    } else prompt = 'Waiting for the other players to discard.';
+  } else if (g.phase === 'pick') {
+    prompt = g.side ? 'You are the dealer. Pick the starter from the side cards.' : `${esc(g.players[g.dealer].name)} is picking the starter.`;
+  } else if (g.phase === 'peg') {
+    prompt = g.peg.turn === me ? 'Your turn. Play a card.' : `${esc(g.players[g.peg.turn].name)} to play.`;
+  } else if (g.phase === 'show') {
+    const humans = S.seats.filter((x) => !x.bot && x.on).length;
+    const iAm = g.ready.includes(me);
+    action = me >= 0 ? `<button data-a="ready" ${iAm ? 'disabled' : ''}>${iAm ? 'Waiting for the others' : 'Next hand'}</button> <span class="sub">${g.ready.filter((i) => !g.players[i].bot).length} of ${humans} ready</span>` : '';
+  }
+
+  const starters = [g.starter, g.starter2].filter(Boolean);
+  const mid = `<div><div class="sub">Starter</div><div class="cards">${starters.length ? starters.map((c) => cardHtml(c, '', '', 'disabled')).join('') : '<span class="card back"></span>'}</div>
+      <div class="sub" style="margin-top:10px">Crib (${g.cribCount})${g.phase === 'pick' || g.sideCount && g.phase === 'discard' ? ` · Side (${g.sideCount})` : ''}</div>
+      <div class="cards">${g.openCrib ? g.openCrib.map((x) => x.cards.map((c) => cardHtml(c, 'sm', `<span class="who">${esc(g.players[x.p].name)}</span>`, 'disabled')).join('')).join('') + backHtml(g.cribCount - g.openCrib.reduce((a, x) => a + x.cards.length, 0)) : backHtml(g.cribCount)}</div></div>
+    <div>${g.peg && g.phase === 'peg' ? `<div class="row"><div><div class="sub">Count</div><div class="count">${g.peg.count}<span class="sub"> / ${g.limit}</span></div></div>${g.cfg.mods.royal && n > 2 ? `<span class="tag">Order ${g.peg.dir > 0 ? '→' : '←'}</span>` : ''}</div>
+      <div class="cards" style="margin-top:10px;min-height:70px;padding-bottom:10px">${g.peg.seq.map((e) => cardHtml(e.card, 'sm', `<span class="who">${esc(g.players[e.p].name)}</span>`, 'disabled')).join('')}</div>` : ''}
+      ${g.side ? `<div class="sub">Side cards</div><div class="cards">${g.side.map((c) => cardHtml(c, 'can', '', 'data-a="pick"')).join('')}</div>` : ''}
+      <div class="sub" style="margin-top:6px">${g.players.map((p, i) => (i === me ? '' : `${esc(p.name)}: ${p.cards} card${p.cards === 1 ? '' : 's'}`)).filter(Boolean).join(' · ')}</div></div>`;
+
+  let hand = '';
+  if (me >= 0 && g.hand.length) {
+    const myTurn = g.phase === 'peg' && g.peg.turn === me;
+    hand = `<div class="panel"><div class="sub">Your hand</div><div class="cards" style="padding-top:12px">${g.hand.map((c) => {
+      if (g.phase === 'discard' && g.need) return cardHtml(c, sel[c] ? 'sel' : '', sel[c] ? `<span class="bd">${sel[c] === 'crib' ? 'CRIB' : 'SIDE'}</span>` : '', 'data-a="sel"');
+      if (myTurn) return g.playable.includes(c) ? cardHtml(c, 'can', '', 'data-a="play"') : cardHtml(c, 'dim', '', 'disabled');
+      return cardHtml(c, '', '', 'disabled');
+    }).join('')}</div></div>`;
+  }
+
+  let show = '';
+  if (g.show) {
+    const line = (title, h) => `<div class="showhand"><div class="row"><b class="grow">${title}</b><span class="tot">${h.total}</span></div><div class="cards" style="margin:6px 0">${h.cards.map((c) => cardHtml(c, 'sm', '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(h.starter, 'sm', '<span class="who">starter</span>', 'disabled')}</div><div class="parts" style="padding-top:6px">${h.parts.length ? h.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}${h.wild && h.wild.length ? ` · Joker counted as ${h.wild.map(cardText).join(', ')}` : ''}</div></div>`;
+    show = `<div class="panel"><h2>The show</h2>${g.show.hands.map((h) => line(esc(g.players[h.p].name), h)).join('')}${line(`Crib (${esc(g.players[g.dealer].name)})`, g.show.crib)}
+      ${g.show.crib.flip ? `<div class="row"><span class="sub">Top card:</span>${cardHtml(g.show.crib.flip, 'sm', '', 'disabled')}</div>` : ''}
+      ${g.show.crib.notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
+  }
+
+  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}${g.cfg.mods.lowball ? ' · Lowball' : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
+  <div id="conn"></div>
+  <div class="panel scores">${scores}</div>
+  <div class="panel mid">${mid}</div>
+  <div class="prompt">${prompt}</div>${action ? `<div class="row">${action}</div>` : ''}
+  ${hand}${show}
+  <div class="panel"><div class="sub">Log</div><div class="log" id="log">${g.log.map((l) => `<div>${esc(l)}</div>`).join('')}</div></div>`;
+}
+
+function pushCfg(mut) { const cfg = JSON.parse(JSON.stringify(S.cfg)); mut(cfg); send({ t: 'config', cfg }); }
+
+document.addEventListener('click', async (ev) => {
+  const el = ev.target.closest('[data-a]');
+  if (!el) return;
+  const a = el.dataset.a, g = S && S.game;
+  if (a === 'create' || a === 'join') {
+    myName = ($('name').value || '').trim() || 'Player'; store.set('crib.name', myName);
+    if (a === 'create') {
+      try { const r = await fetch('/api/new'); code = (await r.json()).code; wantCreate = true; } catch { return toast('Could not reach the server.'); }
+    } else {
+      code = ($('joincode').value || '').trim().toUpperCase();
+      if (!/^[A-Z]{4}$/.test(code)) { code = null; return toast('Enter the 4-letter table code.'); }
+      wantCreate = false;
+    }
+    connect();
+  } else if (a === 'leave') { send({ t: 'leave' }); closedByUser = true; ws && ws.close(); code = null; S = null; history.replaceState(null, '', location.pathname); render(); }
+  else if (a === 'copy') { const link = location.origin + location.pathname + '#' + S.code; try { await navigator.clipboard.writeText(link); toast('Invite link copied.'); } catch { toast(link); } }
+  else if (a === 'addbot') send({ t: 'addBot' });
+  else if (a === 'remove') send({ t: 'removeSeat', seat: +el.dataset.i });
+  else if (a === 'start') send({ t: 'start' });
+  else if (a === 'botify') send({ t: 'botify', seat: +el.dataset.i });
+  else if (a === 'lobby') send({ t: 'lobby' });
+  else if (a === 'ready') send({ t: 'ready' });
+  else if (a === 'rules') { $('rulesBody').innerHTML = rulesHtml(g.cfg); $('rules').showModal(); }
+  else if (a === 'play') send({ t: 'play', card: el.dataset.c });
+  else if (a === 'pick') send({ t: 'pick', card: el.dataset.c });
+  else if (a === 'sel') {
+    const c = el.dataset.c, need = g.need, cur = sel[c];
+    const cr = Object.values(sel).filter((v) => v === 'crib').length, sd = Object.values(sel).filter((v) => v === 'side').length;
+    if (!cur) { if (cr < need.crib) sel[c] = 'crib'; else if (need.side && sd < need.side) sel[c] = 'side'; else return toast('Tap a chosen card to clear it first.'); }
+    else if (cur === 'crib' && need.side && sd < need.side) sel[c] = 'side';
+    else delete sel[c];
+    render();
+  } else if (a === 'discard') {
+    const crib = Object.keys(sel).filter((c) => sel[c] === 'crib'), side = Object.keys(sel).find((c) => sel[c] === 'side');
+    send({ t: 'discard', crib, side });
+  }
+});
+document.addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (!S || S.game) return;
+  if (el.name === 'mode') pushCfg((c) => { c.mode = el.value; c.target = el.value === 'nine' ? 241 : 121; });
+  else if (el.id === 'target') pushCfg((c) => { c.target = +el.value; });
+  else if (el.dataset.mod) pushCfg((c) => { c.mods[el.dataset.mod] = el.checked; });
+});
+
+render();
+// Following an invite link: join straight away if we already know the player's name.
+(() => { const h = (location.hash || '').replace('#', '').toUpperCase(); if (/^[A-Z]{4}$/.test(h) && myName) { code = h; wantCreate = false; connect(); } })();
+</script>
+</body>
+</html>

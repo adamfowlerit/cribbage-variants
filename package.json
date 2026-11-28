@@ -1,0 +1,1 @@
+{"name":"cribbage-variants","private":true,"type":"module","scripts":{"test":"node test/engine.test.mjs","dev":"wrangler dev","deploy":"wrangler deploy"},"devDependencies":{"wrangler":"^4.169.0","ws":"^8.23.1"}}
