@@ -28,7 +28,8 @@ function shuffle(d) {
   return d;
 }
 
-export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'springs', 'royal', 'poker', 'lowball', 'goalposts'];
+export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'springs', 'royal', 'poker', 'lowball', 'goalposts',
+  'countdown', 'bust', 'thief', 'ghost', 'bomb', 'pass', 'roulette', 'blind', 'double', 'poison'];
 export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts'];
 
 export function defaultCfg() {
@@ -42,6 +43,7 @@ export function cleanCfg(c) {
   if (c && [61, 121, 241].includes(c.target)) d.target = c.target;
   for (const k of MOD_KEYS) d.mods[k] = !!(c && c.mods && c.mods[k]);
   if (d.mode === 'nine') for (const k of STANDARD_ONLY) d.mods[k] = false;
+  if (d.mods.steal) d.mods.roulette = false; // Crib Steal needs a known crib owner
   return d;
 }
 
@@ -207,11 +209,11 @@ function log(s, msg) {
 export function newGame(cfg, seats) {
   const s = {
     cfg: cleanCfg(cfg),
-    players: seats.map((x) => ({ name: x.name, bot: !!x.bot, score: 0, hand: [], kept: [], discarded: false })),
+    players: seats.map((x) => ({ name: x.name, bot: !!x.bot, score: 0, hand: [], kept: [], discarded: false, blind: null, passCard: null })),
     dealer: rnd(seats.length),
     handNo: 0, phase: 'discard', deck: [], crib: [], cribFrom: [], side: [],
     starter: null, starter2: null, limit: 31, peg: null, show: null,
-    log: [], ready: [], over: false, winners: [], sudden: false,
+    log: [], ready: [], over: false, winners: [], sudden: false, poison: 0, gamble: null,
   };
   log(s, `${s.players[s.dealer].name} deals first.`);
   startHand(s);
@@ -230,15 +232,37 @@ function startHand(s) {
   s.crib = []; s.cribFrom = []; s.side = [];
   s.starter = null; s.starter2 = null; s.show = null; s.ready = []; s.peg = null;
   const per = nine ? 9 : n === 2 ? 6 : 5;
-  for (const p of s.players) { p.hand = s.deck.splice(0, per); p.kept = []; p.discarded = false; }
+  for (const p of s.players) {
+    p.hand = s.deck.splice(0, per); p.kept = []; p.discarded = false; p.passCard = null;
+    p.blind = s.cfg.mods.blind ? p.hand[rnd(p.hand.length)] : null;
+  }
+  s.gamble = null;
+  s.poison = s.cfg.mods.poison ? 1 + rnd(13) : 0;
   if (!nine && n === 3) s.crib.push(s.deck.shift());
   s.limit = nine ? 51 : 31;
   if (s.cfg.mods.goalposts && !nine) {
     s.limit = [21, 31, 41][rnd(3)];
     log(s, `Moving Goalposts: the count goes to ${s.limit} this hand.`);
   }
-  s.phase = 'discard';
+  s.phase = s.cfg.mods.pass ? 'pass' : 'discard';
   log(s, `Hand ${s.handNo}: ${s.players[s.dealer].name} is dealer.`);
+  if (s.poison) log(s, `Poison Rank: ${RANK_NAMES[s.poison]}s cost 3 each in your hand at the show.`);
+}
+export const RANK_NAMES = ['', 'Ace', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Jack', 'Queen', 'King'];
+
+export function applyPass(s, pi, card) {
+  if (s.phase !== 'pass') return 'Not the passing phase.';
+  const p = s.players[pi], n = s.players.length;
+  if (!p || p.passCard) return 'Already passed.';
+  if (!p.hand.includes(card) || card === p.blind) return 'Invalid card.';
+  p.passCard = card;
+  if (s.players.every((x) => x.passCard)) {
+    s.players.forEach((x) => { x.hand = x.hand.filter((c) => c !== x.passCard); });
+    s.players.forEach((x, i) => { s.players[(i + 1) % n].hand.push(x.passCard); });
+    s.phase = 'discard';
+    log(s, 'Everyone passes one card to the left.');
+  }
+  return null;
 }
 
 function addScore(s, pi, pts, why) {
@@ -276,7 +300,7 @@ export function applyDiscard(s, pi, crib, side) {
   crib = Array.isArray(crib) ? crib : [];
   const all = crib.concat(need.side ? [side] : []);
   if (crib.length !== need.crib) return `Choose ${need.crib} card(s) for the crib.`;
-  if (new Set(all).size !== all.length || all.some((c) => !p.hand.includes(c))) return 'Invalid cards.';
+  if (new Set(all).size !== all.length || all.some((c) => !p.hand.includes(c) || c === p.blind)) return 'Invalid cards.';
   p.hand = p.hand.filter((c) => !all.includes(c));
   p.discarded = true;
   s.crib.push(...crib);
@@ -310,27 +334,39 @@ export function applyPick(s, pi, card) {
 
 function startPeg(s) {
   for (const p of s.players) p.kept = p.hand.slice();
-  s.peg = { count: 0, seq: [], table: [], turn: (s.dealer + 1) % s.players.length, dir: 1, passed: [] };
+  const first = (s.dealer + 1) % s.players.length;
+  s.peg = { count: 0, seq: [], table: [], turn: first, dir: 1, passed: [], bomb: s.cfg.mods.bomb ? first : -1 };
   s.phase = 'peg';
 }
 
 function cardPeg(s, c) {
-  if (!isJoker(c)) return { rank: rankOf(c), val: valOf(c) };
+  if (!isJoker(c)) return { rank: rankOf(c), val: s.cfg.mods.ghost && rankOf(c) >= 11 ? 0 : valOf(c) };
   const q = s.peg.seq;
   if (!q.length) return { rank: null, val: 0 };
   const l = q[q.length - 1];
   return { rank: l.rank, val: l.val };
 }
-export function canPlayCard(s, c) { return s.peg.count + cardPeg(s, c).val <= s.limit; }
+// A blind card can only be played when any card at all would fit.
+export function canPlayCard(s, c, blind) {
+  if (blind && c === blind) return s.peg.count + 10 <= s.limit;
+  return s.peg.count + cardPeg(s, c).val <= s.limit;
+}
+function moveBomb(s) {
+  const pg = s.peg;
+  if (!(pg.bomb >= 0)) return;
+  pg.bomb = (pg.bomb + 1) % s.players.length;
+  log(s, `The bomb moves to ${s.players[pg.bomb].name}.`);
+}
 
 // Points for the card just pushed onto the sequence.
 function pegPoints(s, e) {
   const pg = s.peg, q = pg.seq, out = [];
   if (e.val > 0) {
     let hit = false;
-    if (pg.count === 15) { out.push(['fifteen', 2]); hit = true; }
-    if (s.cfg.mode === 'nine' && pg.count === 31) { out.push(['thirty-one', 2]); hit = true; }
-    if (pg.count === s.limit) { out.push([String(s.limit), 2]); hit = true; }
+    const cd = s.cfg.mods.countdown, lab = (v, name) => (cd ? String(s.limit - v) : name);
+    if (pg.count === 15) { out.push([lab(15, 'fifteen'), 2]); hit = true; }
+    if (s.cfg.mode === 'nine' && pg.count === 31) { out.push([lab(31, 'thirty-one'), 2]); hit = true; }
+    if (pg.count === s.limit) { out.push([lab(s.limit, String(s.limit)), 2]); hit = true; }
     if (hit && s.cfg.mods.trump && s.starter && suitOf(e.card) && suitOf(e.card) === suitOf(s.starter)) out.push(['trump', 1]);
   }
   if (e.rank !== null) {
@@ -348,25 +384,68 @@ function pegPoints(s, e) {
 
 export function applyPlay(s, pi, card) {
   if (s.phase !== 'peg') return 'Not the pegging phase.';
-  const pg = s.peg, p = s.players[pi];
+  const pg = s.peg, p = s.players[pi], m = s.cfg.mods;
   if (pg.turn !== pi) return 'Not your turn.';
+  if (card === '??' && p.blind) card = p.blind;
   if (!p.hand.includes(card)) return 'Invalid card.';
+  const wasBlind = card === p.blind;
+  if (wasBlind && !canPlayCard(s, card, p.blind)) return 'The blind card can only be played when any card would fit.';
   const cp = cardPeg(s, card);
-  if (pg.count + cp.val > s.limit) return 'That card takes the count over the limit.';
+  if (pg.count + cp.val > s.limit) {
+    // Bust: with no card that fits, play one over the limit and lose the overshoot.
+    if (!m.bust || p.hand.some((c) => canPlayCard(s, c, p.blind))) return 'That card takes the count over the limit.';
+    const over = pg.count + cp.val - s.limit;
+    p.hand = p.hand.filter((c) => c !== card);
+    pg.table.push({ p: pi, card });
+    log(s, `${p.name} busts by ${over}.`);
+    addScore(s, pi, -over, 'bust');
+    if (s.over) return null;
+    resetSeq(s);
+    if (p.hand.length) pg.turn = pi; else advance(s, pi, false);
+    return null;
+  }
   p.hand = p.hand.filter((c) => c !== card);
+  if (wasBlind) { p.blind = null; log(s, `${p.name} plays the blind card.`); }
   const e = { p: pi, card, rank: cp.rank, val: cp.val };
   pg.seq.push(e); pg.table.push({ p: pi, card }); pg.count += cp.val;
   const pts = pegPoints(s, e);
   const total = pts.reduce((a, x) => a + x[1], 0);
   if (total) addScore(s, pi, total, pts.map((x) => x[0]).join(' + '));
   if (s.over) return null;
+  if (m.thief && !isJoker(card) && rankOf(card) === 11) {
+    const n = s.players.length, max = Math.max(...s.players.map((x) => x.score));
+    if (p.score < max) {
+      let v = -1;
+      for (let i = 1; i < n && v < 0; i++) if (s.players[(pi + i) % n].score === max) v = (pi + i) % n;
+      const take = Math.min(2, s.players[v].score);
+      addScore(s, v, -take, `robbed by ${p.name}'s Jack`);
+      if (!s.over) addScore(s, pi, take, "Thief's Jack");
+      if (s.over) return null;
+    }
+  }
   let skip = false;
-  if (s.cfg.mods.royal && !isJoker(card)) {
+  if (m.royal && !isJoker(card)) {
     if (rankOf(card) === 13) skip = true;
     if (rankOf(card) === 12 && s.players.length > 2) { pg.dir = -pg.dir; log(s, `Queen: play order reverses.`); }
   }
-  if (pg.count === s.limit) resetSeq(s);
+  if (pg.count === s.limit) {
+    if (pg.bomb >= 0) { addScore(s, pg.bomb, -3, 'time bomb'); if (s.over) return null; }
+    resetSeq(s);
+  }
   advance(s, pi, skip);
+  return null;
+}
+
+// Bust variant only: say go by choice when no card fits.
+export function applyGo(s, pi) {
+  if (s.phase !== 'peg') return 'Not the pegging phase.';
+  const pg = s.peg, p = s.players[pi];
+  if (pg.turn !== pi) return 'Not your turn.';
+  if (p.hand.some((c) => canPlayCard(s, c, p.blind))) return 'You have a card that fits.';
+  pg.passed.push(pi);
+  log(s, `${p.name} says go.`);
+  moveBomb(s);
+  advance(s, pi, false);
   return null;
 }
 
@@ -380,13 +459,15 @@ function advance(s, from, skip) {
       const q = (((from + pg.dir * i) % n) + n) % n;
       const P = s.players[q];
       if (!P.hand.length || pg.passed.includes(q)) continue;
-      if (P.hand.some((c) => canPlayCard(s, c))) {
+      // With Bust on, a player with no fitting card still gets the turn to choose go or bust.
+      if (P.hand.some((c) => canPlayCard(s, c, P.blind)) || s.cfg.mods.bust) {
         if (skip) { skip = false; skipped = true; log(s, `King: ${P.name} is skipped.`); continue; }
         pg.turn = q;
         return;
       }
       pg.passed.push(q);
       log(s, `${P.name} says go.`);
+      moveBomb(s);
     }
     if (!skipped) break;
     skipped = false;
@@ -400,10 +481,24 @@ function advance(s, from, skip) {
     if (anyLeft) return advance(s, last, false);
   }
   if (s.players.some((x) => x.hand.length)) return advance(s, from, false);
-  doShow(s);
+  endPeg(s);
 }
 
-function doShow(s) {
+function endPeg(s) {
+  if (s.cfg.mods.double) { s.phase = 'gamble'; s.gamble = {}; }
+  else doShow(s);
+}
+
+export function applyGamble(s, pi, yes) {
+  if (s.phase !== 'gamble') return 'Not the gamble phase.';
+  if (!s.players[pi] || pi in s.gamble) return 'Already decided.';
+  s.gamble[pi] = !!yes;
+  if (s.players.every((x, i) => i in s.gamble)) doShow(s);
+  return null;
+}
+
+// Hand and crib scores before any gamble: used for the show and for the gamble preview.
+function baseScores(s) {
   const n = s.players.length, m = s.cfg.mods, nine = s.cfg.mode === 'nine';
   const starters = [s.starter].concat(s.starter2 ? [s.starter2] : []);
   const sc = (cards, crib) => {
@@ -418,15 +513,40 @@ function doShow(s) {
   const order = [];
   for (let i = 1; i <= n; i++) order.push((s.dealer + i) % n);
   const res = {};
-  for (const p of order) res[p] = sc(s.players[p].kept, false);
-  const cr = sc(s.crib, true);
+  for (const p of order) {
+    res[p] = sc(s.players[p].kept, false);
+    const k = s.poison ? s.players[p].kept.filter((c) => rankOf(c) === s.poison).length : 0;
+    if (k) { res[p].parts.push(['Poison', -3 * k]); res[p].total -= 3 * k; }
+  }
+  return { order, res, cr: sc(s.crib, true) };
+}
+export function previewFor(s, pi) {
+  const r = baseScores(s).res[pi];
+  return { cards: s.players[pi].kept, starter: r.starter, total: r.total, parts: r.parts, wild: r.wild };
+}
+
+function doShow(s) {
+  const n = s.players.length, m = s.cfg.mods, nine = s.cfg.mode === 'nine';
+  const { order, res, cr } = baseScores(s);
+  let ptr = 0;
+  const flipTop = () => { while (isJoker(s.deck[ptr])) ptr++; return s.deck[ptr++]; };
+  for (const p of order) {
+    if (!s.gamble || !s.gamble[p]) continue;
+    const card = flipTop(), r = res[p];
+    r.gambleCard = card;
+    if (isRed(card)) { r.parts.push(['Gamble won, doubled', r.total]); r.total *= 2; }
+    else { r.parts.push(['Gamble lost', -r.total]); r.total = 0; }
+  }
   const notes = [];
   s.show = {
     hands: order.map((p) => ({ p, cards: s.players[p].kept, ...res[p] })),
-    crib: { cards: s.crib.slice(), ...cr, notes, flip: null },
+    crib: { cards: s.crib.slice(), ...cr, notes, flip: null, owner: 0 },
   };
   s.phase = 'show';
   const D = s.dealer, C = cr.total, name = (i) => s.players[i].name;
+  const owner = m.roulette ? rnd(n) : D;
+  s.show.crib.owner = owner;
+  if (m.roulette) notes.push(`Crib Roulette: the crib goes to ${name(owner)}.`);
   const steal = m.steal && !nine;
   const Z = order.filter((p) => p !== D && res[p].total === 0);
   const D0 = res[D].total === 0;
@@ -435,7 +555,7 @@ function doShow(s) {
     addScore(s, p, res[p].total, 'hand');
     if (s.over) return;
   }
-  if (!steal) { addScore(s, D, C, 'crib'); return; }
+  if (!steal) { addScore(s, owner, C, 'crib'); return; }
   if (D0 && C === 0) {
     s.over = true; s.sudden = true; s.phase = 'over';
     const nd = order.filter((p) => p !== D);
@@ -461,7 +581,7 @@ function doShow(s) {
   } else if (C > 0) {
     addScore(s, D, C, 'crib');
   } else {
-    const card = s.deck.find((c) => !isJoker(c));
+    const card = flipTop();
     const pts = rankOf(card) * (isRed(card) ? 1 : -1);
     s.show.crib.flip = card;
     notes.push(`Empty crib: ${name(D)} flips the top card for ${pts > 0 ? '+' : ''}${pts}.`);
@@ -476,21 +596,41 @@ export function nextHand(s) {
 }
 
 // ---------- per-player view ----------
+export function pendingPlayers(s) {
+  const all = s.players.map((_, i) => i);
+  if (s.phase === 'pass') return all.filter((i) => !s.players[i].passCard);
+  if (s.phase === 'discard') return all.filter((i) => !s.players[i].discarded);
+  if (s.phase === 'pick') return [s.dealer];
+  if (s.phase === 'peg') return [s.peg.turn];
+  if (s.phase === 'gamble') return all.filter((i) => !(i in s.gamble));
+  return [];
+}
+
 export function viewFor(s, pi) {
   const me = pi >= 0 ? s.players[pi] : null;
   const showing = s.phase === 'show' || (s.phase === 'over' && s.show);
+  const myTurn = s.phase === 'peg' && me && s.peg.turn === pi;
+  const hide = (c) => (me && c === me.blind ? '??' : c);
+  const playable = myTurn ? me.hand.filter((c) => canPlayCard(s, c, me.blind)) : [];
+  const canBust = myTurn && s.cfg.mods.bust && !playable.length;
   return {
     phase: s.phase, handNo: s.handNo, dealer: s.dealer, limit: s.limit, cfg: s.cfg, me: pi,
-    players: s.players.map((p) => ({ name: p.name, bot: p.bot, score: p.score, cards: p.hand.length, discarded: p.discarded })),
-    hand: me ? me.hand : [],
+    players: s.players.map((p) => ({ name: p.name, bot: p.bot, score: p.score, cards: p.hand.length })),
+    pending: pendingPlayers(s),
+    hand: me ? me.hand.map(hide) : [],
     need: s.phase === 'discard' && me && !me.discarded ? discardNeed(s) : null,
+    needPass: s.phase === 'pass' && !!me && !me.passCard,
     cribCount: s.crib.length,
-    openCrib: s.cfg.mods.open && s.phase !== 'discard' ? s.cribFrom : null,
+    openCrib: s.cfg.mods.open && s.phase !== 'discard' && s.phase !== 'pass' ? s.cribFrom : null,
     starter: s.starter, starter2: s.starter2,
     side: s.phase === 'pick' && pi === s.dealer ? s.side : null,
     sideCount: s.side.length,
-    peg: s.peg ? { count: s.peg.count, seq: s.peg.seq.map((e) => ({ p: e.p, card: e.card })), table: s.peg.table, turn: s.peg.turn, dir: s.peg.dir } : null,
-    playable: s.phase === 'peg' && me && s.peg.turn === pi ? me.hand.filter((c) => canPlayCard(s, c)) : [],
+    peg: s.peg ? { count: s.peg.count, seq: s.peg.seq.map((e) => ({ p: e.p, card: e.card })), table: s.peg.table, turn: s.peg.turn, dir: s.peg.dir, bomb: s.peg.bomb } : null,
+    playable: playable.map(hide),
+    canGo: canBust,
+    bustable: canBust ? me.hand.filter((c) => c !== me.blind) : [],
+    poison: s.poison,
+    gamble: s.phase === 'gamble' && me && !(pi in s.gamble) ? previewFor(s, pi) : null,
     show: showing ? s.show : null,
     log: s.log.slice(-40), ready: s.ready, over: s.over, winners: s.winners, sudden: s.sudden,
   };
@@ -518,20 +658,20 @@ function cribHeur(cards) {
   }
   return h;
 }
-function keepValue(cards, o) {
+function keepValue(cards, o, poison) {
   const real = cards.filter((c) => !isJoker(c));
-  return core(real, null, o).total + 5 * (cards.length - real.length);
+  return core(real, null, o).total + 5 * (cards.length - real.length) - 3 * (poison ? real.filter((c) => rankOf(c) === poison).length : 0);
 }
 
 export function botDiscard(s, pi) {
   const p = s.players[pi], need = discardNeed(s), nine = s.cfg.mode === 'nine';
-  const sign = pi === s.dealer ? 1 : -1;
+  const sign = s.cfg.mods.roulette ? 0 : pi === s.dealer ? 1 : -1;
   const o = { crib: false, fivePlus: nine, trump: false, poker: s.cfg.mods.poker };
   const out = need.crib + need.side;
   let best = null;
-  for (const d of combos(p.hand, out)) {
+  for (const d of combos(p.hand.filter((c) => c !== p.blind), out)) {
     const kept = p.hand.filter((c) => !d.includes(c));
-    const kv = keepValue(kept, o);
+    const kv = keepValue(kept, o, s.poison);
     if (!need.side) {
       const v = kv + sign * cribHeur(d) + rnd(100) / 1000;
       if (!best || v > best.v) best = { v, crib: d, side: undefined };
@@ -546,6 +686,20 @@ export function botDiscard(s, pi) {
   }
   return best;
 }
+export function botPass(s, pi) {
+  const p = s.players[pi], o = { crib: false, fivePlus: s.cfg.mode === 'nine', trump: false, poker: s.cfg.mods.poker };
+  let best = null;
+  for (const c of p.hand) {
+    if (c === p.blind) continue;
+    const v = keepValue(p.hand.filter((x) => x !== c), o, s.poison) + rnd(100) / 1000;
+    if (!best || v > best.v) best = { v, card: c };
+  }
+  return best.card;
+}
+export function botGamble(s, pi) {
+  const t = previewFor(s, pi).total;
+  return s.cfg.mods.lowball ? t > 6 : t <= 4;
+}
 export function botPick(s, pi) {
   const p = s.players[pi];
   let best = null;
@@ -559,7 +713,7 @@ export function botPlay(s, pi) {
   const p = s.players[pi], pg = s.peg;
   let best = null;
   for (const c of p.hand) {
-    if (!canPlayCard(s, c)) continue;
+    if (!canPlayCard(s, c, p.blind)) continue;
     const cp = cardPeg(s, c);
     const e = { p: pi, card: c, rank: cp.rank, val: cp.val };
     pg.seq.push(e); pg.count += cp.val;

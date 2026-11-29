@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
+import { applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
 import { newRoom, handle, settle, botStep, needsBot, stateFor } from '../src/room.js';
 
 const std = { crib: false, fivePlus: false, trump: false, poker: false };
@@ -223,4 +223,61 @@ function showDelta(x) {
   const other = stateFor(room, 'spectator', con);
   assert.equal(other.game.hand.length, 0); assert.equal(other.game.side, null);
 }
+// ---- second batch of variants ----
+function pegGame(mods, hands, n = hands.length, dealer = n - 1) {
+  const g = newGame(cleanCfg({ mode: 'standard', target: 241, mods }), setupSeats(n));
+  g.dealer = dealer; g.starter = '2C'; g.phase = 'peg'; g.poison = 0; g.gamble = null;
+  hands.forEach((h, i) => { g.players[i].hand = h.split(' '); g.players[i].kept = h.split(' '); g.players[i].score = 20; g.players[i].blind = null; });
+  g.crib = '3C 3D 6C 9S'.split(' ');
+  g.peg = { count: 0, seq: [], table: [], turn: 0, dir: 1, passed: [], bomb: mods.bomb ? 0 : -1 };
+  return g;
+}
+// Ghost Faces: K, Q, J count 0 in pegging
+{ const g = pegGame({ ghost: true }, ['KS 5H 6D 7C', 'QS 9H AD AC']); applyPlay(g, 0, 'KS'); assert.equal(g.peg.count, 0); applyPlay(g, 1, 'QS'); applyPlay(g, 0, '5H'); assert.equal(g.peg.count, 5); }
+// Thief's Jack: steals 2 from the leader, nothing if you lead
+{ const g = pegGame({ thief: true }, ['JS 5H 6D 7C', '8S 9H AD AC']); g.players[1].score = 30; applyPlay(g, 0, 'JS'); assert.equal(g.players[0].score, 22); assert.equal(g.players[1].score, 28);
+  const h = pegGame({ thief: true }, ['JS 5H 6D 7C', '8S 9H AD AC']); h.players[0].score = 30; applyPlay(h, 0, 'JS'); assert.equal(h.players[0].score, 30); assert.equal(h.players[1].score, 20); }
+// Bust: no fitting card -> choose go, or play over and lose the overshoot
+{ const g = pegGame({ bust: true }, ['TS TH 9D 8C', 'TD TC 2H 2S']);
+  applyPlay(g, 0, 'TS'); applyPlay(g, 1, 'TD'); applyPlay(g, 0, 'TH'); // count 30, player 1 has TC 2H 2S -> no fit
+  assert.equal(g.peg.turn, 1); assert.equal(viewFor(g, 1).canGo, true);
+  assert.equal(applyPlay(g, 1, 'TC'), null); assert.equal(g.players[1].score, 22 - 9); assert.equal(g.peg.count, 0); assert.equal(g.peg.turn, 1);
+  const h = pegGame({ bust: true }, ['TS TH 9D 8C', 'TD TC 2H 2S']);
+  applyPlay(h, 0, 'TS'); applyPlay(h, 1, 'TD'); applyPlay(h, 0, 'TH');
+  assert.equal(applyGo(h, 1), null); assert.equal(h.peg.turn, 0); // player 0 also cannot fit: gets the choice
+  assert.equal(applyGo(h, 0), null); assert.equal(h.players[0].score, 27); assert.equal(h.peg.count, 0); // go point to last player
+  assert.ok(applyGo(h, h.peg.turn) !== null); // cannot go when a card fits
+}
+// Time Bomb: moves on each go, costs the holder 3 when the limit is hit
+{ const g = pegGame({ bomb: true }, ['TS TH 9D 8C', 'TD AC 2H 2S']);
+  applyPlay(g, 0, 'TS'); applyPlay(g, 1, 'TD'); applyPlay(g, 0, 'TH'); applyPlay(g, 1, 'AC'); // 31 by player 1, bomb still with 0
+  assert.equal(g.players[0].score, 26 - 3); assert.equal(g.players[1].score, 24); }
+// Countdown: same maths, labels count down
+{ const g = pegGame({ countdown: true }, ['TS 5H 6D 7C', '5S 9H AD AC']); applyPlay(g, 0, 'TS'); applyPlay(g, 1, '5S'); assert.ok(g.log.some((l) => /\+2 \(16\)/.test(l))); }
+// Pass Left
+{ const g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { pass: true } }), setupSeats(3));
+  assert.equal(g.phase, 'pass'); const give = g.players.map((p) => p.hand[0]);
+  g.players.forEach((p, i) => assert.equal(applyPass(g, i, give[i]), null));
+  assert.equal(g.phase, 'discard'); g.players.forEach((p, i) => { assert.equal(p.hand.length, 5); assert.ok(p.hand.includes(give[(i + 2) % 3])); assert.ok(!p.hand.includes(give[i])); }); }
+// Blind Card: hidden from its owner, cannot be discarded, playable only when any card fits
+{ const g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { blind: true } }), setupSeats(2));
+  const b = g.players[0].blind; assert.ok(b); const v = viewFor(g, 0);
+  assert.ok(v.hand.includes('??') && !v.hand.includes(b)); assert.ok(!JSON.stringify(v).includes('"' + b + '"'));
+  assert.ok(applyDiscard(g, 0, [b, g.players[0].hand.find((c) => c !== b)]) !== null);
+  const h = pegGame({ blind: true }, ['TS TH 9D 8C', 'TD 4C 2H 2S']); h.players[1].blind = '2S';
+  applyPlay(h, 0, 'TS'); applyPlay(h, 1, 'TD'); applyPlay(h, 0, '8C'); // count 28: blind needs count <= 21
+  assert.ok(!viewFor(h, 1).playable.includes('??')); assert.ok(applyPlay(h, 1, '??') !== null);
+  assert.equal(applyPlay(h, 1, '2H'), null); // 30
+}
+// Poison Rank and Double or Nothing at the show
+{ const mk = (top) => { const g = pegGame({ poison: true, double: true }, ['7S 8H 8D 9C', '2S 4H 6D 8C']); g.starter = 'QC'; g.poison = 8; g.phase = 'gamble'; g.gamble = {}; g.players.forEach((p) => (p.hand = [])); g.deck = top.split(' '); return g; };
+  const g = mk('KH 3S 4S'); assert.equal(previewFor(g, 0).total, 12 - 6); assert.equal(previewFor(g, 1).total, -3);
+  applyGamble(g, 0, true); assert.equal(g.phase, 'gamble'); applyGamble(g, 1, false); assert.equal(g.phase, 'show');
+  assert.equal(g.players[0].score, 20 + 12); assert.equal(g.players[1].score, 17 + 6); // 0 gambles on KH (red): 6 doubled; 1 is dealer: -3 hand then crib 3C 3D 6C 9S + QC = 4
+  const h = mk('KS 3S 4S'); applyGamble(h, 0, true); applyGamble(h, 1, false); assert.equal(h.players[0].score, 20); }
+// Crib Roulette: crib goes to someone, never combined with Crib Steal
+{ assert.equal(cleanCfg({ mode: 'standard', target: 121, mods: { steal: true, roulette: true } }).mods.roulette, false);
+  const g = pegGame({ roulette: true }, ['7S 8H 8D 9C', '2S 4H 6D 8C']); g.starter = 'QC';
+  while (g.phase === 'peg') { const t2 = g.peg.turn; applyPlay(g, t2, botPlay(g, t2)); }
+  assert.ok(g.show.crib.owner === 0 || g.show.crib.owner === 1); assert.ok(g.log.some((l) => /\+6 \(crib\)/.test(l))); }
 console.log('all tests passed');

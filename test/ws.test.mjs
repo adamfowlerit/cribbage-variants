@@ -23,17 +23,20 @@ async function game(cfg, label) {
     // hidden information: a view never contains another player's cards during play
     assert.ok(!('deck' in g) && !('crib' in g));
     if (g.phase !== 'pick' || g.me !== g.dealer) assert.equal(g.side, null);
-    const key = g.handNo + g.phase + (g.peg ? g.peg.table.length : '') + g.ready.length + (g.need ? 'n' : '');
+    const key = g.handNo + g.phase + (g.peg ? g.peg.table.length + ':' + g.peg.count + ':' + g.peg.turn : '') + g.ready.length + (g.need ? 'n' : '') + (g.needPass ? 'p' : '') + (g.gamble ? 'g' : '') + (g.canGo ? 'go' : '');
+    const open = g.hand.filter((x) => x !== '??');
     if (c.last === key) return; c.last = key;
-    if (g.phase === 'discard' && g.need) send(c, { t: 'discard', crib: g.hand.slice(0, g.need.crib), side: g.need.side ? g.hand[g.need.crib] : undefined });
+    if (g.phase === 'pass' && g.needPass) send(c, { t: 'pass', card: open[0] });
+    else if (g.phase === 'gamble' && g.gamble) send(c, { t: 'gamble', yes: g.gamble.total < 4 });
+    else if (g.phase === 'discard' && g.need) send(c, { t: 'discard', crib: open.slice(0, g.need.crib), side: g.need.side ? open[g.need.crib] : undefined });
     else if (g.phase === 'pick' && g.side) send(c, { t: 'pick', card: g.side[0] });
-    else if (g.phase === 'peg' && g.peg.turn === g.me) { assert.ok(g.playable.length > 0, 'has a playable card on own turn'); send(c, { t: 'play', card: g.playable[0] }); }
+    else if (g.phase === 'peg' && g.peg.turn === g.me) { if (g.canGo) send(c, g.bustable.length && g.handNo % 2 ? { t: 'play', card: g.bustable[0] } : { t: 'go' }); else { assert.ok(g.playable.length > 0, 'has a playable card on own turn'); send(c, { t: 'play', card: g.playable[0] }); } }
     else if (g.phase === 'show' && !g.ready.includes(g.me)) { if (c === a) hands = g.handNo; send(c, { t: 'ready' }); }
   };
   a.on = act(a); b.on = act(b);
   if (a.S) a.on(a.S); if (b.S) b.on(b.S);
   const t0 = Date.now();
-  await new Promise((res, rej) => { const h = setInterval(() => { if (a.S.game && a.S.game.over) { clearInterval(h); res(); } if (Date.now() - t0 > 240000) { clearInterval(h); rej(new Error(label + ' timed out in phase ' + (a.S.game && a.S.game.phase) + ' hand ' + (a.S.game && a.S.game.handNo))); } }, 200); });
+  await new Promise((res, rej) => { const h = setInterval(() => { if (a.S.game && a.S.game.over) { clearInterval(h); res(); } if (Date.now() - t0 > 240000) { clearInterval(h); console.log(JSON.stringify({ errsA: a.errs, errsB: b.errs, pending: a.S.game.pending, peg: a.S.game.peg, a: [a.S.game.hand, a.S.game.playable, a.S.game.canGo, a.last], b: [b.S.game.hand, b.S.game.playable, b.S.game.canGo, b.last] })); rej(new Error(label + ' timed out in phase ' + (a.S.game && a.S.game.phase) + ' hand ' + (a.S.game && a.S.game.handNo))); } }, 200); });
   assert.ok(b.errs.some((e) => /host/.test(e)), 'non-host start refused');
   assert.equal(a.errs.length, 0, 'host saw no errors: ' + a.errs.join('; '));
   // reconnect keeps the seat and state
@@ -46,5 +49,7 @@ async function game(cfg, label) {
 }
 await game({ mode: 'standard', target: 61, mods: { steal: true, trump: true, royal: true, springs: true } }, 'standard + steal/trump/royal/springs');
 await game({ mode: 'nine', target: 121, mods: { jokers: true, poker: true, open: true } }, 'nine-card + jokers/poker/open');
+await game({ mode: 'standard', target: 61, mods: { countdown: true, bust: true, thief: true, ghost: true, bomb: true, pass: true, roulette: true, blind: true, double: true, poison: true } }, 'standard + all ten new variants');
+await game({ mode: 'nine', target: 121, mods: { bust: true, pass: true, blind: true, double: true, poison: true, bomb: true } }, 'nine-card + bust/pass/blind/double/poison/bomb');
 console.log('ws tests passed');
 process.exit(0);

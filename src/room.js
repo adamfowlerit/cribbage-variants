@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, nextHand, viewFor, botDiscard, botPick, botPlay } from './engine.js';
+import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -68,6 +68,15 @@ export function handle(room, pid, msg, connected) {
     case 'discard':
       if (!g || i < 0) return 'You are not in this game.';
       return applyDiscard(g, i, msg.crib, msg.side);
+    case 'pass':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyPass(g, i, msg.card);
+    case 'go':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyGo(g, i);
+    case 'gamble':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyGamble(g, i, msg.yes);
     case 'pick':
       if (!g || i < 0) return 'You are not in this game.';
       return applyPick(g, i, msg.card);
@@ -106,25 +115,23 @@ export function settle(room, connected) {
 export function needsBot(room) {
   const g = room.game;
   if (!g || g.over) return false;
-  if (g.phase === 'discard') return g.players.some((p) => p.bot && !p.discarded);
-  if (g.phase === 'pick') return g.players[g.dealer].bot;
-  if (g.phase === 'peg') return g.players[g.peg.turn].bot;
-  return false;
+  return pendingPlayers(g).some((i) => g.players[i].bot);
 }
 
 // Perform one bot step. Returns true if something happened.
 export function botStep(room) {
   const g = room.game;
   if (!needsBot(room)) return false;
-  if (g.phase === 'discard') {
-    g.players.forEach((p, i) => {
-      if (p.bot && !p.discarded && g.phase === 'discard') { const d = botDiscard(g, i); applyDiscard(g, i, d.crib, d.side); }
-    });
-    return true;
+  const phase = g.phase;
+  for (const i of pendingPlayers(g)) {
+    if (!g.players[i].bot || g.phase !== phase) continue;
+    if (phase === 'pass') applyPass(g, i, botPass(g, i));
+    else if (phase === 'discard') { const d = botDiscard(g, i); applyDiscard(g, i, d.crib, d.side); }
+    else if (phase === 'pick') applyPick(g, i, botPick(g, i));
+    else if (phase === 'gamble') applyGamble(g, i, botGamble(g, i));
+    else if (phase === 'peg') { const c = botPlay(g, i); if (c) applyPlay(g, i, c); else applyGo(g, i); }
   }
-  if (g.phase === 'pick') { applyPick(g, g.dealer, botPick(g, g.dealer)); return true; }
-  if (g.phase === 'peg') { const t = g.peg.turn; applyPlay(g, t, botPlay(g, t)); return true; }
-  return false;
+  return true;
 }
 
 export function stateFor(room, pid, connected) {
