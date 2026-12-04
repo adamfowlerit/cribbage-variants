@@ -31,7 +31,8 @@ function shuffle(d) {
 export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'springs', 'royal', 'poker', 'lowball', 'goalposts',
   'countdown', 'bust', 'thief', 'ghost', 'bomb', 'pass', 'roulette', 'blind', 'double', 'poison',
   'sevens', 'doublepairs', 'tens', 'aces', 'streak', 'finish', 'underdog', 'colours', 'blacklady', 'royals',
-  'rps', 'snap', 'chaos', 'magic', 'gopher', 'mystery', 'slots'];
+  'rps', 'snap', 'chaos', 'magic', 'gopher', 'mystery', 'slots',
+  'auction', 'draft', 'hotseat', 'bounty', 'clock', 'wheel', 'dice', 'whack', 'trivia', 'meteor'];
 export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts'];
 
 export function defaultCfg() {
@@ -45,7 +46,8 @@ export function cleanCfg(c) {
   if (c && [61, 121, 241].includes(c.target)) d.target = c.target;
   for (const k of MOD_KEYS) d.mods[k] = !!(c && c.mods && c.mods[k]);
   if (d.mode === 'nine') for (const k of STANDARD_ONLY) d.mods[k] = false;
-  if (d.mods.steal) d.mods.roulette = false; // Crib Steal needs a known crib owner
+  if (d.mods.steal) { d.mods.roulette = false; d.mods.auction = false; } // Crib Steal needs the dealer to own the crib
+  if (d.mods.auction) d.mods.roulette = false;
   return d;
 }
 
@@ -220,11 +222,11 @@ function log(s, msg) {
 export function newGame(cfg, seats) {
   const s = {
     cfg: cleanCfg(cfg),
-    players: seats.map((x) => ({ name: x.name, bot: !!x.bot, score: 0, prev: 0, mystery: null, hand: [], kept: [], discarded: false, blind: null, passCard: null })),
+    players: seats.map((x) => ({ name: x.name, bot: !!x.bot, score: 0, prev: 0, mystery: null, bonus: [], hand: [], kept: [], discarded: false, blind: null, passCard: null })),
     dealer: rnd(seats.length),
     handNo: 0, phase: 'discard', deck: [], crib: [], cribFrom: [], side: [],
     starter: null, starter2: null, limit: 31, peg: null, show: null,
-    log: [], ready: [], over: false, winners: [], sudden: false, poison: 0, gamble: null,
+    log: [], ready: [], over: false, winners: [], sudden: false, poison: 0, gamble: null, wheelUsed: {}, fx: [],
   };
   log(s, `${s.players[s.dealer].name} deals first.`);
   startHand(s);
@@ -242,12 +244,18 @@ function startHand(s) {
   s.deck = shuffle(mkDeck(s.cfg.mods.jokers));
   s.crib = []; s.cribFrom = []; s.side = [];
   s.starter = null; s.starter2 = null; s.show = null; s.ready = []; s.peg = null;
-  const per = nine ? 9 : n === 2 ? 6 : 5;
+  const per = (nine ? 9 : n === 2 ? 6 : 5) - (s.cfg.mods.draft ? 1 : 0);
   for (const p of s.players) {
-    p.hand = s.deck.splice(0, per); p.kept = []; p.discarded = false; p.passCard = null;
+    p.hand = s.deck.splice(0, per); p.kept = []; p.discarded = false; p.passCard = null; p.bonus = [];
     p.blind = s.cfg.mods.blind ? p.hand[rnd(p.hand.length)] : null;
   }
-  s.gamble = null; s.cutPick = null;
+  s.gamble = null; s.cutPick = null; s.wheel = null; s.cribOwner = null; s.bids = null;
+  s.whack = null; s.whackDone = false; s.trivia = null; s.meteor = 0;
+  // Draft Deal: one card fewer each, with a face-up row to pick from.
+  s.draftRow = s.cfg.mods.draft ? s.deck.splice(0, n + 1) : [];
+  s.draftOrder = []; for (let i = 1; i <= n; i++) s.draftOrder.push((s.dealer + i) % n);
+  s.draftTurn = 0;
+  s.hot = s.cfg.mods.hotseat ? rnd(n) : -1;
   s.poison = s.cfg.mods.poison ? 1 + rnd(13) : 0;
   if (!nine && n === 3) s.crib.push(s.deck.shift());
   // Mystery Card: one extra face-down card each, unseen until the show, where it joins the hand.
@@ -257,8 +265,9 @@ function startHand(s) {
     s.limit = [21, 31, 41][rnd(3)];
     log(s, `Moving Goalposts: the count goes to ${s.limit} this hand.`);
   }
-  s.phase = s.cfg.mods.pass ? 'pass' : 'discard';
+  s.phase = 'discard';
   log(s, `Hand ${s.handNo}: ${s.players[s.dealer].name} is dealer.`);
+  if (s.hot >= 0) log(s, `Hot Seat: ${s.players[s.hot].name}. Everything they score or lose is doubled.`);
   if (s.poison) log(s, `Poison Rank: ${RANK_NAMES[s.poison]}s cost 3 each in your hand at the show.`);
   s.snap = false; s.rps = null; s.rpsShown = null; s.event = null; s.magic = 0; s.eventUsed = false;
   if (s.cfg.mods.chaos) { rollEvent(s); if (s.over) return; }
@@ -268,7 +277,70 @@ function startHand(s) {
     s.magic = c[rnd(c.length)];
     log(s, `Magic Number: landing the count on ${s.magic} pegs 3.`);
   }
-  if (s.cfg.mods.rps) { s.phase = 'rps'; s.rps = {}; }
+  if (s.cfg.mods.meteor && s.handNo > 1 && rnd(100) < 35) { meteorStrike(s); if (s.over) return; }
+  nextPre(s, null);
+}
+
+// The steps before discarding, in order. Each is skipped unless its variant is on.
+const PRE = ['rps', 'auction', 'draft', 'pass', 'discard'];
+function nextPre(s, after) {
+  const m = s.cfg.mods;
+  for (let i = after ? PRE.indexOf(after) + 1 : 0; i < PRE.length; i++) {
+    const ph = PRE[i];
+    if (ph === 'rps' && m.rps) { s.phase = 'rps'; s.rps = {}; return; }
+    if (ph === 'auction' && m.auction) { s.phase = 'auction'; s.bids = {}; return; }
+    if (ph === 'draft' && m.draft) { s.phase = 'draft'; return; }
+    if (ph === 'pass' && m.pass) { s.phase = 'pass'; return; }
+    if (ph === 'discard') { s.phase = 'discard'; return; }
+  }
+}
+
+// Short on-screen moments (wheel result, dice duel, meteor) that every player sees.
+function pushFx(s, icon, title, text) {
+  s.fxSeq = (s.fxSeq || 0) + 1;
+  if (!s.fx) s.fx = [];
+  s.fx.push({ id: s.fxSeq, icon, title, text });
+  if (s.fx.length > 6) s.fx.shift();
+}
+
+function meteorStrike(s) {
+  const base = s.players[rnd(s.players.length)].score;
+  const H = Math.max(1, Math.min(s.cfg.target - 1, base + rnd(7) - 3));
+  s.meteor = H;
+  const hit = s.players.map((p, i) => i).filter((i) => s.players[i].score > 0 && Math.abs(s.players[i].score - H) <= 3);
+  const text = hit.length ? `${hit.map((i) => s.players[i].name).join(' and ')} ${hit.length > 1 ? 'are' : 'is'} knocked back 3.` : 'Nobody was close enough to be hit.';
+  log(s, `A meteor lands on hole ${H}. ${text}`);
+  pushFx(s, 'meteor', `Meteor on hole ${H}`, text);
+  for (const i of hit) if (!s.over) addScore(s, i, -3, 'meteor');
+}
+
+export function applyBid(s, pi, amt) {
+  if (s.phase !== 'auction') return 'Not the auction.';
+  const p = s.players[pi];
+  if (!p || pi in s.bids) return 'Already bid.';
+  amt = Math.floor(Number(amt));
+  if (!(amt >= 0 && amt <= Math.min(10, p.score))) return 'Invalid bid.';
+  s.bids[pi] = amt;
+  if (!s.players.every((x, i) => i in s.bids)) return null;
+  const max = Math.max(...s.players.map((x, i) => s.bids[i]));
+  let owner = s.dealer;
+  if (max > 0 && s.bids[s.dealer] !== max) owner = s.draftOrder.find((i) => s.bids[i] === max);
+  s.cribOwner = owner;
+  log(s, 'Crib auction: ' + s.players.map((x, i) => `${x.name} ${s.bids[i]}`).join(', ') + `. ${s.players[owner].name} takes the crib${max > 0 ? ' for ' + max : ' for nothing'}.`);
+  if (max > 0) addScore(s, owner, -max, 'crib auction');
+  if (!s.over) nextPre(s, 'auction');
+  return null;
+}
+
+export function applyDraft(s, pi, card) {
+  if (s.phase !== 'draft') return 'Not the draft.';
+  if (s.draftOrder[s.draftTurn] !== pi) return 'Not your pick.';
+  if (!s.draftRow.includes(card)) return 'Invalid card.';
+  s.draftRow = s.draftRow.filter((c) => c !== card);
+  s.players[pi].hand.push(card);
+  log(s, `${s.players[pi].name} drafts a card.`);
+  if (++s.draftTurn >= s.players.length) { s.draftRow = []; nextPre(s, 'draft'); }
+  return null;
 }
 export const EVENTS = {
   calm: ['Calm', 'Nothing unusual this hand.'],
@@ -323,17 +395,29 @@ export function applyRps(s, pi, v) {
   if (!s.players.every((x, i) => i in s.rps)) return null;
   s.rpsShown = s.players.map((x, i) => s.rps[i]);
   log(s, 'Throws: ' + s.players.map((x, i) => `${x.name} ${RPS_NAMES[s.rps[i]]}`).join(', ') + '.');
-  s.phase = s.cfg.mods.pass ? 'pass' : 'discard';
+  s.phase = 'discard';
   s.players.forEach((x, i) => {
     const wins = s.players.filter((y, j) => j !== i && RPS_BEATS[s.rps[i]] === s.rps[j]).length;
     if (wins && !s.over) addScore(s, i, 2 * wins, `${RPS_NAMES[s.rps[i]]} beats ${wins}`);
   });
+  if (!s.over) nextPre(s, 'rps');
   return null;
 }
 
 // Golden Gopher: after game actions a gopher may appear for a few moves.
 // Golden: everyone races to tap it and the last player left loses 3. Rainbow: the first to tap it scores 3.
 export function tickCritter(s) {
+  // Whack-a-Card: once a hand, a card from the bottom of the deck pops up for a few moves.
+  if (s.over || s.phase === 'show') { s.whack = null; s.trivia = null; }
+  else {
+    if (s.trivia && --s.trivia.ttl <= 0) { log(s, `Trivia Peg: time is up. The answer was ${s.trivia.answer}.`); s.trivia = null; }
+    if (s.whack) { if (--s.whack.ttl <= 0) { log(s, 'The card drops back into its hole.'); s.whack = null; } }
+    else if (s.cfg.mods.whack && !s.whackDone && ['pass', 'discard', 'peg'].includes(s.phase) && s.deck.length > 6 && rnd(100) < 15) {
+      s.whackSeq = (s.whackSeq || 0) + 1; s.whackDone = true;
+      s.whack = { id: s.whackSeq, card: s.deck.pop(), ttl: 4 };
+      log(s, 'A card pops up! Whack it to add it to your hand for the show.');
+    }
+  }
   if (!s.cfg.mods.gopher) return;
   if (s.over || s.phase === 'show') { s.critter = null; return; }
   if (s.critter) {
@@ -404,7 +488,7 @@ export function applyPass(s, pi, card) {
   if (s.players.every((x) => x.passCard)) {
     s.players.forEach((x) => { x.hand = x.hand.filter((c) => c !== x.passCard); });
     s.players.forEach((x, i) => { s.players[(i + 1) % n].hand.push(x.passCard); });
-    s.phase = 'discard';
+    nextPre(s, 'pass');
     log(s, 'Everyone passes one card to the left.');
   }
   return null;
@@ -414,6 +498,7 @@ function addScore(s, pi, pts, why) {
   if (s.over || !pts) return;
   const p = s.players[pi];
   if (pts < 0 && s.event === 'mercy') { log(s, `Mercy Rule: ${p.name} is spared ${-pts} (${why}).`); return; }
+  if (s.hot === pi) { pts *= 2; why += ', hot seat doubled'; }
   let ns = Math.max(0, p.score + pts);
   log(s, `${p.name} ${pts > 0 ? '+' : ''}${pts} (${why})`);
   if (s.cfg.mods.springs && ns > 0 && ns < s.cfg.target) {
@@ -588,6 +673,11 @@ export function applyPlay(s, pi, card) {
   const e = { p: pi, card, rank: cp.rank, val: cp.val };
   pg.seq.push(e); pg.table.push({ p: pi, card }); pg.count += cp.val;
   const pts = pegPoints(s, e);
+  if (m.bounty && pg.seq.length >= 2 && pts.some((x) => /pair|of a kind|run/.test(x[0]))) {
+    // Bounty: pairing or running on a card the outright leader just played pegs 2 extra.
+    const prev = pg.seq[pg.seq.length - 2], max = Math.max(...s.players.map((x) => x.score));
+    if (prev.p !== pi && s.players[prev.p].score === max && s.players.filter((x) => x.score === max).length === 1) pts.push(['bounty', 2]);
+  }
   if (m.streak) {
     // Hot Streak: scoring on consecutive plays of your own pegs 1 extra.
     const scored = pts.length > 0;
@@ -601,6 +691,22 @@ export function applyPlay(s, pi, card) {
   const total = pts.reduce((a, x) => a + x[1], 0) * dbl;
   if (total) addScore(s, pi, total, pts.map((x) => x[0]).join(' + ') + (dbl > 1 ? ', doubled' : ''));
   if (s.over) return null;
+  if (m.trivia && pg.count === 15 && cp.val > 0 && !s.trivia) askTrivia(s, pi);
+  if (m.dice && pg.seq.length >= 2 && pg.seq[pg.seq.length - 2].p !== pi && pts.some((x) => /pair|of a kind/.test(x[0]))) {
+    // Dice Duel: a pair made between two players. Higher roll takes 3 from the lower.
+    const other = pg.seq[pg.seq.length - 2].p, a = 1 + rnd(6), b = 1 + rnd(6);
+    const A = s.players[pi], B = s.players[other];
+    let text = `${A.name} rolls ${a}, ${B.name} rolls ${b}. `;
+    if (a === b) text += 'A draw.';
+    else { const w = a > b ? pi : other, l = a > b ? other : pi, take = Math.min(3, s.players[l].score); text += `${s.players[w].name} takes ${take} from ${s.players[l].name}.`; }
+    log(s, 'Dice Duel: ' + text);
+    pushFx(s, 'dice', 'Dice Duel', text);
+    if (a !== b) {
+      const w = a > b ? pi : other, l = a > b ? other : pi, take = Math.min(3, s.players[l].score);
+      addScore(s, l, -take, 'dice duel'); if (!s.over) addScore(s, w, take, 'dice duel');
+      if (s.over) return null;
+    }
+  }
   if (m.thief && !isJoker(card) && rankOf(card) === 11) {
     const n = s.players.length, max = Math.max(...s.players.map((x) => x.score));
     if (p.score < max) {
@@ -624,6 +730,18 @@ export function applyPlay(s, pi, card) {
   }
   advance(s, pi, skip);
   return null;
+}
+
+// Countdown Clock: the player to move ran out of time. They lose 1 and a random legal card is played.
+export function applyTimeout(s) {
+  if (s.phase !== 'peg' || s.over) return false;
+  const pi = s.peg.turn, p = s.players[pi];
+  log(s, `${p.name} ran out of time.`);
+  addScore(s, pi, -1, 'ran out of time');
+  if (s.over) return true;
+  const ok = p.hand.filter((c) => canPlayCard(s, c, p.blind));
+  if (ok.length) applyPlay(s, pi, ok[rnd(ok.length)]); else applyGo(s, pi);
+  return true;
 }
 
 // Bust variant only: say go by choice when no card fits.
@@ -681,8 +799,66 @@ function endPeg(s) {
   else afterCut(s);
 }
 function afterCut(s) {
-  if (s.cfg.mods.double) { s.phase = 'gamble'; s.gamble = {}; }
-  else doShow(s);
+  // Wheel of Fortune: anyone who has not used their one spin this game may spin instead of counting.
+  s.wheel = {};
+  if (s.cfg.mods.wheel) {
+    s.players.forEach((x, i) => { if (s.wheelUsed && s.wheelUsed[i]) s.wheel[i] = false; });
+    if (!s.players.every((x, i) => i in s.wheel)) { s.phase = 'wheel'; return; }
+  }
+  afterWheel(s);
+}
+function afterWheel(s) {
+  if (s.cfg.mods.double) {
+    s.gamble = {};
+    s.players.forEach((x, i) => { if (s.wheel && s.wheel[i]) s.gamble[i] = false; }); // spinning replaces the gamble
+    if (!s.players.every((x, i) => i in s.gamble)) { s.phase = 'gamble'; return; }
+  }
+  doShow(s);
+}
+export function applyWheel(s, pi, yes) {
+  if (s.phase !== 'wheel') return 'Not the wheel choice.';
+  if (!s.players[pi] || pi in s.wheel) return 'Already decided.';
+  s.wheel[pi] = !!yes;
+  if (s.players.every((x, i) => i in s.wheel)) afterWheel(s);
+  return null;
+}
+export const WHEEL = {
+  double: 'Double your hand', plus5: 'Take 5 instead of your hand', plus10: 'Take 10 instead of your hand', jackpot: 'Jackpot: take 15 instead of your hand',
+  zero: 'Your hand scores nothing', lose5: 'Lose 5 and your hand scores nothing', steal5: 'Steal 5 from the leader, but your hand scores nothing', swap: 'Swap hands',
+};
+
+// Trivia Peg: a random four-card hand to score, asked to everyone except the player who hit fifteen.
+function askTrivia(s, asker) {
+  const d = shuffle(REAL.slice()).slice(0, 4);
+  const answer = core(d, null, { crib: false }).total;
+  const wrong = shuffle([answer - 4, answer - 2, answer + 2, answer + 4, answer + 6, answer - 6].filter((v) => v >= 0)).slice(0, 3);
+  s.triviaSeq = (s.triviaSeq || 0) + 1;
+  s.trivia = { id: s.triviaSeq, cards: d, answer, options: shuffle(wrong.concat(answer)), asker, wrong: [], ttl: 4 };
+  log(s, `Trivia Peg: what does ${d.join(' ')} score? First correct answer steals 1 from ${s.players[asker].name}.`);
+}
+export function applyAnswer(s, pi, id, val) {
+  const t = s.trivia;
+  if (!t || t.id !== id || !s.players[pi] || s.over) return 'Too slow.';
+  if (pi === t.asker || t.wrong.includes(pi)) return 'You cannot answer this one.';
+  if (Number(val) === t.answer) {
+    s.trivia = null;
+    const take = Math.min(1, s.players[t.asker].score);
+    log(s, `${s.players[pi].name} answers ${t.answer}: correct.`);
+    addScore(s, t.asker, -take, 'trivia'); if (!s.over) addScore(s, pi, take, 'trivia');
+  } else {
+    t.wrong.push(pi);
+    log(s, `${s.players[pi].name} answers ${val}: wrong.`);
+    if (t.wrong.length >= s.players.length - 1) { log(s, `The answer was ${t.answer}.`); s.trivia = null; }
+  }
+  return null;
+}
+export function applyWhack(s, pi, id) {
+  const w = s.whack;
+  if (!w || w.id !== id || !s.players[pi] || s.over) return 'Too slow.';
+  s.whack = null;
+  s.players[pi].bonus.push(w.card);
+  log(s, `${s.players[pi].name} whacks the card and adds it to their hand for the show.`);
+  return null;
 }
 
 export function applyCut(s, pi, card) {
@@ -742,10 +918,11 @@ function baseScores(s, hideMystery) {
   for (let i = 1; i <= n; i++) order.push((s.dealer + i) % n);
   const res = {};
   for (const p of order) {
-    const my = !hideMystery && s.players[p].mystery ? [s.players[p].mystery] : [];
+    const myst = !hideMystery && s.players[p].mystery ? [s.players[p].mystery] : [];
+    const my = (s.players[p].bonus || []).concat(myst); // whacked cards are known; the mystery card is not
     const hc = s.players[p].kept.concat(my);
     res[p] = sc(hc, false, s.cutPick && s.cutPick[p], my.length);
-    res[p].cards = hc; res[p].mystery = my[0] || null;
+    res[p].cards = hc; res[p].mystery = myst[0] || null; res[p].bonus = (s.players[p].bonus || []).slice();
     extra(res[p], hc, false);
     const k = s.poison ? hc.filter((c) => rankOf(c) === s.poison).length : 0;
     if (k) { res[p].parts.push(['Poison', -3 * k]); res[p].total -= 3 * k; }
@@ -772,6 +949,28 @@ function doShow(s) {
     if (isRed(card)) { r.parts.push(['Gamble won, doubled', r.total]); r.total *= 2; }
     else { r.parts.push(['Gamble lost', -r.total]); r.total = 0; }
   }
+  // Wheel of Fortune outcomes replace or change the hand.
+  const steals = [];
+  for (const p of order) {
+    if (!s.wheel || !s.wheel[p]) continue;
+    s.wheelUsed[p] = true;
+    const keys = Object.keys(WHEEL), key = keys[rnd(keys.length)];
+    let r = res[p], label = WHEEL[key];
+    if (key === 'swap') {
+      const t = p === s.dealer ? order[0] : s.dealer;
+      label = `Swap hands with ${s.players[t].name}`;
+      [res[p], res[t]] = [res[t], res[p]];
+      res[p].parts = res[p].parts.concat([[`Wheel: swapped with ${s.players[t].name}`, 0]]); res[t].parts = res[t].parts.concat([[`Wheel: swapped with ${s.players[p].name}`, 0]]);
+    } else if (key === 'double') { r.parts.push(['Wheel: doubled', r.total]); r.total *= 2; }
+    else {
+      const v = { plus5: 5, plus10: 10, jackpot: 15, zero: 0, lose5: -5, steal5: 0 }[key];
+      r.parts = [[`Wheel: ${label}`, v]]; r.total = v;
+      if (key === 'steal5') steals.push(p);
+    }
+    res[p].wheel = label;
+    log(s, `${s.players[p].name} spins the wheel: ${label}.`);
+    pushFx(s, 'wheel', `${s.players[p].name} spins the wheel`, label + '.');
+  }
   if (s.event === 'highroller') {
     const best = Math.max(...order.map((p) => res[p].total));
     if (best > 0) for (const p of order) if (res[p].total === best) { res[p].parts.push(['High Roller, doubled', best]); res[p].total *= 2; }
@@ -783,7 +982,7 @@ function doShow(s) {
   };
   s.phase = 'show';
   const D = s.dealer, C = cr.total, name = (i) => s.players[i].name;
-  const owner = m.roulette ? rnd(n) : D;
+  const owner = m.roulette ? rnd(n) : s.cribOwner != null ? s.cribOwner : D;
   s.show.crib.owner = owner;
   if (m.roulette) notes.push(`Crib Roulette: the crib goes to ${name(owner)}.`);
   const steal = m.steal && !nine;
@@ -793,6 +992,12 @@ function doShow(s) {
     const min = Math.min(...s.players.map((x) => x.score));
     const lows = order.filter((p) => s.players[p].score === min);
     if (lows.length === 1) { notes.push(`${name(lows[0])} is in last place: underdog +3.`); addScore(s, lows[0], 3, 'underdog'); if (s.over) return; }
+  }
+  for (const p of steals) {
+    const others = order.filter((q) => q !== p), max = Math.max(...others.map((q) => s.players[q].score));
+    const v = others.find((q) => s.players[q].score === max), take = Math.min(5, s.players[v].score);
+    addScore(s, v, -take, 'wheel steal'); if (!s.over) addScore(s, p, take, 'wheel steal');
+    if (s.over) return;
   }
   for (const p of order) {
     // In a sudden end the non-dealers still peg this hand; the dealer has 0 anyway.
@@ -849,6 +1054,9 @@ export function nextHand(s) {
 export function pendingPlayers(s) {
   const all = s.players.map((_, i) => i);
   if (s.phase === 'rps') return all.filter((i) => !(i in s.rps));
+  if (s.phase === 'auction') return all.filter((i) => !(i in s.bids));
+  if (s.phase === 'draft') return [s.draftOrder[s.draftTurn]];
+  if (s.phase === 'wheel') return all.filter((i) => !(i in s.wheel));
   if (s.phase === 'pass') return all.filter((i) => !s.players[i].passCard);
   if (s.phase === 'discard') return all.filter((i) => !s.players[i].discarded);
   if (s.phase === 'pick') return [s.dealer];
@@ -884,7 +1092,13 @@ export function viewFor(s, pi) {
     canGo: canBust,
     bustable: canBust ? me.hand.filter((c) => c !== me.blind) : [],
     poison: s.poison, magic: s.magic || 0, snap: !!s.snap && s.phase === 'peg',
-    slots: s.slots || [],
+    slots: s.slots || [], fx: s.fx || [], hot: s.hot == null ? -1 : s.hot, meteor: s.meteor || 0,
+    cribOwner: s.cribOwner == null ? -1 : s.cribOwner,
+    needBid: s.phase === 'auction' && !!me && !(pi in s.bids), maxBid: me ? Math.min(10, me.score) : 0,
+    draftRow: s.phase === 'draft' ? s.draftRow : null, draftTurn: s.phase === 'draft' ? s.draftOrder[s.draftTurn] : -1,
+    wheelAsk: s.phase === 'wheel' && me && !(pi in s.wheel) ? previewFor(s, pi) : null,
+    whack: s.whack ? { id: s.whack.id, card: s.whack.card } : null, bonus: me ? me.bonus || [] : [],
+    trivia: s.trivia ? { id: s.trivia.id, cards: s.trivia.cards, options: s.trivia.options, asker: s.trivia.asker, can: pi >= 0 && pi !== s.trivia.asker && !s.trivia.wrong.includes(pi) } : null,
     critter: s.critter ? { id: s.critter.id, kind: s.critter.kind, tapped: s.critter.kind === 'gold' && s.critter.tapped.includes(pi) } : null,
     event: s.event ? { name: EVENTS[s.event][0], text: EVENTS[s.event][1] } : null,
     needRps: s.phase === 'rps' && !!me && !(pi in s.rps), rps: s.rpsShown || null,
@@ -924,7 +1138,7 @@ function keepValue(cards, o, poison) {
 
 export function botDiscard(s, pi) {
   const p = s.players[pi], need = discardNeed(s), nine = s.cfg.mode === 'nine';
-  const sign = s.cfg.mods.roulette ? 0 : pi === s.dealer ? 1 : -1;
+  const sign = s.cfg.mods.roulette ? 0 : pi === (s.cribOwner != null ? s.cribOwner : s.dealer) ? 1 : -1;
   const o = { crib: false, fivePlus: nine, trump: false, poker: s.cfg.mods.poker };
   const out = need.crib + need.side;
   let best = null;
@@ -955,6 +1169,14 @@ export function botPass(s, pi) {
   }
   return best.card;
 }
+export function botBid(s, pi) { return Math.min(s.players[pi].score, 10, rnd(4) + (pi === s.dealer ? 0 : rnd(2))); }
+export function botDraft(s, pi) {
+  const p = s.players[pi], o = { crib: false, fivePlus: s.cfg.mode === 'nine', trump: false, poker: s.cfg.mods.poker };
+  let best = null;
+  for (const c of s.draftRow) { const v = keepValue(p.hand.concat(c), o, s.poison) + rnd(100) / 1000; if (!best || v > best.v) best = { v, card: c }; }
+  return best.card;
+}
+export function botWheel(s, pi) { return previewFor(s, pi).total <= 3; }
 export function botCut(s, pi) {
   const o = cutOptions(s, pi), low = s.cfg.mods.lowball;
   return (low ? o[0].total <= o[1].total : o[0].total >= o[1].total) ? o[0].starter : o[1].starter;

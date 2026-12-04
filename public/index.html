@@ -75,6 +75,27 @@ button:disabled{opacity:.45;cursor:default}
 #critter[hidden]{display:none}
 #snapbtn{position:fixed;z-index:7;left:40vw;top:30vh;width:104px;height:64px;border-radius:14px;padding:0;font:800 1.25rem system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#ff6b4a;color:#fff;border:3px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,.55);transition:left .22s ease-out,top .22s ease-out;touch-action:manipulation}
 #snapbtn[hidden]{display:none}
+#fx{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:12px}
+#fx[hidden]{display:none}
+#fxIcon{font-size:4.2rem;line-height:1.2}
+#fxIcon.wheel{animation:fxspin 1s cubic-bezier(.2,.7,.3,1)}
+#fxIcon.dice{animation:fxshake .9s ease}
+#fxIcon.meteor{animation:fxdrop .9s ease-in}
+#fxText{padding:8px 0;min-height:2.6em}
+@keyframes fxspin{from{transform:rotate(0)}to{transform:rotate(1080deg)}}
+@keyframes fxshake{0%,100%{transform:rotate(0)}20%{transform:rotate(-25deg) translateX(-10px)}40%{transform:rotate(22deg) translateX(10px)}60%{transform:rotate(-16deg) translateX(-6px)}80%{transform:rotate(10deg) translateX(4px)}}
+@keyframes fxdrop{from{transform:translate(120px,-160px) scale(.4);opacity:.2}to{transform:none;opacity:1}}
+#whack{position:fixed;z-index:6;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));background:#3b2a16;border:3px solid var(--gold);border-radius:14px;padding:8px;box-shadow:0 6px 18px rgba(0,0,0,.55)}
+#whack[hidden]{display:none}
+#whackGrid{display:grid;grid-template-columns:repeat(3,56px);grid-auto-rows:70px;gap:6px}
+#whackGrid .hole{border-radius:50%;background:radial-gradient(circle at 50% 70%,#000,#24160a);display:flex;align-items:center;justify-content:center}
+#whackGrid .card{width:44px;animation:pop .18s ease-out}
+@keyframes pop{from{transform:translateY(24px) scale(.6)}to{transform:none}}
+#trivia{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));background:#10305a;border:3px solid #7fb8ff;border-radius:14px;padding:10px 12px;max-width:94vw;box-shadow:0 6px 18px rgba(0,0,0,.55);text-align:center}
+#trivia[hidden]{display:none}
+#trivia .cards{justify-content:center;padding:8px 0}
+#trivia button.opt2{min-width:54px;margin:3px}
+@media (prefers-reduced-motion:reduce){#fxIcon,#whackGrid .card{animation:none!important}}
 #slot{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:12px}
 #slot[hidden]{display:none}
 .slotbox{background:linear-gradient(180deg,#7a1f2b,#4a1019);border:4px solid var(--gold);border-radius:18px;padding:16px;max-width:420px;width:100%;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.6)}
@@ -108,6 +129,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div id="toast" role="alert"></div>
 <button id="critter" hidden></button>
 <div id="slot" hidden><div class="slotbox"><div id="slotTitle" class="tot"></div><div id="slotReels"></div><div id="slotResult"></div><div class="sub">Tap to close</div></div></div>
+<div id="fx" hidden><div class="slotbox"><div id="fxIcon"></div><div id="fxTitle" class="tot"></div><div id="fxText"></div><div class="sub">Tap to close</div></div></div>
+<div id="whack" hidden><div class="sub" style="text-align:center;padding-bottom:4px">Whack the card!</div><div id="whackGrid"></div></div>
+<div id="trivia" hidden></div>
 <button id="snapbtn" hidden>SNAP!<small>+2</small></button>
 <dialog id="rules"><div id="rulesBody"></div><p style="text-align:right;margin-top:12px"><button onclick="document.getElementById('rules').close()">Close</button></p></dialog>
 <script>
@@ -152,6 +176,16 @@ const MODS = [
   ['magic', 'Magic Number', 'Each hand a random count is announced. Landing the pegging count exactly on it pegs 3.'],
   ['gopher', 'Golden Gopher', 'Now and then a gopher hops around the screen. Golden gopher: everyone races to tap it, and the last player left loses 3. Rainbow gopher: the first player to tap it scores 3. They leave after a few moves, and if the golden one gets away nobody loses. Bots tap them too.'],
   ['slots', 'Slot Machine', 'You win a spin when you hit the count limit exactly in pegging (31 in a standard hand), or when your hand scores 12 or more at the show. The machine has 4 reels of 3 cards and 9 paylines. Each line is scored like a four-card cribbage hand: fifteens, pairs, runs and a four-card flush. A line scoring 6 or more pays half its score.'],
+  ['auction', 'Auction Crib', 'Before discarding, everyone bids 0 to 10 points in secret for the crib. The highest bid pays that many points and owns the crib this hand. A tie goes to the dealer if they are in it, otherwise to the player nearest the dealer’s left. If nobody bids, the dealer keeps it. Not with Crib Steal or Crib Roulette.'],
+  ['draft', 'Draft Deal', 'Everyone is dealt one card fewer. A row of face-up cards is laid out and each player takes one in turn, dealer last, before discarding.'],
+  ['hotseat', 'Hot Seat', 'One random player is in the hot seat each hand. Every point they score or lose that hand is doubled.'],
+  ['bounty', 'Bounty', 'Make a pair or a run on top of a card the outright leader has just played and you peg 2 extra.'],
+  ['clock', 'Countdown Clock', 'You have 10 seconds to play in pegging. If time runs out you lose 1 and a random card that fits is played for you.'],
+  ['wheel', 'Wheel of Fortune', 'Once per game, each player may spin the wheel instead of counting their hand. Eight outcomes: double your hand, take 5, 10 or 15 instead, score nothing, lose 5, steal 5 from the leader, or swap hands with the dealer.'],
+  ['dice', 'Dice Duel', 'When you pair another player’s card in pegging, you both roll a die. The higher roll takes 3 points from the lower.'],
+  ['whack', 'Whack-a-Card', 'Once a hand a card may pop up out of a grid of holes. The first player to whack it adds it to their hand for the show.'],
+  ['trivia', 'Trivia Peg', 'When someone hits exactly 15 in pegging, everyone else is asked what a random four-card hand scores. The first correct answer steals 1 point from that player. A wrong answer locks you out.'],
+  ['meteor', 'Meteor Shower', 'Some hands start with a meteor landing on the board. Every peg within 3 holes of it is knocked back 3.'],
   ['mystery', 'Mystery Card', 'Everyone is dealt one extra card face down. Nobody sees it, and it is not played. At the show it is turned over and counted as part of your hand.'],
   ['poison', 'Poison Rank', 'Each hand one rank is poison. Every card of that rank in your hand at the show costs 3. Poison cards in the crib cost nothing.'],
 ];
@@ -262,6 +296,66 @@ function nextSlot() {
 }
 $('slot').addEventListener('click', closeSlot);
 
+// Short full-screen moments: wheel results, dice duels and meteors. Queued like slot spins.
+const FX_ICON = { wheel: '🎡', dice: '🎲', meteor: '☄️' };
+let fxSeen = -1, fxQueue = [], fxBusy = false, fxTimer = null;
+function updateFx() {
+  if (!S || !S.game) { fxSeen = -1; return; }
+  const list = S.game.fx || [], max = list.reduce((a, x) => Math.max(a, x.id), 0);
+  if (fxSeen < 0) { fxSeen = max; return; }
+  for (const f of list) if (f.id > fxSeen) fxQueue.push(f);
+  fxSeen = Math.max(fxSeen, max);
+  if (!fxBusy) nextFx();
+}
+function closeFx() { clearTimeout(fxTimer); $('fx').hidden = true; fxBusy = false; nextFx(); }
+function nextFx() {
+  const f = fxQueue.shift();
+  if (!f) return;
+  fxBusy = true;
+  const ic = $('fxIcon'); ic.className = ''; ic.textContent = FX_ICON[f.icon] || '';
+  $('fxTitle').textContent = f.title; $('fxText').textContent = f.text;
+  $('fx').hidden = false; void ic.offsetWidth; ic.className = f.icon;
+  fxTimer = setTimeout(closeFx, 3600);
+}
+$('fx').addEventListener('click', closeFx);
+
+// Whack-a-Card: the card pops up in a different hole every moment until someone whacks it.
+let whackId = 0, whackTimer = null;
+function moveWhack() {
+  const c = S && S.game && S.game.whack;
+  if (!c) return;
+  const hole = Math.floor(Math.random() * 9);
+  $('whackGrid').innerHTML = Array.from({ length: 9 }, (_, i) => `<div class="hole">${i === hole ? cardHtml(c.card, '', '', 'data-whack="1"') : ''}</div>`).join('');
+}
+function updateWhack() {
+  const el = $('whack'), c = S && S.game && S.game.me >= 0 ? S.game.whack : null;
+  if (!c) { el.hidden = true; whackId = 0; clearInterval(whackTimer); whackTimer = null; return; }
+  if (c.id === whackId) return;
+  whackId = c.id; el.hidden = false; moveWhack();
+  clearInterval(whackTimer); whackTimer = setInterval(moveWhack, 700);
+}
+$('whackGrid').addEventListener('click', (ev) => { if (ev.target.closest('[data-whack]') && whackId) send({ t: 'whack', id: whackId }); });
+
+// Trivia Peg: a question panel for everyone except the player who hit fifteen.
+let triviaShown = 0, triviaAnswered = 0;
+function updateTrivia() {
+  const el = $('trivia'), t = S && S.game ? S.game.trivia : null;
+  if (!t || !t.can || triviaAnswered === t.id) { el.hidden = true; if (!t) triviaShown = 0; return; }
+  if (triviaShown === t.id && !el.hidden) return;
+  triviaShown = t.id;
+  el.innerHTML = `<b>Trivia! What does this hand score?</b><div class="sub">No starter. First correct answer steals 1 from ${esc(S.game.players[t.asker].name)}.</div><div class="cards">${t.cards.map((c) => cardHtml(c, 'sm', '', 'disabled')).join('')}</div><div>${t.options.map((v) => `<button class="opt2" data-ans="${v}">${v}</button>`).join('')}</div>`;
+  el.hidden = false;
+}
+$('trivia').addEventListener('click', (ev) => { const b = ev.target.closest('[data-ans]'); if (!b || !triviaShown) return; triviaAnswered = triviaShown; send({ t: 'answer', id: triviaShown, val: +b.dataset.ans }); $('trivia').hidden = true; });
+
+// Countdown Clock: the server sends the time left; the page counts it down between updates.
+let clockEnd = null;
+setInterval(() => {
+  const el = $('clockSpan');
+  if (!el) return;
+  el.textContent = clockEnd === null ? '' : Math.max(0, Math.ceil((clockEnd - performance.now()) / 1000)) + 's';
+}, 200);
+
 // The Snap button darts around the screen while a snap is open.
 let snapTimer = null;
 function hopSnap() {
@@ -284,6 +378,10 @@ function render() {
   updateCritter();
   updateSnap();
   updateSlots();
+  updateFx();
+  updateWhack();
+  updateTrivia();
+  clockEnd = S && S.game && S.clockMs != null ? performance.now() + S.clockMs : null;
   const app = $('app');
   if (!code || !S) return (app.innerHTML = homeHtml());
   app.innerHTML = S.game ? tableHtml() : lobbyHtml();
@@ -304,7 +402,7 @@ function lobbyHtml() {
   const seats = S.seats.map((x, i) => `<div class="seat"><span class="grow">${esc(x.name)}</span>${x.you ? '<span class="tag gold">You</span>' : ''}${x.bot ? '<span class="tag">Bot</span>' : ''}${!x.on ? '<span class="tag off">Offline</span>' : ''}${host && !x.you ? `<button class="ghost small" data-a="remove" data-i="${i}">Remove</button>` : ''}</div>`).join('');
   const dis = host ? '' : 'disabled';
   const modes = Object.entries(MODES).map(([k, v]) => `<label class="opt"><input type="radio" name="mode" value="${k}" ${cfg.mode === k ? 'checked' : ''} ${dis}><span><b>${v[0]}</b><span class="sub">${v[1]}</span></span></label>`).join('');
-  const mods = MODS.map(([k, n, d, stdOnly]) => { const off = (stdOnly && nine) || (k === 'roulette' && cfg.mods.steal); return `<label class="opt ${off ? 'disabled' : ''}"><input type="checkbox" data-mod="${k}" ${cfg.mods[k] ? 'checked' : ''} ${dis} ${off ? 'disabled' : ''}><span><b>${n}${stdOnly ? ' <span class="tag">Standard only</span>' : ''}</b><span class="sub">${d}</span></span></label>`; }).join('');
+  const mods = MODS.map(([k, n, d, stdOnly]) => { const off = (stdOnly && nine) || (k === 'roulette' && (cfg.mods.steal || cfg.mods.auction)) || (k === 'auction' && cfg.mods.steal); return `<label class="opt ${off ? 'disabled' : ''}"><input type="checkbox" data-mod="${k}" ${cfg.mods[k] ? 'checked' : ''} ${dis} ${off ? 'disabled' : ''}><span><b>${n}${stdOnly ? ' <span class="tag">Standard only</span>' : ''}</b><span class="sub">${d}</span></span></label>`; }).join('');
   return `<div class="row"><h1 class="grow">Cribbage Variants</h1><button class="ghost small" data-a="leave">Leave</button></div>
   <div class="panel"><div class="row"><div class="grow"><div class="sub">Table code</div><div class="code">${esc(S.code)}</div></div><button class="ghost" data-a="copy">Copy invite link</button></div></div>
   <div class="panel"><h2>Seats (${S.seats.length} of 4)</h2>${seats}
@@ -355,6 +453,7 @@ function boardHtml(g) {
   for (let li = 0; li < n; li++) o += `<circle cx="${startX}" cy="${ly(0, li)}" r="2.3" fill="#24160a"/><circle cx="${startX}" cy="${ly(rows - 1, li)}" r="2.8" fill="#24160a" stroke="#f2c14e" stroke-width="1"/>`;
   o += `<text x="${startX}" y="${top + (rows - 1) * (rowH + rowGap) - 4}" font-size="7" fill="#f2c14e" text-anchor="middle">${T}</text>`;
   o += `<text x="${startX}" y="${top - 4}" font-size="7" fill="#e9d8bd" text-anchor="middle">0</text>`;
+  if (g.meteor) { const [mx] = pos(g.meteor, 0), mr = Math.floor((g.meteor - 1) / 30), cy = top + mr * (rowH + rowGap) + rowH / 2; o += `<ellipse cx="${mx}" cy="${cy}" rx="9" ry="${rowH / 2 + 4}" fill="none" stroke="#ff8c1a" stroke-width="2" stroke-dasharray="3 2"/>`; }
   g.players.forEach((p, li) => {
     const [bx, by] = pos(p.prev, li), [fx, fy] = pos(p.score, li);
     if (p.prev !== p.score) o += `<circle cx="${bx}" cy="${by}" r="3.6" fill="${PCOL[li]}" opacity=".5"/>`;
@@ -373,7 +472,7 @@ function tableHtml() {
   const key = g.handNo + ':' + g.phase;
   if (key !== selKey) { sel = {}; selKey = key; }
   const acting = (i) => g.pending.includes(i);
-  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num">${p.score}${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
+  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${g.hot === i ? '<span class="tag off">Hot seat</span>' : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num">${p.score}${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
 
   let prompt = '', action = '';
   if (g.over) {
@@ -401,13 +500,26 @@ function tableHtml() {
   } else if (g.phase === 'discard') {
     if (g.need) {
       const cr = Object.values(sel).filter((v) => v === 'crib').length, sd = Object.values(sel).filter((v) => v === 'side').length;
-      prompt = g.need.side ? `Tap once for the crib (${cr}/${g.need.crib}), twice for the side card (${sd}/1).` : `Choose ${g.need.crib} card${g.need.crib > 1 ? 's' : ''} for ${g.cfg.mods.roulette ? 'the crib. Its owner is drawn at the show' : (g.dealer === me ? 'your' : esc(g.players[g.dealer].name) + '’s') + ' crib'}.`;
+      prompt = g.need.side ? `Tap once for the crib (${cr}/${g.need.crib}), twice for the side card (${sd}/1).` : `Choose ${g.need.crib} card${g.need.crib > 1 ? 's' : ''} for ${g.cfg.mods.roulette ? 'the crib. Its owner is drawn at the show' : ((g.cribOwner >= 0 ? g.cribOwner : g.dealer) === me ? 'your' : esc(g.players[g.cribOwner >= 0 ? g.cribOwner : g.dealer].name) + '’s') + ' crib'}.`;
       action = `<button data-a="discard" ${cr === g.need.crib && sd === g.need.side ? '' : 'disabled'}>Discard</button>`;
     } else prompt = 'Waiting for the other players to discard.';
+  } else if (g.phase === 'auction') {
+    if (g.needBid) {
+      prompt = `Bid for the crib, 0 to ${g.maxBid}. The highest bid pays that many points and takes it.`;
+      action = Array.from({ length: g.maxBid + 1 }, (_, v) => `<button class="${v ? '' : 'ghost'}" data-a="bid" data-v="${v}">${v}</button>`).join(' ');
+    } else prompt = 'Waiting for the other players to bid.';
+  } else if (g.phase === 'draft') {
+    prompt = g.draftTurn === me ? 'Your pick: take one card from the row.' : `${esc(g.players[g.draftTurn].name)} is picking from the row.`;
+  } else if (g.phase === 'wheel') {
+    if (g.wheelAsk) {
+      prompt = `Your hand is worth ${g.wheelAsk.total}. Spin the Wheel of Fortune instead? You get one spin per game.`;
+      action = '<button data-a="wheel" data-y="1">Spin the wheel</button> <button class="ghost" data-a="wheel" data-y="0">Count my hand</button>';
+    } else prompt = 'Waiting for the other players to decide about the wheel.';
   } else if (g.phase === 'pick') {
     prompt = g.side ? 'You are the dealer. Pick the starter from the side cards.' : `${esc(g.players[g.dealer].name)} is picking the starter.`;
   } else if (g.phase === 'peg') {
     prompt = g.peg.turn !== me ? `${esc(g.players[g.peg.turn].name)} to play.` : g.canGo ? 'No card fits. Say go, or bust by playing a card over the limit.' : 'Your turn. Play a card.';
+    if (S.clockMs != null) prompt += ' <span id="clockSpan" class="tag off"></span>';
     if (g.canGo) action = '<button data-a="go">Go</button>';
   } else if (g.phase === 'show') {
     const humans = S.seats.filter((x) => !x.bot && x.on).length;
@@ -417,7 +529,7 @@ function tableHtml() {
 
   const starters = [g.starter, g.starter2].filter(Boolean);
   const mid = `<div><div class="sub">Starter</div><div class="cards">${starters.length ? starters.map((c) => cardHtml(c, '', '', 'disabled')).join('') : '<span class="card back"></span>'}</div>${g.blackout ? '<div class="sub">Hidden: Blackout</div>' : ''}
-      <div class="sub" style="margin-top:10px">Crib (${g.cribCount})${g.phase === 'pick' || g.sideCount && g.phase === 'discard' ? ` · Side (${g.sideCount})` : ''}</div>
+      <div class="sub" style="margin-top:10px">Crib (${g.cribCount})${g.cribOwner >= 0 ? ' · ' + esc(g.players[g.cribOwner].name) + ' won it' : ''}${g.phase === 'pick' || g.sideCount && g.phase === 'discard' ? ` · Side (${g.sideCount})` : ''}</div>
       <div class="cards">${g.openCrib ? g.openCrib.map((x) => x.cards.map((c) => cardHtml(c, 'sm', `<span class="who">${esc(g.players[x.p].name)}</span>`, 'disabled')).join('')).join('') + backHtml(g.cribCount - g.openCrib.reduce((a, x) => a + x.cards.length, 0)) : backHtml(g.cribCount)}</div></div>
     <div>${g.peg && g.phase === 'peg' ? `<div class="row"><div><div class="sub">Count</div><div class="count">${g.cfg.mods.countdown ? g.limit - g.peg.count : g.peg.count}<span class="sub"> ${g.cfg.mods.countdown ? 'down to 0' : '/ ' + g.limit}</span></div></div>${g.cfg.mods.royal && n > 2 ? `<span class="tag">Order ${g.peg.dir > 0 ? '→' : '←'}</span>` : ''}</div>
       <div class="cards" style="margin-top:10px;min-height:70px;padding-bottom:10px">${g.peg.seq.map((e) => cardHtml(e.card, 'sm', `<span class="who">${esc(g.players[e.p].name)}</span>${e.as !== undefined ? `<span class="bd">= ${e.as ? ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'][e.as] : '0'}</span>` : ''}`, 'disabled')).join('')}</div>` : ''}
@@ -425,7 +537,7 @@ function tableHtml() {
       <div class="sub" style="margin-top:6px">${g.players.map((p, i) => (i === me ? '' : `${esc(p.name)}: ${p.cards} card${p.cards === 1 ? '' : 's'}`)).filter(Boolean).join(' · ')}</div></div>`;
 
   let hand = '';
-  if (me >= 0 && g.hand.length) {
+  if (me >= 0 && (g.hand.length || (g.bonus.length && !g.show))) {
     const myTurn = g.phase === 'peg' && g.peg.turn === me;
     hand = `<div class="panel"><div class="row"><span class="sub grow">Your hand</span><button class="ghost small" data-a="sort" aria-pressed="${sortHand}">${sortHand ? 'Sorted by rank ✓' : 'Sort by rank'}</button></div><div class="cards" style="padding-top:12px">${handOrder(g.hand).map((c) => {
       if (c === '??' && g.phase !== 'peg') return cardHtml(c, '', '', 'disabled');
@@ -433,15 +545,17 @@ function tableHtml() {
       if (g.phase === 'discard' && g.need) return cardHtml(c, sel[c] ? 'sel' : '', sel[c] ? `<span class="bd">${sel[c] === 'crib' ? 'CRIB' : 'SIDE'}</span>` : '', 'data-a="sel"');
       if (myTurn) return g.playable.includes(c) || g.bustable.includes(c) ? cardHtml(c, 'can', g.bustable.includes(c) ? '<span class="bd">BUST</span>' : '', 'data-a="play"') : cardHtml(c, 'dim', '', 'disabled');
       return cardHtml(c, '', '', 'disabled');
-    }).join('')}${g.mystery && !g.show ? '<span style="width:10px"></span><button class="card back blind" disabled aria-label="Mystery card"><span class="r">MYSTERY</span></button>' : ''}</div></div>`;
+    }).join('')}${g.bonus.length ? '<span style="width:10px"></span>' + g.bonus.map((c) => cardHtml(c, '', '<span class="who">whacked</span>', 'disabled')).join('') : ''}${g.mystery && !g.show ? '<span style="width:10px"></span><button class="card back blind" disabled aria-label="Mystery card"><span class="r">MYSTERY</span></button>' : ''}</div></div>`;
   }
 
+  if (g.draftRow) hand = `<div class="panel"><div class="sub">Draft row</div><div class="cards" style="padding-top:8px">${g.draftRow.map((c) => (g.draftTurn === me ? cardHtml(c, 'can', '', 'data-a="draft"') : cardHtml(c, '', '', 'disabled'))).join('')}</div></div>` + hand;
+  if (g.wheelAsk) hand = `<div class="panel"><div class="sub">Your hand and the starter</div><div class="cards" style="padding-top:8px">${g.wheelAsk.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(g.wheelAsk.starter, '', '', 'disabled')}</div><div class="parts" style="padding-top:8px">${g.wheelAsk.parts.length ? g.wheelAsk.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}</div></div>`;
   if (g.cut) hand = `<div class="panel"><div class="sub">Your hand</div><div class="cards" style="padding-top:8px">${g.cut.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}</div>
     <div class="sub" style="padding-top:12px">Tap a starter to choose it</div><div class="row" style="align-items:flex-start;gap:18px;padding-top:8px">${g.cut.options.map((o) => `<div style="max-width:220px">${cardHtml(o.starter, 'can', '', 'data-a="cut"')}<div class="tot" style="padding-top:6px">${o.total} point${o.total === 1 ? '' : 's'}</div><div class="parts">${o.parts.length ? o.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}</div></div>`).join('')}</div></div>`;
   if (g.gamble) hand = `<div class="panel"><div class="sub">Your hand and the starter</div><div class="cards" style="padding-top:8px">${g.gamble.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(g.gamble.starter, '', '', 'disabled')}</div><div class="parts" style="padding-top:8px">${g.gamble.parts.length ? g.gamble.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}</div></div>`;
   let show = '';
   if (g.show) {
-    const line = (title, h) => `<div class="showhand"><div class="row"><b class="grow">${title}</b><span class="tot">${h.total}</span></div><div class="cards" style="margin:6px 0">${h.cards.map((c) => cardHtml(c, 'sm', c === h.mystery ? '<span class="who">mystery</span>' : '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(h.starter, 'sm', '<span class="who">starter</span>', 'disabled')}</div><div class="parts" style="padding-top:6px">${h.parts.length ? h.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}${h.wild && h.wild.length ? ` · Joker counted as ${h.wild.map(cardText).join(', ')}` : ''}${h.gambleCard ? ` · Gamble card ${cardText(h.gambleCard)}` : ''}</div></div>`;
+    const line = (title, h) => `<div class="showhand"><div class="row"><b class="grow">${title}</b><span class="tot">${h.total}</span></div><div class="cards" style="margin:6px 0">${h.cards.map((c) => cardHtml(c, 'sm', c === h.mystery ? '<span class="who">mystery</span>' : h.bonus && h.bonus.includes(c) ? '<span class="who">whacked</span>' : '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(h.starter, 'sm', '<span class="who">starter</span>', 'disabled')}</div><div class="parts" style="padding-top:6px">${h.parts.length ? h.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}${h.wild && h.wild.length ? ` · Joker counted as ${h.wild.map(cardText).join(', ')}` : ''}${h.gambleCard ? ` · Gamble card ${cardText(h.gambleCard)}` : ''}</div></div>`;
     show = `<div class="panel"><h2>The show</h2>${g.show.hands.map((h) => line(esc(g.players[h.p].name), h)).join('')}${line(`Crib (${esc(g.players[g.show.crib.owner].name)})`, g.show.crib)}
       ${g.show.crib.flip ? `<div class="row"><span class="sub">Top card:</span>${cardHtml(g.show.crib.flip, 'sm', '', 'disabled')}</div>` : ''}
       ${g.show.crib.notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
@@ -486,6 +600,9 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'rules') { $('rulesBody').innerHTML = rulesHtml(g.cfg); $('rules').showModal(); }
   else if (a === 'play') send({ t: 'play', card: el.dataset.c });
   else if (a === 'go') send({ t: 'go' });
+  else if (a === 'bid') send({ t: 'bid', amt: +el.dataset.v });
+  else if (a === 'draft') send({ t: 'draft', card: el.dataset.c });
+  else if (a === 'wheel') send({ t: 'wheel', yes: el.dataset.y === '1' });
   else if (a === 'rps') send({ t: 'rps', v: el.dataset.v });
   else if (a === 'snap') send({ t: 'snap' });
   else if (a === 'cut') send({ t: 'cut', card: el.dataset.c });
@@ -511,7 +628,7 @@ document.addEventListener('change', (ev) => {
   if (!S || S.game) return;
   if (el.name === 'mode') pushCfg((c) => { c.mode = el.value; c.target = el.value === 'nine' ? 241 : 121; });
   else if (el.id === 'target') pushCfg((c) => { c.target = +el.value; });
-  else if (el.dataset.mod) pushCfg((c) => { c.mods[el.dataset.mod] = el.checked; if (c.mods.steal) c.mods.roulette = false; });
+  else if (el.dataset.mod) pushCfg((c) => { c.mods[el.dataset.mod] = el.checked; if (c.mods.steal) { c.mods.roulette = false; c.mods.auction = false; } if (c.mods.auction) c.mods.roulette = false; });
 });
 
 render();

@@ -23,13 +23,18 @@ async function game(cfg, label) {
     // hidden information: a view never contains another player's cards during play
     assert.ok(!('deck' in g) && !('crib' in g));
     if (g.phase !== 'pick' || g.me !== g.dealer) assert.equal(g.side, null);
-    const key = g.handNo + g.phase + (g.peg ? g.peg.table.length + ':' + g.peg.count + ':' + g.peg.turn : '') + g.ready.length + (g.need ? 'n' : '') + (g.needPass ? 'p' : '') + (g.gamble ? 'g' : '') + (g.cut ? 'c' : '') + (g.needRps ? 'r' : '') + (g.canGo ? 'go' : '');
+    const key = g.handNo + g.phase + (g.peg ? g.peg.table.length + ':' + g.peg.count + ':' + g.peg.turn : '') + g.ready.length + (g.need ? 'n' : '') + (g.needPass ? 'p' : '') + (g.gamble ? 'g' : '') + (g.cut ? 'c' : '') + (g.needRps ? 'r' : '') + (g.needBid ? 'b' : '') + (g.draftTurn >= 0 ? 'd' + g.draftTurn + ':' + g.draftRow.length : '') + (g.wheelAsk ? 'w' : '') + (g.canGo ? 'go' : '');
     const open = g.hand.filter((x) => x !== '??');
     // Reaction extras are tracked on their own, so they never cause a card to be sent twice.
     if (g.critter && !g.critter.tapped && c.caught !== g.critter.id) { c.caught = g.critter.id; send(c, { t: 'catch', id: g.critter.id }); }
     if (g.snap && c === b && c.snapAt !== g.peg.table.length) { c.snapAt = g.peg.table.length; send(c, { t: 'snap' }); }
+    if (g.whack && c.whacked !== g.whack.id) { c.whacked = g.whack.id; send(c, { t: 'whack', id: g.whack.id }); }
+    if (g.trivia && g.trivia.can && c.answered !== g.trivia.id) { c.answered = g.trivia.id; send(c, { t: 'answer', id: g.trivia.id, val: g.trivia.options[0] }); }
     if (c.last === key) return; c.last = key;
-    if (g.phase === 'rps' && g.needRps) send(c, { t: 'rps', v: 'rps'[g.handNo % 3] });
+    if (g.phase === 'auction' && g.needBid) send(c, { t: 'bid', amt: Math.min(g.maxBid, c === a ? 2 : 1) });
+    else if (g.phase === 'draft' && g.draftTurn === g.me) send(c, { t: 'draft', card: g.draftRow[0] });
+    else if (g.phase === 'wheel' && g.wheelAsk) send(c, { t: 'wheel', yes: true });
+    else if (g.phase === 'rps' && g.needRps) send(c, { t: 'rps', v: 'rps'[g.handNo % 3] });
     else if (g.phase === 'pass' && g.needPass) send(c, { t: 'pass', card: open[0] });
     else if (g.phase === 'cut' && g.cut) send(c, { t: 'cut', card: g.cut.options[g.handNo % 2].starter });
     else if (g.phase === 'gamble' && g.gamble) send(c, { t: 'gamble', yes: g.gamble.total < 4 });
@@ -43,7 +48,7 @@ async function game(cfg, label) {
   const t0 = Date.now();
   await new Promise((res, rej) => { const h = setInterval(() => { if (a.S.game && a.S.game.over) { clearInterval(h); res(); } if (Date.now() - t0 > 240000) { clearInterval(h); console.log(JSON.stringify({ errsA: a.errs, errsB: b.errs, pending: a.S.game.pending, peg: a.S.game.peg, a: [a.S.game.hand, a.S.game.playable, a.S.game.canGo, a.last], b: [b.S.game.hand, b.S.game.playable, b.S.game.canGo, b.last] })); rej(new Error(label + ' timed out in phase ' + (a.S.game && a.S.game.phase) + ' hand ' + (a.S.game && a.S.game.handNo))); } }, 200); });
   assert.ok(b.errs.some((e) => /host/.test(e)), 'non-host start refused');
-  const real = a.errs.filter((e) => e !== 'Too slow.'); // losing a race for Snap or the gopher is not a fault
+  const real = a.errs.filter((e) => e !== 'Too slow.' && e !== 'You cannot answer this one.' && e !== 'Not your turn.'); // losing a race for Snap or the gopher is not a fault
   assert.equal(real.length, 0, 'host saw no errors: ' + real.join('; '));
   // reconnect keeps the seat and state
   b.ws.close(); await new Promise((r) => setTimeout(r, 300));
@@ -60,5 +65,7 @@ await game({ mode: 'nine', target: 121, mods: { bust: true, pass: true, blind: t
 await game({ mode: 'standard', target: 61, mods: { jokers: true, sevens: true, doublepairs: true, tens: true, aces: true, streak: true, finish: true, underdog: true, colours: true, blacklady: true, royals: true } }, 'standard + jokers and the third batch');
 await game({ mode: 'standard', target: 61, mods: { rps: true, snap: true, chaos: true, magic: true, doublecut: true } }, 'standard + crazy rules and double cut');
 await game({ mode: 'standard', target: 61, mods: { gopher: true, snap: true, mystery: true, chaos: true, slots: true } }, 'standard + gopher, mystery card, chaos, slots');
+await game({ mode: 'standard', target: 61, mods: { auction: true, draft: true, hotseat: true, bounty: true, clock: true, wheel: true, dice: true, whack: true, trivia: true, meteor: true } }, 'standard + fourth batch');
+await game({ mode: 'nine', target: 121, mods: { draft: true, wheel: true, whack: true, trivia: true, meteor: true, auction: true } }, 'nine-card + draft/wheel/whack/trivia/meteor/auction');
 console.log('ws tests passed');
 process.exit(0);

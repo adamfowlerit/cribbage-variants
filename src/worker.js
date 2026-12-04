@@ -1,6 +1,6 @@
 // Cloudflare Worker: serves the page (static assets) and one Durable Object per game room.
 import { DurableObject } from 'cloudflare:workers';
-import { newRoom, handle, settle, needsBot, botStep, stateFor } from './room.js';
+import { newRoom, handle, settle, needsBot, botStep, stateFor, armClock, fireClock } from './room.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const BOT_DELAY_MS = 1100;
@@ -85,20 +85,26 @@ export class Room extends DurableObject {
   async alarm() {
     const room = await this.load();
     if (!room) return;
-    if (this.connected().length && botStep(room)) await this.sync();
+    if (!this.connected().length) return;
+    // The alarm serves two timers: the Countdown Clock and the bots' thinking delay.
+    if (!fireClock(room, Date.now())) botStep(room);
+    await this.sync();
   }
 
   // Save, send everyone their own view, and schedule the next bot move if one is due.
   async sync(except) {
-    const room = this.room, con = this.connected(except);
+    const room = this.room, con = this.connected(except), now = Date.now();
     settle(room, con);
+    const clockDue = con.length ? armClock(room, now) : null;
     await this.ctx.storage.put('room', room);
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === except) continue;
       const a = ws.deserializeAttachment();
       if (!a || !a.pid) continue;
-      try { ws.send(JSON.stringify(stateFor(room, a.pid, con))); } catch {}
+      try { ws.send(JSON.stringify(stateFor(room, a.pid, con, now))); } catch {}
     }
-    if (con.length && needsBot(room)) await this.ctx.storage.setAlarm(Date.now() + BOT_DELAY_MS);
+    let next = con.length && needsBot(room) ? now + BOT_DELAY_MS : null;
+    if (clockDue && (!next || clockDue < next)) next = clockDue;
+    if (next) await this.ctx.storage.setAlarm(next);
   }
 }

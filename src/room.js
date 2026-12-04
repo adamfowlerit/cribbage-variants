@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyCatch, tickCritter, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
+import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -21,7 +21,7 @@ function cleanName(n) {
 }
 
 // Returns an error string for the sender, or null.
-const GAME_ACTIONS = ['discard', 'pick', 'play', 'pass', 'go', 'gamble', 'cut', 'rps', 'snap'];
+const GAME_ACTIONS = ['discard', 'pick', 'play', 'pass', 'go', 'gamble', 'cut', 'rps', 'snap', 'bid', 'draft', 'wheel'];
 export function handle(room, pid, msg, connected) {
   const err = handleInner(room, pid, msg, connected);
   // A successful game action may make the gopher appear, or run down its time.
@@ -81,6 +81,21 @@ function handleInner(room, pid, msg, connected) {
     case 'go':
       if (!g || i < 0) return 'You are not in this game.';
       return applyGo(g, i);
+    case 'bid':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyBid(g, i, msg.amt);
+    case 'draft':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyDraft(g, i, msg.card);
+    case 'wheel':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyWheel(g, i, msg.yes);
+    case 'whack':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyWhack(g, i, msg.id);
+    case 'answer':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyAnswer(g, i, msg.id, msg.val);
     case 'catch':
       if (!g || i < 0) return 'You are not in this game.';
       return applyCatch(g, i, msg.id);
@@ -148,11 +163,24 @@ export function botStep(room) {
     g.players.forEach((p, i) => { if (p.bot && g.critter && g.critter.id === id && Math.random() < (gold ? 0.5 : 0.2)) applyCatch(g, i, id); });
     if (g.over) return true;
   }
+  // Bots also whack the pop-up card and answer trivia now and then.
+  const bots = g.players.map((p, i) => (p.bot ? i : -1)).filter((i) => i >= 0);
+  if (g.whack && Math.random() < 0.25) applyWhack(g, bots[0], g.whack.id);
+  if (g.trivia) for (const i of bots) {
+    const t = g.trivia;
+    if (!t || i === t.asker || t.wrong.includes(i) || Math.random() > 0.25) continue;
+    const wrongs = t.options.filter((v) => v !== t.answer);
+    applyAnswer(g, i, t.id, Math.random() < 0.6 ? t.answer : wrongs[Math.floor(Math.random() * wrongs.length)]);
+    if (g.over) return true;
+  }
   // Bots sometimes win the snap.
   if (phase === 'peg' && g.snap && Math.random() < 0.4) { applySnap(g, g.players.findIndex((p) => p.bot)); if (g.over) return true; }
   for (const i of pendingPlayers(g)) {
     if (!g.players[i].bot || g.phase !== phase) continue;
-    if (phase === 'rps') applyRps(g, i, 'rps'[Math.floor(Math.random() * 3)]);
+    if (phase === 'auction') applyBid(g, i, botBid(g, i));
+    else if (phase === 'draft') applyDraft(g, i, botDraft(g, i));
+    else if (phase === 'wheel') applyWheel(g, i, botWheel(g, i));
+    else if (phase === 'rps') applyRps(g, i, 'rps'[Math.floor(Math.random() * 3)]);
     else if (phase === 'pass') applyPass(g, i, botPass(g, i));
     else if (phase === 'discard') { const d = botDiscard(g, i); applyDiscard(g, i, d.crib, d.side); }
     else if (phase === 'pick') applyPick(g, i, botPick(g, i));
@@ -164,11 +192,34 @@ export function botStep(room) {
   return true;
 }
 
-export function stateFor(room, pid, connected) {
+// Countdown Clock: ten seconds for a human to play a card in pegging.
+const CLOCK_MS = 10000;
+function clockKey(room) {
+  const g = room.game;
+  if (!g || g.over || g.phase !== 'peg' || !g.cfg.mods.clock || g.players[g.peg.turn].bot) return null;
+  return [g.handNo, g.peg.table.length, g.peg.turn, g.peg.passed.length, g.peg.count].join(':');
+}
+// Start (or keep) the clock for the current turn. Returns when it runs out, or null if no clock is running.
+export function armClock(room, now) {
+  const k = clockKey(room);
+  if (!k) { room.clock = null; return null; }
+  if (!room.clock || room.clock.key !== k) room.clock = { key: k, due: now + CLOCK_MS };
+  return room.clock.due;
+}
+export function fireClock(room, now) {
+  const k = clockKey(room);
+  if (!k || !room.clock || room.clock.key !== k || now < room.clock.due) return false;
+  applyTimeout(room.game);
+  tickCritter(room.game);
+  return true;
+}
+
+export function stateFor(room, pid, connected, now) {
   const i = seatOf(room, pid);
   return {
     t: 'state', you: pid, code: room.code, host: hostId(room, connected), cfg: room.cfg,
     seats: room.seats.map((x) => ({ name: x.name, bot: x.bot, you: x.id === pid, on: x.bot || connected.includes(x.id) })),
     game: room.game ? viewFor(room.game, i) : null,
+    clockMs: room.clock && now ? Math.max(0, room.clock.due - now) : null,
   };
 }

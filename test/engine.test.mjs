@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spinSlot, slotPayout, SLOT_LINES, applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
+import { applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, WHEEL, spinSlot, slotPayout, SLOT_LINES, applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
 import { newRoom, handle, settle, botStep, needsBot, stateFor } from '../src/room.js';
 
 const std = { crib: false, fivePlus: false, trump: false, poker: false };
@@ -251,6 +251,7 @@ function showDelta(x) {
 function pegGame(mods, hands, n = hands.length, dealer = n - 1) {
   const g = newGame(cleanCfg({ mode: 'standard', target: 241, mods }), setupSeats(n));
   g.dealer = dealer; g.starter = '2C'; g.phase = 'peg'; g.poison = 0; g.gamble = null;
+  g.limit = 31; g.event = null; g.hot = -1; g.magic = 0; g.meteor = 0; g.wheel = null; g.cribOwner = null; g.draftRow = []; // undo anything random from the deal
   hands.forEach((h, i) => { g.players[i].hand = h.split(' '); g.players[i].kept = h.split(' '); g.players[i].score = 20; g.players[i].blind = null; });
   g.crib = '3C 3D 6C 9S'.split(' ');
   g.peg = { count: 0, seq: [], table: [], turn: 0, dir: 1, passed: [], bomb: mods.bomb ? 0 : -1 };
@@ -477,4 +478,64 @@ for (const n of [2, 3, 4]) {
   let tot = 0; const z = pegGame({ slots: true }, ['7S', '7H']); for (let k = 0; k < 5000; k++) { z.players[0].score = 0; spinSlot(z, 0, 'test'); tot += z.slots[z.slots.length - 1].total; }
   assert.ok(tot / 5000 > 2.5 && tot / 5000 < 5.5, 'average payout ' + tot / 5000); assert.ok(z.slots.length <= 4);
 }
+// ---- fourth batch ----
+{ // Auction Crib: highest sealed bid pays and owns the crib; ties go to the dealer; all zero leaves it with the dealer
+  const mk = () => { const g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { auction: true } }), setupSeats(3)); g.players.forEach((p) => (p.score = 20)); return g; };
+  let g = mk(); assert.equal(g.phase, 'auction'); const D = g.dealer, L = (D + 1) % 3, R = (D + 2) % 3;
+  assert.ok(applyBid(g, L, 11) !== null); assert.ok(applyBid(g, L, -1) !== null);
+  applyBid(g, L, 4); applyBid(g, R, 2); assert.equal(g.phase, 'auction'); applyBid(g, D, 1);
+  assert.equal(g.phase, 'discard'); assert.equal(g.cribOwner, L); assert.equal(g.players[L].score, 16); assert.equal(viewFor(g, D).cribOwner, L);
+  g = mk(); applyBid(g, 0, 3); applyBid(g, 1, 3); applyBid(g, 2, 3); assert.equal(g.cribOwner, g.dealer); assert.equal(g.players[g.dealer].score, 17);
+  g = mk(); applyBid(g, 0, 0); applyBid(g, 1, 0); applyBid(g, 2, 0); assert.equal(g.cribOwner, g.dealer); assert.deepEqual(g.players.map((p) => p.score), [20, 20, 20]);
+  assert.equal(cleanCfg({ mode: 'standard', target: 121, mods: { auction: true, steal: true } }).mods.auction, false);
+  assert.equal(cleanCfg({ mode: 'standard', target: 121, mods: { auction: true, roulette: true } }).mods.roulette, false); }
+{ // Draft Deal: one card fewer, picks in turn from a row of n+1, dealer last
+  const g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { draft: true } }), setupSeats(3));
+  assert.equal(g.phase, 'draft'); assert.equal(g.draftRow.length, 4); g.players.forEach((p) => assert.equal(p.hand.length, 4));
+  const first = (g.dealer + 1) % 3; assert.equal(viewFor(g, 0).draftTurn, first); assert.ok(applyDraft(g, g.dealer, g.draftRow[0]) !== null);
+  const pick = g.draftRow[2]; assert.equal(applyDraft(g, first, pick), null); assert.ok(g.players[first].hand.includes(pick));
+  applyDraft(g, (g.dealer + 2) % 3, g.draftRow[0]); applyDraft(g, g.dealer, g.draftRow[0]);
+  assert.equal(g.phase, 'discard'); g.players.forEach((p) => assert.equal(p.hand.length, 5)); assert.equal(g.draftRow.length, 0); }
+{ // Hot Seat doubles gains and losses
+  const g = pegGame({ hotseat: true }, ['7S 7D 2H 3C', '7H 9H AD AC']); g.hot = 1;
+  applyPlay(g, 0, '7S'); applyPlay(g, 1, '7H'); assert.equal(g.players[1].score, 24); applyPlay(g, 0, '7D'); assert.equal(g.players[0].score, 26); }
+{ // Bounty: pair on the outright leader's card pegs 2 extra
+  const g = pegGame({ bounty: true }, ['7S 7D 2H 3C', '7H 9H AD AC']); g.players[0].score = 30;
+  applyPlay(g, 0, '7S'); applyPlay(g, 1, '7H'); assert.equal(g.players[1].score, 24);
+  const h = pegGame({ bounty: true }, ['7S 7D 2H 3C', '7H 9H AD AC']); applyPlay(h, 0, '7S'); applyPlay(h, 1, '7H'); assert.equal(h.players[1].score, 22); }
+{ // Countdown Clock timeout: lose 1 and a legal card is played
+  const g = pegGame({ clock: true }, ['7S 7D 2H 3C', '7H 9H AD AC']); assert.equal(applyTimeout(g), true);
+  assert.equal(g.players[0].score, 19); assert.equal(g.players[0].hand.length, 3); assert.equal(g.peg.turn, 1); }
+{ // Dice Duel: a pair between two players moves at most 3 points, and totals are conserved
+  for (let k = 0; k < 200; k++) { const g = pegGame({ dice: true }, ['7S 2D 2H 3C', '7H 9H AD AC']); applyPlay(g, 0, '7S'); applyPlay(g, 1, '7H');
+    const a = g.players[0].score, b = g.players[1].score; assert.equal(a + b, 42); assert.ok([17, 20, 23].includes(a)); assert.equal(g.fx.length, 1); } }
+{ // Whack-a-Card: the whacked card joins the hand at the show
+  const x = pegGame({ whack: true }, ['7S 8H 8D 9C', '2H 4D 6D 8S']); x.starter = 'QC'; x.whack = { id: 5, card: '6S', ttl: 4 };
+  assert.ok(applyWhack(x, 0, 4) !== null); assert.equal(applyWhack(x, 0, 5), null); assert.deepEqual(x.players[0].bonus, ['6S']); assert.ok(applyWhack(x, 1, 5) !== null);
+  assert.deepEqual(viewFor(x, 0).bonus, ['6S']);
+  x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS']; applyPlay(x, 0, 'AS');
+  assert.equal(x.show.hands.find((q) => q.p === 0).total, 16); }
+{ // Trivia Peg: asked on fifteen, first correct answer steals 1, a wrong answer locks you out
+  const g = pegGame({ trivia: true }, ['7S 2D 2H 3C', '8H 9H AD AC', '5S 5H 6D 6C'], 3);
+  applyPlay(g, 0, '7S'); applyPlay(g, 1, '8H'); const t = g.trivia; assert.ok(t); assert.equal(t.asker, 1); assert.equal(t.options.length, 4); assert.ok(t.options.includes(t.answer));
+  assert.equal(viewFor(g, 1).trivia.can, false); assert.equal(viewFor(g, 0).trivia.can, true); assert.ok(!('answer' in viewFor(g, 0).trivia));
+  assert.ok(applyAnswer(g, 1, t.id, t.answer) !== null);
+  const wrong = t.options.find((v) => v !== t.answer); applyAnswer(g, 0, t.id, wrong); assert.ok(applyAnswer(g, 0, t.id, t.answer) !== null);
+  const s1 = g.players[1].score; applyAnswer(g, 2, t.id, t.answer); assert.equal(g.trivia, null); assert.equal(g.players[1].score, s1 - 1); assert.equal(g.players[2].score, 21); }
+{ // Meteor Shower: pegs within 3 holes of the landing spot go back 3
+  let hits = 0, strikes = 0;
+  for (let k = 0; k < 600; k++) { const g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { meteor: true } }), setupSeats(3)); g.players.forEach((p, i) => (p.score = 30 + i * 20)); g.phase = 'show'; nextHand(g);
+    if (g.meteor) { strikes++; g.players.forEach((p, i) => { const was = 30 + i * 20; if (Math.abs(was - g.meteor) <= 3) { assert.equal(p.score, was - 3); hits++; } else assert.equal(p.score, was); }); } }
+  assert.ok(strikes > 120 && strikes < 300 && hits > 100, `meteor ${strikes} ${hits}`); }
+{ // Wheel of Fortune: one spin per game, replaces the hand count
+  const outcomes = new Set();
+  for (let k = 0; k < 400; k++) {
+    const x = pegGame({ wheel: true }, ['7S 8H 8D 9C', '2H 4D 6D 8S']); x.starter = 'QC'; x.wheelUsed = {}; x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS'];
+    applyPlay(x, 0, 'AS'); assert.equal(x.phase, 'wheel'); assert.equal(viewFor(x, 0).wheelAsk.total, 12);
+    applyWheel(x, 0, true); assert.equal(x.phase, 'wheel'); applyWheel(x, 1, false); assert.ok(x.phase === 'show' || x.over);
+    assert.equal(x.wheelUsed[0], true); assert.ok(!x.wheelUsed[1]); const h = x.show.hands.find((q) => q.wheel); assert.ok(h); outcomes.add(h.wheel.replace(/ with .*/, ''));
+  }
+  assert.equal(outcomes.size, Object.keys(WHEEL).length, [...outcomes].join('|'));
+  // a player who has already spun is not asked again
+  const y = pegGame({ wheel: true }, ['7S 8H 8D 9C', '2H 4D 6D 8S']); y.starter = 'QC'; y.wheelUsed = { 0: true, 1: true }; y.players.forEach((p) => (p.hand = [])); y.players[0].hand = ['AS']; applyPlay(y, 0, 'AS'); assert.equal(y.phase, 'show'); }
 console.log('all tests passed');
