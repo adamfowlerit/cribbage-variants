@@ -51,5 +51,6 @@ await game({ mode: 'standard', target: 61, mods: { steal: true, trump: true, roy
 await game({ mode: 'nine', target: 121, mods: { jokers: true, poker: true, open: true } }, 'nine-card + jokers/poker/open');
 await game({ mode: 'standard', target: 61, mods: { countdown: true, bust: true, thief: true, ghost: true, bomb: true, pass: true, roulette: true, blind: true, double: true, poison: true } }, 'standard + all ten new variants');
 await game({ mode: 'nine', target: 121, mods: { bust: true, pass: true, blind: true, double: true, poison: true, bomb: true } }, 'nine-card + bust/pass/blind/double/poison/bomb');
+await game({ mode: 'standard', target: 61, mods: { jokers: true, sevens: true, doublepairs: true, tens: true, aces: true, streak: true, finish: true, underdog: true, colours: true, blacklady: true, royals: true } }, 'standard + jokers and the third batch');
 console.log('ws tests passed');
 process.exit(0);

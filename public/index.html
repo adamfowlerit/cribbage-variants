@@ -109,6 +109,16 @@ const MODS = [
   ['roulette', 'Crib Roulette', 'Nobody knows whose crib it is. The owner is drawn at random at the show. Cannot be combined with Crib Steal.'],
   ['blind', 'Blind Card', 'One card in your hand is dealt face down and stays unseen until it is played or shown. You cannot discard or pass it, and you can only play it when any card would fit.'],
   ['double', 'Double or Nothing', 'Before the show you may gamble your hand on the top card of the deck: red doubles it, black scores 0.'],
+  ['sevens', 'Lucky Sevens', 'Every 7 you play in pegging pegs 1.'],
+  ['doublepairs', 'Double Trouble', 'Pairs, threes and fours of a kind in pegging score double.'],
+  ['tens', 'Round Numbers', 'Landing the count on 10, 20 or 30 pegs 1 (also 40 and 50 in Nine-card).'],
+  ['aces', 'Flexible Ace', 'An Ace counts 11 in pegging when that lands exactly on 15 or the count limit (or 31 in Nine-card). Otherwise it counts 1.'],
+  ['streak', 'Hot Streak', 'Score on two of your own pegging plays in a row and the second pegs 1 extra. It keeps paying while the streak lasts.'],
+  ['finish', 'Big Finish', 'The last card of the hand pegs 3 instead of 1.'],
+  ['underdog', 'Underdog', 'At each show the player in last place scores 3 before hands are counted. A tie for last pays nobody.'],
+  ['colours', 'One Colour', 'A hand or crib that is all red or all black scores 2.'],
+  ['blacklady', 'Black Lady', 'The Queen of Spades costs 5 to whoever holds it at the show: in your hand, or in the crib for the crib owner.'],
+  ['royals', 'Royal Marriage', 'A King and Queen of the same suit in your hand or crib score 2. The starter counts.'],
   ['poison', 'Poison Rank', 'Each hand one rank is poison. Every card of that rank in your hand at the show costs 3. Poison cards in the crib cost nothing.'],
 ];
 const RANKS = ['', 'Aces', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', 'Jacks', 'Queens', 'Kings'];
@@ -197,29 +207,34 @@ const PCOL = ['#ff6b4a', '#4fb3ff', '#ffd23f', '#8ee07a'];
 // Pegging board: rows of 30 holes, one lane per player, front peg on the score and back peg on the previous score.
 function boardHtml(g) {
   const n = g.players.length, T = g.cfg.target, rows = (T - 1) / 30;
-  const left = 36, sp = 19, gap5 = 4, lane = 10, rowGap = 18, top = 16, endX = 626;
+  const left = 36, sp = 19, gap5 = 4, lane = 10, rowGap = 18, top = 16;
   const rowH = n * lane, H = top + 8 + rows * rowH + (rows - 1) * rowGap;
   const hx = (i) => left + (i - 1) * sp + Math.floor((i - 1) / 5) * gap5;
+  // The track snakes: even rows run left to right, odd rows right to left.
+  const sx = (r, i) => hx(r % 2 ? 31 - i : i);
   const ly = (row, li) => top + row * (rowH + rowGap) + li * lane + lane / 2;
+  const startX = left - 17;
   const pos = (score, li) => {
-    if (score <= 0) return [left - 17, ly(0, li)];
-    if (score >= T) return [endX, ly(rows - 1, li)];
-    return [hx(((score - 1) % 30) + 1), ly(Math.floor((score - 1) / 30), li)];
+    if (score <= 0) return [startX, ly(0, li)];
+    if (score >= T) return [startX, ly(rows - 1, li)];
+    const r = Math.floor((score - 1) / 30);
+    return [sx(r, ((score - 1) % 30) + 1), ly(r, li)];
   };
   let o = `<rect x="1" y="1" width="638" height="${H - 2}" rx="10" fill="#5a3d22" stroke="#8a6238" stroke-width="2"/>`;
   for (let r = 0; r < rows; r++) {
-    const my = top + r * (rowH + rowGap) + rowH / 2;
-    o += `<text x="6" y="${my + 3}" font-size="8" fill="#e9d8bd">${r * 30 + 1}</text>`;
-    o += `<path d="M611 ${my - 4} L618 ${my} L611 ${my + 4} Z" fill="#e9d8bd"/>`; // direction of travel
-    for (let i = 5; i <= 30; i += 5) o += `<text x="${hx(i)}" y="${top + r * (rowH + rowGap) - 4}" font-size="7" fill="#e9d8bd" text-anchor="middle">${r * 30 + i}</text>`;
+    const rt = top + r * (rowH + rowGap), my = rt + rowH / 2;
+    // Arrow at the end of the row pointing down to where the next row starts.
+    if (r < rows - 1) { const ax = r % 2 ? startX : 616; o += `<path d="M${ax - 4} ${my - 3} L${ax + 4} ${my - 3} L${ax} ${my + 5} Z" fill="#e9d8bd"/>`; }
+    for (let i = 5; i <= 30; i += 5) o += `<text x="${sx(r, i)}" y="${rt - 4}" font-size="7" fill="#e9d8bd" text-anchor="middle">${r * 30 + i}</text>`;
     for (let li = 0; li < n; li++) for (let i = 1; i <= 30; i++) {
       const h = r * 30 + i;
       const ring = g.cfg.mods.springs ? (h % 11 === 0 ? '#8ee07a' : h % 13 === 0 ? '#ff6b6b' : '') : '';
-      o += `<circle cx="${hx(i)}" cy="${ly(r, li)}" r="2.3" fill="#24160a"${ring ? ` stroke="${ring}" stroke-width="1.4"` : ''}/>`;
+      o += `<circle cx="${sx(r, i)}" cy="${ly(r, li)}" r="2.3" fill="#24160a"${ring ? ` stroke="${ring}" stroke-width="1.4"` : ''}/>`;
     }
   }
-  for (let li = 0; li < n; li++) o += `<circle cx="${left - 17}" cy="${ly(0, li)}" r="2.3" fill="#24160a"/><circle cx="${endX}" cy="${ly(rows - 1, li)}" r="2.8" fill="#24160a" stroke="#f2c14e" stroke-width="1"/>`;
-  o += `<text x="${endX}" y="${top + (rows - 1) * (rowH + rowGap) - 4}" font-size="7" fill="#f2c14e" text-anchor="middle">${T}</text>`;
+  for (let li = 0; li < n; li++) o += `<circle cx="${startX}" cy="${ly(0, li)}" r="2.3" fill="#24160a"/><circle cx="${startX}" cy="${ly(rows - 1, li)}" r="2.8" fill="#24160a" stroke="#f2c14e" stroke-width="1"/>`;
+  o += `<text x="${startX}" y="${top + (rows - 1) * (rowH + rowGap) - 4}" font-size="7" fill="#f2c14e" text-anchor="middle">${T}</text>`;
+  o += `<text x="${startX}" y="${top - 4}" font-size="7" fill="#e9d8bd" text-anchor="middle">0</text>`;
   g.players.forEach((p, li) => {
     const [bx, by] = pos(p.prev, li), [fx, fy] = pos(p.score, li);
     if (p.prev !== p.score) o += `<circle cx="${bx}" cy="${by}" r="3.6" fill="${PCOL[li]}" opacity=".5"/>`;
@@ -313,7 +328,8 @@ function tableHtml() {
   <div class="panel" style="padding:8px">${boardHtml(g)}${g.cfg.mods.springs ? '<div class="sub" style="padding:6px 4px 0">Green rings are springs (+5). Red rings are pits (−5). Beside each score, ▲ is the points needed to land on the next spring and ▼ the next pit.</div>' : ''}</div>`;
 }
 
-function pushCfg(mut) { const cfg = JSON.parse(JSON.stringify(S.cfg)); mut(cfg); send({ t: 'config', cfg }); }
+// Apply the change locally straight away, so a second quick change builds on it instead of on stale options.
+function pushCfg(mut) { const cfg = JSON.parse(JSON.stringify(S.cfg)); mut(cfg); S.cfg = cfg; send({ t: 'config', cfg }); }
 
 document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-a]');

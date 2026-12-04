@@ -313,4 +313,45 @@ for (const n of [2, 3, 4]) {
   if (n === 2) { assert.equal(g.deck.length, deckBefore - 1); assert.ok(g.side.includes(top)); assert.equal(viewFor(g, g.dealer).side.length, 3); assert.equal(viewFor(g, 1 - g.dealer).side, null); }
   assert.equal(applyPick(g, g.dealer, g.side[g.side.length - 1]), null); assert.equal(g.phase === 'peg' || g.over, true);
 }
+// ---- third batch of variants ----
+{ // Lucky Sevens + Double Trouble + Hot Streak: 7 (lucky 1), 7 (pair doubled 4 + lucky 1), 7 (three doubled 12 + lucky 1 + streak 1)
+  const g = pegGame({ sevens: true, doublepairs: true, streak: true }, ['7S 7D 2H 3C', '7H 9H AD AC']);
+  applyPlay(g, 0, '7S'); assert.equal(g.players[0].score, 21);
+  applyPlay(g, 1, '7H'); assert.equal(g.players[1].score, 25);
+  applyPlay(g, 0, '7D'); assert.equal(g.players[0].score, 21 + 12 + 1 + 1); }
+{ // Round Numbers: count 10 and 20 peg 1
+  const g = pegGame({ tens: true }, ['4S 6D 2H 3C', '6H 4H AD AC']);
+  applyPlay(g, 0, '4S'); applyPlay(g, 1, '6H'); assert.equal(g.players[1].score, 21);
+  applyPlay(g, 0, '6D'); assert.equal(g.players[0].score, 22); // pair of sixes, count 16
+  applyPlay(g, 1, '4H'); assert.equal(g.players[1].score, 22); } // count 20
+{ // Flexible Ace: 4 + Ace = 15 (ace as 11); 20 + Ace = 31
+  const g = pegGame({ aces: true }, ['4S TD TH 3C', 'AH AS 9D 6C']);
+  applyPlay(g, 0, '4S'); applyPlay(g, 1, 'AH'); assert.equal(g.peg.count, 15); assert.equal(g.players[1].score, 22);
+  const h = pegGame({ aces: true }, ['TS TD 2H 3C', 'AH 9S 9D 6C']);
+  applyPlay(h, 0, 'TS'); applyPlay(h, 1, '9S'); applyPlay(h, 0, '2H'); assert.equal(h.peg.count, 21);
+  applyPlay(h, 1, 'AH'); assert.equal(h.peg.count, 22); // 21 + 11 = 32 is not a target: counts 1
+  const k = pegGame({ aces: true }, ['TS TD 2H 3C', 'AH KS 9D 6C']);
+  applyPlay(k, 0, 'TS'); applyPlay(k, 1, 'KS'); applyPlay(k, 0, '2H'); // 22... not 20; use direct: count 20 then ace
+  const j = pegGame({ aces: true }, ['TS 2D 2H 3C', 'TH AH 9D 6C']);
+  applyPlay(j, 0, 'TS'); applyPlay(j, 1, 'TH'); applyPlay(j, 0, '3C'); // 23
+  const z = pegGame({ aces: true }, ['TS 2D 2H 3C', 'TH 9D 6C 5C', 'AH 4D 4C 8C'], 3);
+  applyPlay(z, 0, 'TS'); applyPlay(z, 1, 'TH'); assert.equal(z.peg.count, 20); applyPlay(z, 2, 'AH'); assert.equal(z.players[2].score, 22); assert.equal(z.peg.count, 0); }
+{ // Big Finish: last card pegs 3
+  const g = pegGame({ finish: true }, ['2S', '3H']); g.players.forEach((p) => (p.kept = ['2S 9D 6C KH', '3H 8D 4C QH'][g.players.indexOf(p)].split(' ')));
+  applyPlay(g, 0, '2S'); const before = g.players[1].score; applyPlay(g, 1, '3H');
+  assert.ok(g.log.some((l) => /B1 \+3 \(last card\)/.test(l))); }
+{ // Show extras: One Colour, Royal Marriage, Black Lady (hand and crib), Underdog
+  const g = pegGame({ colours: true, royals: true, blacklady: true, underdog: true }, ['KS QS 2C 4C', '2H 4D 6D 8H']);
+  g.starter = 'TC'; g.crib = 'QS 3D 9H 2S'.split(' '); g.crib[0] = 'KD'; g.crib = 'KD QD 9H 2S'.split(' ');
+  g.players[0].score = 10; g.players[1].score = 30; g.players.forEach((p) => (p.hand = []));
+  g.peg.turn = 0; g.players[0].hand = ['AS']; g.players[0].kept = 'KS QS 2C 4C'.split(' ');
+  applyPlay(g, 0, 'AS'); // last card -> show
+  const h0 = g.show.hands.find((x) => x.p === 0), h1 = g.show.hands.find((x) => x.p === 1);
+  const part = (h, n) => (h.parts.find((x) => x[0] === n) || [0, 0])[1];
+  assert.equal(part(h0, 'One colour'), 2); assert.equal(part(h0, 'Royal marriage'), 2); assert.equal(part(h0, 'Black Lady'), -5);
+  assert.equal(part(h1, 'One colour'), 2); assert.equal(part(g.show.crib, 'Royal marriage'), 2);
+  assert.ok(g.log.some((l) => /B0 \+3 \(underdog\)/.test(l)));
+  const c = pegGame({ blacklady: true }, ['KS 5S 2C 4C', '2H 4D 6D 8H']); c.starter = 'TC'; c.crib = 'QS 3D 9H 2S'.split(' ');
+  c.players.forEach((p) => (p.hand = [])); c.players[0].hand = ['AS']; applyPlay(c, 0, 'AS');
+  assert.ok(c.log.some((l) => /B1 -5 \(Black Lady in the crib\)/.test(l))); }
 console.log('all tests passed');

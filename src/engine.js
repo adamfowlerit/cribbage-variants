@@ -29,7 +29,8 @@ function shuffle(d) {
 }
 
 export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'springs', 'royal', 'poker', 'lowball', 'goalposts',
-  'countdown', 'bust', 'thief', 'ghost', 'bomb', 'pass', 'roulette', 'blind', 'double', 'poison'];
+  'countdown', 'bust', 'thief', 'ghost', 'bomb', 'pass', 'roulette', 'blind', 'double', 'poison',
+  'sevens', 'doublepairs', 'tens', 'aces', 'streak', 'finish', 'underdog', 'colours', 'blacklady', 'royals'];
 export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts'];
 
 export function defaultCfg() {
@@ -343,7 +344,15 @@ function startPeg(s) {
 }
 
 function cardPeg(s, c) {
-  if (!isJoker(c)) return { rank: rankOf(c), val: s.cfg.mods.ghost && rankOf(c) >= 11 ? 0 : valOf(c) };
+  if (!isJoker(c)) {
+    const r = rankOf(c);
+    if (s.cfg.mods.aces && r === 1) {
+      // Flexible Ace: counts 11 when that lands exactly on 15 or the limit (or 31 in nine-card).
+      const t = s.peg.count + 11;
+      if (t === 15 || t === s.limit || (s.cfg.mode === 'nine' && t === 31)) return { rank: 1, val: 11 };
+    }
+    return { rank: r, val: s.cfg.mods.ghost && r >= 11 ? 0 : valOf(c) };
+  }
   // A joker becomes whichever rank scores the most right now. Ties go to the higher value.
   // If no rank scores, it counts 0 and has no rank.
   const pg = s.peg;
@@ -380,18 +389,20 @@ function pegPoints(s, e) {
     if (pg.count === 15) { out.push([lab(15, 'fifteen'), 2]); hit = true; }
     if (s.cfg.mode === 'nine' && pg.count === 31) { out.push([lab(31, 'thirty-one'), 2]); hit = true; }
     if (pg.count === s.limit) { out.push([lab(s.limit, String(s.limit)), 2]); hit = true; }
+    if (s.cfg.mods.tens && pg.count % 10 === 0) out.push([`round ${pg.count}`, 1]);
     if (hit && s.cfg.mods.trump && s.starter && suitOf(e.card) && suitOf(e.card) === suitOf(s.starter)) out.push(['trump', 1]);
   }
   if (e.rank !== null) {
     let k = 1;
     while (q.length - 1 - k >= 0 && q[q.length - 1 - k].rank === e.rank) k++;
-    if (k >= 2) out.push([k === 2 ? 'pair' : `${k} of a kind`, k * (k - 1)]);
+    if (k >= 2) out.push([k === 2 ? 'pair' : `${k} of a kind`, k * (k - 1) * (s.cfg.mods.doublepairs ? 2 : 1)]);
     for (let len = q.length; len >= 3; len--) {
       const rs = q.slice(q.length - len).map((x) => x.rank);
       if (rs.some((x) => x === null) || new Set(rs).size !== len) continue;
       if (Math.max(...rs) - Math.min(...rs) === len - 1) { out.push([`run of ${len}`, len]); break; }
     }
   }
+  if (s.cfg.mods.sevens && !isJoker(e.card) && rankOf(e.card) === 7) out.push(['lucky seven', 1]);
   return out;
 }
 
@@ -423,6 +434,13 @@ export function applyPlay(s, pi, card) {
   const e = { p: pi, card, rank: cp.rank, val: cp.val };
   pg.seq.push(e); pg.table.push({ p: pi, card }); pg.count += cp.val;
   const pts = pegPoints(s, e);
+  if (m.streak) {
+    // Hot Streak: scoring on consecutive plays of your own pegs 1 extra.
+    const scored = pts.length > 0;
+    if (!pg.streak) pg.streak = {};
+    if (scored && pg.streak[pi]) pts.push(['hot streak', 1]);
+    pg.streak[pi] = scored;
+  }
   const total = pts.reduce((a, x) => a + x[1], 0);
   if (total) addScore(s, pi, total, pts.map((x) => x[0]).join(' + '));
   if (s.over) return null;
@@ -489,7 +507,7 @@ function advance(s, from, skip) {
   if (pg.seq.length) {
     const last = pg.seq[pg.seq.length - 1].p;
     const anyLeft = s.players.some((x) => x.hand.length);
-    addScore(s, last, 1, anyLeft ? 'go' : 'last card');
+    addScore(s, last, !anyLeft && s.cfg.mods.finish ? 3 : 1, anyLeft ? 'go' : 'last card');
     if (s.over) return;
     resetSeq(s);
     if (anyLeft) return advance(s, last, false);
@@ -524,15 +542,28 @@ function baseScores(s) {
     }
     return best;
   };
+  const extra = (r, cards, crib) => {
+    const real = cards.filter((c) => !isJoker(c));
+    if (m.colours && real.length >= 4 && (real.every(isRed) || real.every((c) => !isRed(c)))) { r.parts.push(['One colour', 2]); r.total += 2; }
+    if (m.royals) {
+      const all = real.concat(r.starter && !isJoker(r.starter) ? [r.starter] : []);
+      const k = SUITS.filter((su) => all.includes('K' + su) && all.includes('Q' + su)).length;
+      if (k) { r.parts.push(['Royal marriage', 2 * k]); r.total += 2 * k; }
+    }
+    if (m.blacklady && !crib && cards.includes('QS')) { r.parts.push(['Black Lady', -5]); r.total -= 5; }
+  };
   const order = [];
   for (let i = 1; i <= n; i++) order.push((s.dealer + i) % n);
   const res = {};
   for (const p of order) {
     res[p] = sc(s.players[p].kept, false);
+    extra(res[p], s.players[p].kept, false);
     const k = s.poison ? s.players[p].kept.filter((c) => rankOf(c) === s.poison).length : 0;
     if (k) { res[p].parts.push(['Poison', -3 * k]); res[p].total -= 3 * k; }
   }
-  return { order, res, cr: sc(s.crib, true) };
+  const cr = sc(s.crib, true);
+  extra(cr, s.crib, true);
+  return { order, res, cr };
 }
 export function previewFor(s, pi) {
   const r = baseScores(s).res[pi];
@@ -564,9 +595,19 @@ function doShow(s) {
   const steal = m.steal && !nine;
   const Z = order.filter((p) => p !== D && res[p].total === 0);
   const D0 = res[D].total === 0;
+  if (m.underdog) {
+    const min = Math.min(...s.players.map((x) => x.score));
+    const lows = order.filter((p) => s.players[p].score === min);
+    if (lows.length === 1) { notes.push(`${name(lows[0])} is in last place: underdog +3.`); addScore(s, lows[0], 3, 'underdog'); if (s.over) return; }
+  }
   for (const p of order) {
     // In a sudden end the non-dealers still peg this hand; the dealer has 0 anyway.
     addScore(s, p, res[p].total, 'hand');
+    if (s.over) return;
+  }
+  if (m.blacklady && s.crib.includes('QS')) {
+    notes.push(`The Black Lady is in the crib: ${name(owner)} loses 5.`);
+    addScore(s, owner, -5, 'Black Lady in the crib');
     if (s.over) return;
   }
   if (!steal) { addScore(s, owner, C, 'crib'); return; }
