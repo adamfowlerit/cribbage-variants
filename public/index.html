@@ -117,6 +117,11 @@ const store = { get(k) { try { return localStorage.getItem(k); } catch { return 
 let pid = store.get('crib.pid');
 if (!pid) { pid = (crypto.randomUUID ? crypto.randomUUID() : 'p-' + Math.random().toString(36).slice(2) + Date.now().toString(36)); store.set('crib.pid', pid); }
 let myName = store.get('crib.name') || '';
+let sortHand = store.get('crib.sort') === '1';
+const RORD = 'A23456789TJQK', SORD = 'CDHS';
+// Rank order A to K, suits within a rank; jokers and the blind card go last.
+const sortKey = (c) => (c === '??' ? 2000 : c[0] === 'X' ? 1000 : RORD.indexOf(c[0]) * 4 + SORD.indexOf(c[1]));
+const handOrder = (h) => (sortHand ? h.slice().sort((x, y) => sortKey(x) - sortKey(y)) : h);
 let ws = null, S = null, code = null, wantCreate = false, sel = {}, selKey = '', retry = null, closedByUser = false;
 
 function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = 'none'), 3500); }
@@ -233,7 +238,7 @@ function tableHtml() {
   let hand = '';
   if (me >= 0 && g.hand.length) {
     const myTurn = g.phase === 'peg' && g.peg.turn === me;
-    hand = `<div class="panel"><div class="sub">Your hand</div><div class="cards" style="padding-top:12px">${g.hand.map((c) => {
+    hand = `<div class="panel"><div class="row"><span class="sub grow">Your hand</span><button class="ghost small" data-a="sort" aria-pressed="${sortHand}">${sortHand ? 'Sorted by rank ✓' : 'Sort by rank'}</button></div><div class="cards" style="padding-top:12px">${handOrder(g.hand).map((c) => {
       if (c === '??' && g.phase !== 'peg') return cardHtml(c, '', '', 'disabled');
       if (g.phase === 'pass' && g.needPass) return cardHtml(c, sel[c] ? 'sel' : '', sel[c] ? '<span class="bd">PASS</span>' : '', 'data-a="selpass"');
       if (g.phase === 'discard' && g.need) return cardHtml(c, sel[c] ? 'sel' : '', sel[c] ? `<span class="bd">${sel[c] === 'crib' ? 'CRIB' : 'SIDE'}</span>` : '', 'data-a="sel"');
@@ -287,6 +292,7 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'rules') { $('rulesBody').innerHTML = rulesHtml(g.cfg); $('rules').showModal(); }
   else if (a === 'play') send({ t: 'play', card: el.dataset.c });
   else if (a === 'go') send({ t: 'go' });
+  else if (a === 'sort') { sortHand = !sortHand; store.set('crib.sort', sortHand ? '1' : '0'); render(); }
   else if (a === 'gamble') send({ t: 'gamble', yes: el.dataset.y === '1' });
   else if (a === 'selpass') { const c = el.dataset.c, was = sel[c]; sel = {}; if (!was) sel[c] = 'pass'; render(); }
   else if (a === 'pass') send({ t: 'pass', card: Object.keys(sel)[0] });
