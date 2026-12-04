@@ -344,10 +344,20 @@ function startPeg(s) {
 
 function cardPeg(s, c) {
   if (!isJoker(c)) return { rank: rankOf(c), val: s.cfg.mods.ghost && rankOf(c) >= 11 ? 0 : valOf(c) };
-  const q = s.peg.seq;
-  if (!q.length) return { rank: null, val: 0 };
-  const l = q[q.length - 1];
-  return { rank: l.rank, val: l.val };
+  // A joker becomes whichever rank scores the most right now. Ties go to the higher value.
+  // If no rank scores, it counts 0 and has no rank.
+  const pg = s.peg;
+  let best = { rank: null, val: 0 }, bestPts = 0;
+  for (let r = 1; r <= 13; r++) {
+    const v = s.cfg.mods.ghost && r >= 11 ? 0 : Math.min(10, r);
+    if (pg.count + v > s.limit) continue;
+    const e = { p: -1, card: c, rank: r, val: v };
+    pg.seq.push(e); pg.count += v;
+    const pts = pegPoints(s, e).reduce((x, y) => x + y[1], 0);
+    pg.seq.pop(); pg.count -= v;
+    if (pts > bestPts || (pts > 0 && pts === bestPts && (v > best.val || (v === best.val && r > best.rank)))) { best = { rank: r, val: v }; bestPts = pts; }
+  }
+  return best;
 }
 // A blind card can only be played when any card at all would fit.
 export function canPlayCard(s, c, blind) {
@@ -409,6 +419,7 @@ export function applyPlay(s, pi, card) {
   }
   p.hand = p.hand.filter((c) => c !== card);
   if (wasBlind) { p.blind = null; log(s, `${p.name} plays the blind card.`); }
+  if (isJoker(card)) log(s, cp.rank ? `${p.name}'s joker counts as ${cp.rank === 1 ? 'an' : 'a'} ${RANK_NAMES[cp.rank]}.` : `${p.name}'s joker scores nothing and counts 0.`);
   const e = { p: pi, card, rank: cp.rank, val: cp.val };
   pg.seq.push(e); pg.table.push({ p: pi, card }); pg.count += cp.val;
   const pts = pegPoints(s, e);
@@ -628,7 +639,7 @@ export function viewFor(s, pi) {
     starter: s.starter, starter2: s.starter2,
     side: s.phase === 'pick' && pi === s.dealer ? s.side : null,
     sideCount: s.side.length,
-    peg: s.peg ? { count: s.peg.count, seq: s.peg.seq.map((e) => ({ p: e.p, card: e.card })), table: s.peg.table, turn: s.peg.turn, dir: s.peg.dir, bomb: s.peg.bomb } : null,
+    peg: s.peg ? { count: s.peg.count, seq: s.peg.seq.map((e) => ({ p: e.p, card: e.card, as: isJoker(e.card) ? e.rank || 0 : undefined })), table: s.peg.table, turn: s.peg.turn, dir: s.peg.dir, bomb: s.peg.bomb } : null,
     playable: playable.map(hide),
     canGo: canBust,
     bustable: canBust ? me.hand.filter((c) => c !== me.blind) : [],

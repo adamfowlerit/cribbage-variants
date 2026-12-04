@@ -94,7 +94,7 @@ const MODS = [
   ['open', 'Open Crib', 'Everyone’s crib discards are shown face up once they are all in.'],
   ['trump', 'Trump Starter', 'The starter’s suit is trump. A flush in trump scores double. Hitting 15, 31 or the count limit with a trump card pegs 1 extra.'],
   ['doublecut', 'Double Cut', 'Two starters are cut. Each hand and the crib score with whichever starter is better. Pegging uses the first one for trump.', true],
-  ['jokers', 'Jokers Wild', 'Two jokers join the deck. In the show a joker counts as whichever card scores most. In pegging it copies the card played before it, which makes a pair. Led first, it counts 0.'],
+  ['jokers', 'Jokers Wild', 'Two jokers join the deck. In the show a joker counts as whichever card scores most. In pegging it becomes whichever rank scores the most at that moment (the higher value on a tie). If no rank scores, it counts 0.'],
   ['springs', 'Springs & Pits', 'Land exactly on a multiple of 11 and spring forward 5. Land exactly on a multiple of 13 and fall back 5.'],
   ['royal', 'Royal Decrees', 'Playing a King skips the next player. Playing a Queen reverses the play order (3 or 4 players).'],
   ['poker', 'Poker Bonus', 'In the show: full house +4, four of a kind +8, straight flush (5 in a row in one suit) +10. Only the highest counts.'],
@@ -278,7 +278,7 @@ function tableHtml() {
       <div class="sub" style="margin-top:10px">Crib (${g.cribCount})${g.phase === 'pick' || g.sideCount && g.phase === 'discard' ? ` · Side (${g.sideCount})` : ''}</div>
       <div class="cards">${g.openCrib ? g.openCrib.map((x) => x.cards.map((c) => cardHtml(c, 'sm', `<span class="who">${esc(g.players[x.p].name)}</span>`, 'disabled')).join('')).join('') + backHtml(g.cribCount - g.openCrib.reduce((a, x) => a + x.cards.length, 0)) : backHtml(g.cribCount)}</div></div>
     <div>${g.peg && g.phase === 'peg' ? `<div class="row"><div><div class="sub">Count</div><div class="count">${g.cfg.mods.countdown ? g.limit - g.peg.count : g.peg.count}<span class="sub"> ${g.cfg.mods.countdown ? 'down to 0' : '/ ' + g.limit}</span></div></div>${g.cfg.mods.royal && n > 2 ? `<span class="tag">Order ${g.peg.dir > 0 ? '→' : '←'}</span>` : ''}</div>
-      <div class="cards" style="margin-top:10px;min-height:70px;padding-bottom:10px">${g.peg.seq.map((e) => cardHtml(e.card, 'sm', `<span class="who">${esc(g.players[e.p].name)}</span>`, 'disabled')).join('')}</div>` : ''}
+      <div class="cards" style="margin-top:10px;min-height:70px;padding-bottom:10px">${g.peg.seq.map((e) => cardHtml(e.card, 'sm', `<span class="who">${esc(g.players[e.p].name)}</span>${e.as !== undefined ? `<span class="bd">= ${e.as ? ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'][e.as] : '0'}</span>` : ''}`, 'disabled')).join('')}</div>` : ''}
       ${g.side ? `<div class="sub">Side cards</div><div class="cards">${g.side.map((c) => cardHtml(c, 'can', '', 'data-a="pick"')).join('')}</div>` : ''}
       <div class="sub" style="margin-top:6px">${g.players.map((p, i) => (i === me ? '' : `${esc(p.name)}: ${p.cards} card${p.cards === 1 ? '' : 's'}`)).filter(Boolean).join(' · ')}</div></div>`;
 

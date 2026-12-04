@@ -207,7 +207,31 @@ function showDelta(x) {
   ['7S 2H 3D 4C', 'X1 6H 9D 8C'].forEach((h, i) => { g.players[i].hand = h.split(' '); g.players[i].kept = h.split(' '); g.players[i].score = 0; });
   g.peg = { count: 0, seq: [], table: [], turn: 0, dir: 1, passed: [] };
   applyPlay(g, 0, '7S'); applyPlay(g, 1, 'X1');
-  assert.equal(g.peg.count, 14); assert.equal(g.players[1].score, 2);
+  // 7 (pair) and 8 (fifteen) both score 2: the tie goes to the higher value
+  assert.equal(g.peg.count, 15); assert.equal(g.players[1].score, 2); assert.equal(viewFor(g, 0).peg.seq[1].as, 8);
+}
+// Joker in pegging picks the best-scoring rank: after 5, 6 a 4 makes a run of 3 and fifteen (5 points)
+{
+  const g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { jokers: true } }), setupSeats(2));
+  g.dealer = 1; g.starter = '2C'; g.phase = 'peg';
+  ['5S X1 KD KC', '6H 9D 8C 2H'].forEach((h, i) => { g.players[i].hand = h.split(' '); g.players[i].kept = h.split(' '); g.players[i].score = 0; });
+  g.peg = { count: 0, seq: [], table: [], turn: 0, dir: 1, passed: [] };
+  applyPlay(g, 0, '5S'); applyPlay(g, 1, '6H'); applyPlay(g, 0, 'X1');
+  assert.equal(g.peg.count, 15); assert.equal(g.players[0].score, 5); assert.equal(g.peg.seq[2].rank, 4);
+  // led first, nothing can score: counts 0 with no rank
+  const h = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { jokers: true } }), setupSeats(2));
+  h.dealer = 1; h.starter = '2C'; h.phase = 'peg';
+  ['X1 5S KD KC', '6H 9D 8C 2H'].forEach((x, i) => { h.players[i].hand = x.split(' '); h.players[i].kept = x.split(' '); h.players[i].score = 0; });
+  h.peg = { count: 0, seq: [], table: [], turn: 0, dir: 1, passed: [] };
+  applyPlay(h, 0, 'X1'); assert.equal(h.peg.count, 0); assert.equal(h.peg.seq[0].rank, null); assert.equal(h.players[0].score, 0);
+  // never takes the count over the limit: at 28 a joker can be at most a 3
+  const k = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { jokers: true } }), setupSeats(2));
+  k.dealer = 1; k.starter = '2C'; k.phase = 'peg';
+  ['TS 8S X1 KC', 'TH 9D 8C 2H'].forEach((x, i) => { k.players[i].hand = x.split(' '); k.players[i].kept = x.split(' '); k.players[i].score = 0; });
+  k.peg = { count: 0, seq: [], table: [], turn: 0, dir: 1, passed: [] };
+  applyPlay(k, 0, 'TS'); applyPlay(k, 1, 'TH'); applyPlay(k, 0, '8S'); assert.equal(k.peg.count, 28);
+  applyPlay(k, 1, '2H'); applyPlay(k, 0, 'X1'); // 30 -> joker as Ace makes 31
+  assert.equal(k.peg.seq.length === 0 || k.peg.count <= 31, true); assert.ok(k.log.some((l) => /joker counts as an Ace/.test(l)));
 }
 // Room flow with a human and bots
 {
