@@ -37,6 +37,8 @@ button:disabled{opacity:.45;cursor:default}
 .sc{display:grid;grid-template-columns:minmax(90px,1.1fr) 3fr auto;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.2);border:1px solid transparent}
 .sc.act{border-color:var(--gold)}
 .sc .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gap{font:600 .78rem system-ui,sans-serif;margin-left:6px;padding:1px 5px;border-radius:99px;white-space:nowrap}
+.gap.up{color:#8ee07a;border:1px solid #8ee07a}.gap.dn{color:#ff8f8f;border:1px solid #ff8f8f}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;border:1px solid #fff}
 .bar{height:10px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--gold);border-radius:99px;transition:width .4s}
@@ -182,12 +184,21 @@ function lobbyHtml() {
   <div class="panel"><h2>Variants</h2>${host ? '' : '<p class="sub">Only the host can change these.</p>'}${mods}</div><div id="conn"></div>`;
 }
 
+// Points needed to land on the next spring (multiple of 11) and pit (multiple of 13, unless it is also a spring).
+function ringGaps(score, target) {
+  let spring = 0, pit = 0;
+  for (let h = score + 1; h < target && !(spring && pit); h++) {
+    if (!spring && h % 11 === 0) spring = h - score;
+    if (!pit && h % 13 === 0 && h % 11 !== 0) pit = h - score;
+  }
+  return { spring, pit };
+}
 const PCOL = ['#ff6b4a', '#4fb3ff', '#ffd23f', '#8ee07a'];
 // Pegging board: rows of 30 holes, one lane per player, front peg on the score and back peg on the previous score.
 function boardHtml(g) {
   const n = g.players.length, T = g.cfg.target, rows = (T - 1) / 30;
-  const left = 36, sp = 19, gap5 = 4, lane = 10, rowGap = 12, top = 10, endX = 626;
-  const rowH = n * lane, H = top * 2 + rows * rowH + (rows - 1) * rowGap;
+  const left = 36, sp = 19, gap5 = 4, lane = 10, rowGap = 18, top = 16, endX = 626;
+  const rowH = n * lane, H = top + 8 + rows * rowH + (rows - 1) * rowGap;
   const hx = (i) => left + (i - 1) * sp + Math.floor((i - 1) / 5) * gap5;
   const ly = (row, li) => top + row * (rowH + rowGap) + li * lane + lane / 2;
   const pos = (score, li) => {
@@ -197,7 +208,10 @@ function boardHtml(g) {
   };
   let o = `<rect x="1" y="1" width="638" height="${H - 2}" rx="10" fill="#5a3d22" stroke="#8a6238" stroke-width="2"/>`;
   for (let r = 0; r < rows; r++) {
-    o += `<text x="6" y="${top + r * (rowH + rowGap) + rowH / 2 + 3}" font-size="8" fill="#e9d8bd">${r * 30 + 1}</text>`;
+    const my = top + r * (rowH + rowGap) + rowH / 2;
+    o += `<text x="6" y="${my + 3}" font-size="8" fill="#e9d8bd">${r * 30 + 1}</text>`;
+    o += `<path d="M611 ${my - 4} L618 ${my} L611 ${my + 4} Z" fill="#e9d8bd"/>`; // direction of travel
+    for (let i = 5; i <= 30; i += 5) o += `<text x="${hx(i)}" y="${top + r * (rowH + rowGap) - 4}" font-size="7" fill="#e9d8bd" text-anchor="middle">${r * 30 + i}</text>`;
     for (let li = 0; li < n; li++) for (let i = 1; i <= 30; i++) {
       const h = r * 30 + i;
       const ring = g.cfg.mods.springs ? (h % 11 === 0 ? '#8ee07a' : h % 13 === 0 ? '#ff6b6b' : '') : '';
@@ -205,7 +219,7 @@ function boardHtml(g) {
     }
   }
   for (let li = 0; li < n; li++) o += `<circle cx="${left - 17}" cy="${ly(0, li)}" r="2.3" fill="#24160a"/><circle cx="${endX}" cy="${ly(rows - 1, li)}" r="2.8" fill="#24160a" stroke="#f2c14e" stroke-width="1"/>`;
-  o += `<text x="${endX}" y="${top + (rows - 1) * (rowH + rowGap) - 3}" font-size="8" fill="#f2c14e" text-anchor="middle">${T}</text>`;
+  o += `<text x="${endX}" y="${top + (rows - 1) * (rowH + rowGap) - 4}" font-size="7" fill="#f2c14e" text-anchor="middle">${T}</text>`;
   g.players.forEach((p, li) => {
     const [bx, by] = pos(p.prev, li), [fx, fy] = pos(p.score, li);
     if (p.prev !== p.score) o += `<circle cx="${bx}" cy="${by}" r="3.6" fill="${PCOL[li]}" opacity=".5"/>`;
@@ -224,7 +238,7 @@ function tableHtml() {
   const key = g.handNo + ':' + g.phase;
   if (key !== selKey) { sel = {}; selKey = key; }
   const acting = (i) => g.pending.includes(i);
-  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num">${p.score}</div></div>`).join('');
+  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num">${p.score}${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
 
   let prompt = '', action = '';
   if (g.over) {
@@ -292,11 +306,11 @@ function tableHtml() {
   return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
   <div id="conn"></div>
   <div class="panel scores">${scores}</div>
-  <div class="panel" style="padding:8px">${boardHtml(g)}${g.cfg.mods.springs ? '<div class="sub" style="padding:6px 4px 0">Green rings are springs (+5). Red rings are pits (−5).</div>' : ''}</div>
   <div class="panel mid">${mid}</div>
   <div class="prompt">${prompt}</div>${action ? `<div class="row">${action}</div>` : ''}
   ${hand}${show}
-  <div class="panel"><div class="sub">Log</div><div class="log" id="log">${g.log.map((l) => `<div>${esc(l)}</div>`).join('')}</div></div>`;
+  <div class="panel"><div class="sub">Log</div><div class="log" id="log">${g.log.map((l) => `<div>${esc(l)}</div>`).join('')}</div></div>
+  <div class="panel" style="padding:8px">${boardHtml(g)}${g.cfg.mods.springs ? '<div class="sub" style="padding:6px 4px 0">Green rings are springs (+5). Red rings are pits (−5). Beside each score, ▲ is the points needed to land on the next spring and ▼ the next pit.</div>' : ''}</div>`;
 }
 
 function pushCfg(mut) { const cfg = JSON.parse(JSON.stringify(S.cfg)); mut(cfg); send({ t: 'config', cfg }); }
