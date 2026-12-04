@@ -37,6 +37,7 @@ button:disabled{opacity:.45;cursor:default}
 .sc{display:grid;grid-template-columns:minmax(90px,1.1fr) 3fr auto;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.2);border:1px solid transparent}
 .sc.act{border-color:var(--gold)}
 .sc .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;border:1px solid #fff}
 .bar{height:10px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--gold);border-radius:99px;transition:width .4s}
 .num{font:700 1.05rem ui-monospace,Menlo,Consolas,monospace;min-width:3ch;text-align:right}
@@ -84,7 +85,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 'use strict';
 const MODES = {
   standard: ['Standard', '2 players: 6 cards each, 2 to the crib. 3 or 4 players: 5 cards each, 1 to the crib (with 3 players one card is dealt to the crib). The count goes to 31.'],
-  nine: ['Nine-card', '9 cards each. Discard 3: 2 to the crib and 1 to the side. The dealer picks the starter from the side cards. The count goes to 51, with 2 points at 15, 31 and 51. A flush needs 5 or more cards of one suit (1 point each, plus 1 if the starter matches).'],
+  nine: ['Nine-card', '9 cards each. Discard 3: 2 to the crib and 1 to the side. The dealer picks the starter from the side cards (with 2 players a third side card is added from the deck). The count goes to 51, with 2 points at 15, 31 and 51. A flush needs 5 or more cards of one suit (1 point each, plus 1 if the starter matches).'],
 };
 const MODS = [
   ['steal', 'Crib Steal', 'A non-dealer whose hand scores 0 steals the crib, or loses 19 if the crib is 0. If the dealer’s hand scores 0 the crib counts double, and any other zero hand loses double. If the dealer’s own crib is 0 they flip the top card: red adds its rank, black subtracts it. If the dealer’s hand and crib are both 0 the game ends and the best non-dealer wins. Scores cannot go below 0.', true],
@@ -181,6 +182,38 @@ function lobbyHtml() {
   <div class="panel"><h2>Variants</h2>${host ? '' : '<p class="sub">Only the host can change these.</p>'}${mods}</div><div id="conn"></div>`;
 }
 
+const PCOL = ['#ff6b4a', '#4fb3ff', '#ffd23f', '#8ee07a'];
+// Pegging board: rows of 30 holes, one lane per player, front peg on the score and back peg on the previous score.
+function boardHtml(g) {
+  const n = g.players.length, T = g.cfg.target, rows = (T - 1) / 30;
+  const left = 36, sp = 19, gap5 = 4, lane = 10, rowGap = 12, top = 10, endX = 626;
+  const rowH = n * lane, H = top * 2 + rows * rowH + (rows - 1) * rowGap;
+  const hx = (i) => left + (i - 1) * sp + Math.floor((i - 1) / 5) * gap5;
+  const ly = (row, li) => top + row * (rowH + rowGap) + li * lane + lane / 2;
+  const pos = (score, li) => {
+    if (score <= 0) return [left - 17, ly(0, li)];
+    if (score >= T) return [endX, ly(rows - 1, li)];
+    return [hx(((score - 1) % 30) + 1), ly(Math.floor((score - 1) / 30), li)];
+  };
+  let o = `<rect x="1" y="1" width="638" height="${H - 2}" rx="10" fill="#5a3d22" stroke="#8a6238" stroke-width="2"/>`;
+  for (let r = 0; r < rows; r++) {
+    o += `<text x="6" y="${top + r * (rowH + rowGap) + rowH / 2 + 3}" font-size="8" fill="#e9d8bd">${r * 30 + 1}</text>`;
+    for (let li = 0; li < n; li++) for (let i = 1; i <= 30; i++) {
+      const h = r * 30 + i;
+      const ring = g.cfg.mods.springs ? (h % 11 === 0 ? '#8ee07a' : h % 13 === 0 ? '#ff6b6b' : '') : '';
+      o += `<circle cx="${hx(i)}" cy="${ly(r, li)}" r="2.3" fill="#24160a"${ring ? ` stroke="${ring}" stroke-width="1.4"` : ''}/>`;
+    }
+  }
+  for (let li = 0; li < n; li++) o += `<circle cx="${left - 17}" cy="${ly(0, li)}" r="2.3" fill="#24160a"/><circle cx="${endX}" cy="${ly(rows - 1, li)}" r="2.8" fill="#24160a" stroke="#f2c14e" stroke-width="1"/>`;
+  o += `<text x="${endX}" y="${top + (rows - 1) * (rowH + rowGap) - 3}" font-size="8" fill="#f2c14e" text-anchor="middle">${T}</text>`;
+  g.players.forEach((p, li) => {
+    const [bx, by] = pos(p.prev, li), [fx, fy] = pos(p.score, li);
+    if (p.prev !== p.score) o += `<circle cx="${bx}" cy="${by}" r="3.6" fill="${PCOL[li]}" opacity=".5"/>`;
+    o += `<circle cx="${fx}" cy="${fy}" r="4.3" fill="${PCOL[li]}" stroke="#fff" stroke-width="1.2"/>`;
+  });
+  return `<svg viewBox="0 0 640 ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Pegging board. ${g.players.map((p) => esc(p.name) + ' ' + p.score).join(', ')}">${o}</svg>`;
+}
+
 function rulesHtml(cfg) {
   const on = MODS.filter(([k]) => cfg.mods[k]);
   return `<h2>${MODES[cfg.mode][0]} to ${cfg.target}</h2><p class="sub">${MODES[cfg.mode][1]}</p>` + (on.length ? on.map(([k, n, d]) => `<p><b>${n}.</b> <span class="sub">${d}</span></p>`).join('') : '<p class="sub">No variants switched on.</p>');
@@ -191,7 +224,7 @@ function tableHtml() {
   const key = g.handNo + ':' + g.phase;
   if (key !== selKey) { sel = {}; selKey = key; }
   const acting = (i) => g.pending.includes(i);
-  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm">${esc(p.name)} ${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num">${p.score}</div></div>`).join('');
+  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num">${p.score}</div></div>`).join('');
 
   let prompt = '', action = '';
   if (g.over) {
@@ -259,6 +292,7 @@ function tableHtml() {
   return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
   <div id="conn"></div>
   <div class="panel scores">${scores}</div>
+  <div class="panel" style="padding:8px">${boardHtml(g)}${g.cfg.mods.springs ? '<div class="sub" style="padding:6px 4px 0">Green rings are springs (+5). Red rings are pits (−5).</div>' : ''}</div>
   <div class="panel mid">${mid}</div>
   <div class="prompt">${prompt}</div>${action ? `<div class="row">${action}</div>` : ''}
   ${hand}${show}

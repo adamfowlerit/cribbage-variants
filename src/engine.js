@@ -209,7 +209,7 @@ function log(s, msg) {
 export function newGame(cfg, seats) {
   const s = {
     cfg: cleanCfg(cfg),
-    players: seats.map((x) => ({ name: x.name, bot: !!x.bot, score: 0, hand: [], kept: [], discarded: false, blind: null, passCard: null })),
+    players: seats.map((x) => ({ name: x.name, bot: !!x.bot, score: 0, prev: 0, hand: [], kept: [], discarded: false, blind: null, passCard: null })),
     dealer: rnd(seats.length),
     handNo: 0, phase: 'discard', deck: [], crib: [], cribFrom: [], side: [],
     starter: null, starter2: null, limit: 31, peg: null, show: null,
@@ -274,6 +274,7 @@ function addScore(s, pi, pts, why) {
     if (ns % 11 === 0) { log(s, `${p.name} lands on ${ns}: spring, +5.`); ns += 5; }
     else if (ns % 13 === 0) { log(s, `${p.name} lands on ${ns}: pit, -5.`); ns = Math.max(0, ns - 5); }
   }
+  if (ns !== p.score) p.prev = p.score; // back peg
   p.score = ns;
   if (ns >= s.cfg.target) {
     s.over = true; s.phase = 'over';
@@ -308,6 +309,8 @@ export function applyDiscard(s, pi, crib, side) {
   if (need.side) s.side.push(side);
   if (s.players.every((x) => x.discarded)) {
     if (s.cfg.mode === 'nine') {
+      // Two players only give two side cards: add a random third from the deck.
+      if (s.players.length === 2) { s.side.push(s.deck.shift()); log(s, 'A third side card is added from the deck.'); }
       s.phase = 'pick';
       log(s, `${s.players[s.dealer].name} picks the starter from the side cards.`);
     } else {
@@ -615,7 +618,7 @@ export function viewFor(s, pi) {
   const canBust = myTurn && s.cfg.mods.bust && !playable.length;
   return {
     phase: s.phase, handNo: s.handNo, dealer: s.dealer, limit: s.limit, cfg: s.cfg, me: pi,
-    players: s.players.map((p) => ({ name: p.name, bot: p.bot, score: p.score, cards: p.hand.length })),
+    players: s.players.map((p) => ({ name: p.name, bot: p.bot, score: p.score, prev: p.prev || 0, cards: p.hand.length })),
     pending: pendingPlayers(s),
     hand: me ? me.hand.map(hide) : [],
     need: s.phase === 'discard' && me && !me.discarded ? discardNeed(s) : null,

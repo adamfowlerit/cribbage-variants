@@ -280,4 +280,13 @@ function pegGame(mods, hands, n = hands.length, dealer = n - 1) {
   const g = pegGame({ roulette: true }, ['7S 8H 8D 9C', '2S 4H 6D 8C']); g.starter = 'QC';
   while (g.phase === 'peg') { const t2 = g.peg.turn; applyPlay(g, t2, botPlay(g, t2)); }
   assert.ok(g.show.crib.owner === 0 || g.show.crib.owner === 1); assert.ok(g.log.some((l) => /\+6 \(crib\)/.test(l))); }
+// Nine-card with 2 players: the dealer picks from 3 side cards (2 discards + 1 from the deck)
+for (const n of [2, 3, 4]) {
+  const g = newGame(cleanCfg({ mode: 'nine', target: 241, mods: {} }), setupSeats(n));
+  const deckBefore = g.deck.length, top = g.deck[0];
+  g.players.forEach((p, i) => { const d = botDiscard(g, i); assert.equal(applyDiscard(g, i, d.crib, d.side), null); });
+  assert.equal(g.phase, 'pick'); assert.equal(g.side.length, n === 2 ? 3 : n);
+  if (n === 2) { assert.equal(g.deck.length, deckBefore - 1); assert.ok(g.side.includes(top)); assert.equal(viewFor(g, g.dealer).side.length, 3); assert.equal(viewFor(g, 1 - g.dealer).side, null); }
+  assert.equal(applyPick(g, g.dealer, g.side[g.side.length - 1]), null); assert.equal(g.phase === 'peg' || g.over, true);
+}
 console.log('all tests passed');
