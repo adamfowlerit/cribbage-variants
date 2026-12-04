@@ -31,7 +31,7 @@ function shuffle(d) {
 export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'springs', 'royal', 'poker', 'lowball', 'goalposts',
   'countdown', 'bust', 'thief', 'ghost', 'bomb', 'pass', 'roulette', 'blind', 'double', 'poison',
   'sevens', 'doublepairs', 'tens', 'aces', 'streak', 'finish', 'underdog', 'colours', 'blacklady', 'royals',
-  'rps', 'snap', 'chaos', 'magic'];
+  'rps', 'snap', 'chaos', 'magic', 'gopher', 'mystery'];
 export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts'];
 
 export function defaultCfg() {
@@ -84,12 +84,15 @@ export function core(cards, starter, o) {
     for (const c of cards) sc[suitOf(c)] = (sc[suitOf(c)] || 0) + 1;
     for (const s in sc) if (sc[s] >= 5 && sc[s] > fl) { fl = sc[s]; fs = s; }
     if (fl && starter && suitOf(starter) === fs) fl++;
-  } else if (cards.length >= 4) {
-    const s0 = suitOf(cards[0]);
-    if (cards.every((c) => suitOf(c) === s0)) {
+  } else if (cards.length - (o.extra || 0) >= 4) {
+    // o.extra: that many cards at the end are bonus cards (the Mystery Card). The flush is judged on
+    // the rest; a bonus card of the same suit adds 1, like the starter.
+    const base = cards.length - (o.extra || 0), s0 = suitOf(cards[0]);
+    if (cards.slice(0, base).every((c) => suitOf(c) === s0)) {
       const sm = !!starter && suitOf(starter) === s0;
-      if (o.crib) { if (sm) { fl = cards.length + 1; fs = s0; } }
-      else { fl = cards.length + (sm ? 1 : 0); fs = s0; }
+      const ex = cards.slice(base).filter((c) => suitOf(c) === s0).length;
+      if (o.crib) { if (sm) { fl = base + 1; fs = s0; } }
+      else { fl = base + ex + (sm ? 1 : 0); fs = s0; }
     }
   }
   if (fl && o.trump && starter && fs === suitOf(starter)) add('Trump flush', fl * 2);
@@ -146,10 +149,16 @@ export function fastTotal(R, S, n, hn, o) {
   if (o.fivePlus) {
     for (let x = 0; x < 4; x++) if (_sc[x] >= 5 && _sc[x] > fl) { fl = _sc[x]; fs = x; }
     if (fl && hasSt && S[st] === fs) fl++;
-  } else if (hn >= 4 && _sc[S[0]] === hn) {
-    const sm = hasSt && S[st] === S[0];
-    if (o.crib) { if (sm) { fl = hn + 1; fs = S[0]; } }
-    else { fl = hn + (sm ? 1 : 0); fs = S[0]; }
+  } else if (hn - (o.extra || 0) >= 4) {
+    const base = hn - (o.extra || 0);
+    let same = true, ex = 0;
+    for (let i = 1; i < base; i++) if (S[i] !== S[0]) { same = false; break; }
+    if (same) {
+      for (let i = base; i < hn; i++) if (S[i] === S[0]) ex++;
+      const sm = hasSt && S[st] === S[0];
+      if (o.crib) { if (sm) { fl = base + 1; fs = S[0]; } }
+      else { fl = base + ex + (sm ? 1 : 0); fs = S[0]; }
+    }
   }
   if (fl) total += o.trump && hasSt && fs === S[st] ? fl * 2 : fl;
   if (hasSt) for (let i = 0; i < hn; i++) if (R[i] === 11 && S[i] === S[st]) { total += 1; break; }
@@ -211,7 +220,7 @@ function log(s, msg) {
 export function newGame(cfg, seats) {
   const s = {
     cfg: cleanCfg(cfg),
-    players: seats.map((x) => ({ name: x.name, bot: !!x.bot, score: 0, prev: 0, hand: [], kept: [], discarded: false, blind: null, passCard: null })),
+    players: seats.map((x) => ({ name: x.name, bot: !!x.bot, score: 0, prev: 0, mystery: null, hand: [], kept: [], discarded: false, blind: null, passCard: null })),
     dealer: rnd(seats.length),
     handNo: 0, phase: 'discard', deck: [], crib: [], cribFrom: [], side: [],
     starter: null, starter2: null, limit: 31, peg: null, show: null,
@@ -241,6 +250,8 @@ function startHand(s) {
   s.gamble = null; s.cutPick = null;
   s.poison = s.cfg.mods.poison ? 1 + rnd(13) : 0;
   if (!nine && n === 3) s.crib.push(s.deck.shift());
+  // Mystery Card: one extra face-down card each, unseen until the show, where it joins the hand.
+  for (const p of s.players) p.mystery = s.cfg.mods.mystery ? s.deck.shift() : null;
   s.limit = nine ? 51 : 31;
   if (s.cfg.mods.goalposts && !nine) {
     s.limit = [21, 31, 41][rnd(3)];
@@ -249,14 +260,14 @@ function startHand(s) {
   s.phase = s.cfg.mods.pass ? 'pass' : 'discard';
   log(s, `Hand ${s.handNo}: ${s.players[s.dealer].name} is dealer.`);
   if (s.poison) log(s, `Poison Rank: ${RANK_NAMES[s.poison]}s cost 3 each in your hand at the show.`);
-  s.snap = false; s.rps = null; s.rpsShown = null; s.event = null; s.magic = 0;
+  s.snap = false; s.rps = null; s.rpsShown = null; s.event = null; s.magic = 0; s.eventUsed = false;
+  if (s.cfg.mods.chaos) { rollEvent(s); if (s.over) return; }
   if (s.cfg.mods.magic) {
     const c = [];
     for (let v = 4; v <= s.limit - 2; v++) if (v !== 15 && v !== 31) c.push(v);
     s.magic = c[rnd(c.length)];
     log(s, `Magic Number: landing the count on ${s.magic} pegs 3.`);
   }
-  if (s.cfg.mods.chaos) { rollEvent(s); if (s.over) return; }
   if (s.cfg.mods.rps) { s.phase = 'rps'; s.rps = {}; }
 }
 export const EVENTS = {
@@ -267,14 +278,29 @@ export const EVENTS = {
   doublepeg: ['Double Time', 'Points for cards played in pegging are doubled this hand.'],
   musical: ['Musical Hands', 'After the discards, every hand moves one seat to the left.'],
   taxman: ['Tax Man', 'At the show you pay 1 point for each King, Queen and Jack in your hand.'],
+  jackpot: ['Jackpot', 'The first pair made in pegging this hand scores 5 extra.'],
+  highroller: ['High Roller', 'The best hand at the show scores double.'],
+  mercy: ['Mercy Rule', 'Nobody can lose points this hand.'],
+  fives: ['Fives Alive', 'Every 5 played in pegging pegs 2.'],
+  blackout: ['Blackout', 'The starter stays hidden during pegging.'],
+  shortfuse: ['Short Fuse', 'The count only goes to 21 this hand (41 in Nine-card).'],
+  earthquake: ['Earthquake', 'Every score is shaken by a random amount from 3 back to 3 forward.'],
+  luckydip: ['Lucky Dip', 'One random player finds 5 points.'],
+  backwards: ['Backwards Day', 'Pegging runs the other way round the table this hand, starting on the dealer’s right.'],
+  delight: ['Dealer’s Delight', 'The crib scores double this hand.'],
 };
-const EVENT_BAG = ['calm', 'calm', 'robin', 'robin', 'freaky', 'bonus', 'bonus', 'doublepeg', 'doublepeg', 'musical', 'musical', 'taxman', 'taxman'];
+const EVENT_BAG = ['calm', 'robin', 'robin', 'freaky', 'bonus', 'bonus', 'doublepeg', 'doublepeg', 'musical', 'musical', 'taxman', 'taxman',
+  'jackpot', 'jackpot', 'highroller', 'highroller', 'mercy', 'mercy', 'fives', 'fives', 'blackout', 'blackout', 'shortfuse', 'shortfuse',
+  'earthquake', 'luckydip', 'luckydip', 'backwards', 'backwards', 'delight', 'delight'];
 const RPS_NAMES = { r: 'Rock', p: 'Paper', s: 'Scissors' }, RPS_BEATS = { r: 's', p: 'r', s: 'p' };
 
-// Chaos Events: one random event per hand. Robin Hood and Freaky Friday act straight away.
+// Chaos Events: one random event per hand. Some act straight away, the rest change a rule for the hand.
 function rollEvent(s) {
   s.event = EVENT_BAG[rnd(EVENT_BAG.length)];
   log(s, `Event: ${EVENTS[s.event][0]}. ${EVENTS[s.event][1]}`);
+  if (s.event === 'shortfuse') s.limit = s.cfg.mode === 'nine' ? 41 : 21;
+  if (s.event === 'luckydip') addScore(s, rnd(s.players.length), 5, 'lucky dip');
+  if (s.event === 'earthquake') s.players.forEach((p, i) => { if (!s.over) addScore(s, i, rnd(7) - 3, 'earthquake'); });
   if (s.event !== 'robin' && s.event !== 'freaky') return;
   const sc = s.players.map((p) => p.score), max = Math.max(...sc), min = Math.min(...sc);
   const top = s.players.filter((p) => p.score === max), bot = s.players.filter((p) => p.score === min);
@@ -305,6 +331,26 @@ export function applyRps(s, pi, v) {
   return null;
 }
 
+// Golden Gopher: after game actions a gopher (worth 1 to 5) or a skull (costs 3) may appear for a few moves.
+export function tickCritter(s) {
+  if (!s.cfg.mods.gopher) return;
+  if (s.over || s.phase === 'show') { s.critter = null; return; }
+  if (s.critter) { if (--s.critter.ttl <= 0) { log(s, s.critter.kind === 'gold' ? 'The gopher gets away.' : 'The skull fades away.'); s.critter = null; } return; }
+  if (rnd(100) < 20) {
+    s.critterSeq = (s.critterSeq || 0) + 1;
+    const skull = rnd(4) === 0;
+    s.critter = { id: s.critterSeq, kind: skull ? 'skull' : 'gold', val: skull ? -3 : 1 + rnd(5), ttl: 4 };
+    log(s, skull ? 'A skull appears. Do not touch it!' : `A golden gopher appears carrying ${s.critter.val}!`);
+  }
+}
+export function applyCatch(s, pi, id) {
+  const c = s.critter;
+  if (!c || c.id !== id || !s.players[pi] || s.over) return 'Too slow.';
+  s.critter = null;
+  addScore(s, pi, c.val, c.kind === 'gold' ? 'caught the gopher' : 'grabbed the skull');
+  return null;
+}
+
 export function applySnap(s, pi) {
   if (s.phase !== 'peg' || !s.snap || !s.players[pi]) return 'Too slow.';
   s.snap = false;
@@ -332,6 +378,7 @@ export function applyPass(s, pi, card) {
 function addScore(s, pi, pts, why) {
   if (s.over || !pts) return;
   const p = s.players[pi];
+  if (pts < 0 && s.event === 'mercy') { log(s, `Mercy Rule: ${p.name} is spared ${-pts} (${why}).`); return; }
   let ns = Math.max(0, p.score + pts);
   log(s, `${p.name} ${pts > 0 ? '+' : ''}${pts} (${why})`);
   if (s.cfg.mods.springs && ns > 0 && ns < s.cfg.target) {
@@ -406,8 +453,9 @@ export function applyPick(s, pi, card) {
 
 function startPeg(s) {
   for (const p of s.players) p.kept = p.hand.slice();
-  const first = (s.dealer + 1) % s.players.length;
-  s.peg = { count: 0, seq: [], table: [], turn: first, dir: 1, passed: [], bomb: s.cfg.mods.bomb ? first : -1 };
+  const n = s.players.length, back = s.event === 'backwards' && n > 2;
+  const first = (s.dealer + (back ? n - 1 : 1)) % n;
+  s.peg = { count: 0, seq: [], table: [], turn: first, dir: back ? -1 : 1, passed: [], bomb: s.cfg.mods.bomb ? first : -1 };
   s.phase = 'peg';
 }
 
@@ -472,6 +520,7 @@ function pegPoints(s, e) {
     }
   }
   if (s.cfg.mods.sevens && !isJoker(e.card) && rankOf(e.card) === 7) out.push(['lucky seven', 1]);
+  if (s.event === 'fives' && !isJoker(e.card) && rankOf(e.card) === 5) out.push(['fives alive', 2]);
   return out;
 }
 
@@ -512,6 +561,7 @@ export function applyPlay(s, pi, card) {
     pg.streak[pi] = scored;
   }
   if (m.snap && pts.some((x) => /pair|of a kind/.test(x[0]))) s.snap = true;
+  if (s.event === 'jackpot' && !s.eventUsed && pts.some((x) => /pair|of a kind/.test(x[0]))) { pts.push(['jackpot', 5]); s.eventUsed = true; }
   const dbl = s.event === 'doublepeg' ? 2 : 1;
   const total = pts.reduce((a, x) => a + x[1], 0) * dbl;
   if (total) addScore(s, pi, total, pts.map((x) => x[0]).join(' + ') + (dbl > 1 ? ', doubled' : ''));
@@ -612,7 +662,7 @@ export function cutOptions(s, pi) {
   const keep = s.cutPick;
   const out = [s.starter, s.starter2].map((st) => {
     s.cutPick = { [pi]: st };
-    const r = baseScores(s).res[pi];
+    const r = baseScores(s, true).res[pi];
     return { starter: st, total: r.total, parts: r.parts, wild: r.wild };
   });
   s.cutPick = keep;
@@ -628,13 +678,13 @@ export function applyGamble(s, pi, yes) {
 }
 
 // Hand and crib scores before any gamble: used for the show and for the gamble preview.
-function baseScores(s) {
+function baseScores(s, hideMystery) {
   const n = s.players.length, m = s.cfg.mods, nine = s.cfg.mode === 'nine';
   const starters = [s.starter].concat(s.starter2 ? [s.starter2] : []);
-  const sc = (cards, crib, forced) => {
+  const sc = (cards, crib, forced, extraN) => {
     let best = null;
     for (const st of forced ? [forced] : starters) {
-      const r = scoreShow(cards, st, { crib, fivePlus: nine, trump: m.trump, poker: m.poker });
+      const r = scoreShow(cards, st, { crib, fivePlus: nine, trump: m.trump, poker: m.poker, extra: extraN || 0 });
       r.starter = st;
       if (!best || r.total > best.total) best = r;
     }
@@ -656,17 +706,21 @@ function baseScores(s) {
   for (let i = 1; i <= n; i++) order.push((s.dealer + i) % n);
   const res = {};
   for (const p of order) {
-    res[p] = sc(s.players[p].kept, false, s.cutPick && s.cutPick[p]);
-    extra(res[p], s.players[p].kept, false);
-    const k = s.poison ? s.players[p].kept.filter((c) => rankOf(c) === s.poison).length : 0;
+    const my = !hideMystery && s.players[p].mystery ? [s.players[p].mystery] : [];
+    const hc = s.players[p].kept.concat(my);
+    res[p] = sc(hc, false, s.cutPick && s.cutPick[p], my.length);
+    res[p].cards = hc; res[p].mystery = my[0] || null;
+    extra(res[p], hc, false);
+    const k = s.poison ? hc.filter((c) => rankOf(c) === s.poison).length : 0;
     if (k) { res[p].parts.push(['Poison', -3 * k]); res[p].total -= 3 * k; }
   }
   const cr = sc(s.crib, true);
   extra(cr, s.crib, true);
+  if (s.event === 'delight' && cr.total > 0) { cr.parts.push(['Dealer’s Delight, doubled', cr.total]); cr.total *= 2; }
   return { order, res, cr };
 }
 export function previewFor(s, pi) {
-  const r = baseScores(s).res[pi];
+  const r = baseScores(s, true).res[pi]; // the Mystery Card stays out of previews
   return { cards: s.players[pi].kept, starter: r.starter, total: r.total, parts: r.parts, wild: r.wild };
 }
 
@@ -682,9 +736,13 @@ function doShow(s) {
     if (isRed(card)) { r.parts.push(['Gamble won, doubled', r.total]); r.total *= 2; }
     else { r.parts.push(['Gamble lost', -r.total]); r.total = 0; }
   }
+  if (s.event === 'highroller') {
+    const best = Math.max(...order.map((p) => res[p].total));
+    if (best > 0) for (const p of order) if (res[p].total === best) { res[p].parts.push(['High Roller, doubled', best]); res[p].total *= 2; }
+  }
   const notes = [];
   s.show = {
-    hands: order.map((p) => ({ p, cards: s.players[p].kept, ...res[p] })),
+    hands: order.map((p) => ({ p, ...res[p] })),
     crib: { cards: s.crib.slice(), ...cr, notes, flip: null, owner: 0 },
   };
   s.phase = 'show';
@@ -770,6 +828,7 @@ export function viewFor(s, pi) {
   const hide = (c) => (me && c === me.blind ? '??' : c);
   const playable = myTurn ? me.hand.filter((c) => canPlayCard(s, c, me.blind)) : [];
   const canBust = myTurn && s.cfg.mods.bust && !playable.length;
+  const hideStarter = s.event === 'blackout' && s.phase === 'peg' && !(s.cfg.mode === 'nine' && pi === s.dealer);
   return {
     phase: s.phase, handNo: s.handNo, dealer: s.dealer, limit: s.limit, cfg: s.cfg, me: pi,
     players: s.players.map((p) => ({ name: p.name, bot: p.bot, score: p.score, prev: p.prev || 0, cards: p.hand.length })),
@@ -779,7 +838,8 @@ export function viewFor(s, pi) {
     needPass: s.phase === 'pass' && !!me && !me.passCard,
     cribCount: s.crib.length,
     openCrib: s.cfg.mods.open && s.phase !== 'discard' && s.phase !== 'pass' ? s.cribFrom : null,
-    starter: s.starter, starter2: s.starter2,
+    starter: hideStarter ? null : s.starter, starter2: hideStarter ? null : s.starter2, blackout: hideStarter,
+    mystery: !!(me && me.mystery),
     side: s.phase === 'pick' && pi === s.dealer ? s.side : null,
     sideCount: s.side.length,
     peg: s.peg ? { count: s.peg.count, seq: s.peg.seq.map((e) => ({ p: e.p, card: e.card, as: isJoker(e.card) ? e.rank || 0 : undefined })), table: s.peg.table, turn: s.peg.turn, dir: s.peg.dir, bomb: s.peg.bomb } : null,
@@ -787,6 +847,7 @@ export function viewFor(s, pi) {
     canGo: canBust,
     bustable: canBust ? me.hand.filter((c) => c !== me.blind) : [],
     poison: s.poison, magic: s.magic || 0, snap: !!s.snap && s.phase === 'peg',
+    critter: s.critter ? { id: s.critter.id, kind: s.critter.kind, val: s.critter.val } : null,
     event: s.event ? { name: EVENTS[s.event][0], text: EVENTS[s.event][1] } : null,
     needRps: s.phase === 'rps' && !!me && !(pi in s.rps), rps: s.rpsShown || null,
     cut: s.phase === 'cut' && me && !(pi in s.cutPick) ? { cards: me.kept, options: cutOptions(s, pi) } : null,

@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
+import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyCatch, tickCritter, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -21,7 +21,14 @@ function cleanName(n) {
 }
 
 // Returns an error string for the sender, or null.
+const GAME_ACTIONS = ['discard', 'pick', 'play', 'pass', 'go', 'gamble', 'cut', 'rps', 'snap'];
 export function handle(room, pid, msg, connected) {
+  const err = handleInner(room, pid, msg, connected);
+  // A successful game action may make the gopher appear, or run down its time.
+  if (!err && room.game && GAME_ACTIONS.includes(msg.t)) tickCritter(room.game);
+  return err;
+}
+function handleInner(room, pid, msg, connected) {
   const g = room.game, i = seatOf(room, pid), isHost = hostId(room, connected) === pid;
   switch (msg.t) {
     case 'join': {
@@ -74,6 +81,9 @@ export function handle(room, pid, msg, connected) {
     case 'go':
       if (!g || i < 0) return 'You are not in this game.';
       return applyGo(g, i);
+    case 'catch':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyCatch(g, i, msg.id);
     case 'rps':
       if (!g || i < 0) return 'You are not in this game.';
       return applyRps(g, i, msg.v);
@@ -132,6 +142,8 @@ export function botStep(room) {
   const g = room.game;
   if (!needsBot(room)) return false;
   const phase = g.phase;
+  // Bots sometimes catch the gopher, and occasionally blunder into the skull.
+  if (g.critter && Math.random() < (g.critter.kind === 'gold' ? 0.2 : 0.04)) { applyCatch(g, g.players.findIndex((p) => p.bot), g.critter.id); if (g.over) return true; }
   // Bots sometimes win the snap.
   if (phase === 'peg' && g.snap && Math.random() < 0.4) { applySnap(g, g.players.findIndex((p) => p.bot)); if (g.over) return true; }
   for (const i of pendingPlayers(g)) {
@@ -144,6 +156,7 @@ export function botStep(room) {
     else if (phase === 'cut') applyCut(g, i, botCut(g, i));
     else if (phase === 'peg') { const c = botPlay(g, i); if (c) applyPlay(g, i, c); else applyGo(g, i); }
   }
+  tickCritter(g);
   return true;
 }
 

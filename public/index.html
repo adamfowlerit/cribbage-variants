@@ -71,6 +71,19 @@ button:disabled{opacity:.45;cursor:default}
 .parts{font-size:.88rem;color:var(--dim)}
 .tot{font-weight:700;color:var(--gold)}
 .win{font-size:1.3rem;font-weight:700;color:var(--gold)}
+#critter{position:fixed;z-index:6;left:40vw;top:40vh;width:76px;height:76px;border-radius:50%;padding:0;font-size:2.1rem;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,.55);transition:left .45s cubic-bezier(.3,1.6,.6,1),top .45s cubic-bezier(.3,-0.6,.6,1.4);touch-action:manipulation}
+#critter[hidden]{display:none}
+#snapbtn{position:fixed;z-index:7;left:40vw;top:30vh;width:104px;height:64px;border-radius:14px;padding:0;font:800 1.25rem system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#ff6b4a;color:#fff;border:3px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,.55);transition:left .22s ease-out,top .22s ease-out;touch-action:manipulation}
+#snapbtn[hidden]{display:none}
+#snapbtn small{font:700 .75rem system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){#snapbtn{transition:none}}
+#critter.gold{background:radial-gradient(circle at 35% 30%,#fff3b0,#f2c14e 60%,#b8860b)}
+#critter.skull{background:radial-gradient(circle at 35% 30%,#666,#1b1b1b 70%);color:#fff}
+#critter small{font:700 .8rem system-ui,sans-serif;color:#2b2100}
+#critter.skull small{color:#ff8f8f}
+#critter.hop{animation:hop .45s ease}
+@keyframes hop{0%{transform:scale(1) rotate(0)}40%{transform:scale(1.35) rotate(-14deg)}100%{transform:scale(1) rotate(0)}}
+@media (prefers-reduced-motion:reduce){#critter{transition:none}#critter.hop{animation:none}}
 #toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#3a0d0d;color:#ffd9d2;padding:10px 16px;border-radius:8px;border:1px solid #7a2b2b;max-width:90vw;display:none;z-index:5}
 #conn{font-size:.8rem;color:#ffb4a8;min-height:1.2em}
 dialog{background:#0f3d22;color:var(--ink);border:1px solid var(--line);border-radius:12px;max-width:min(640px,92vw);padding:16px}
@@ -82,6 +95,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <body>
 <div id="app"></div>
 <div id="toast" role="alert"></div>
+<button id="critter" hidden></button>
+<button id="snapbtn" hidden>SNAP!<small>+2</small></button>
 <dialog id="rules"><div id="rulesBody"></div><p style="text-align:right;margin-top:12px"><button onclick="document.getElementById('rules').close()">Close</button></p></dialog>
 <script>
 'use strict';
@@ -120,9 +135,11 @@ const MODS = [
   ['blacklady', 'Black Lady', 'The Queen of Spades costs 5 to whoever holds it at the show: in your hand, or in the crib for the crib owner.'],
   ['royals', 'Royal Marriage', 'A King and Queen of the same suit in your hand or crib score 2. The starter counts.'],
   ['rps', 'Rock Paper Scissors', 'Before every hand all players throw rock, paper or scissors in secret. You score 2 for each player you beat.'],
-  ['snap', 'Snap', 'When a pair is made in pegging a Snap button appears for everyone. The first player to hit it scores 2. Bots sometimes get there first.'],
-  ['chaos', 'Chaos Events', 'Each hand starts with a random event: Robin Hood (leader gives 3 to last place), Freaky Friday (first and last swap scores), Bonus Round (hands score 3 extra), Double Time (card-play pegging doubled), Musical Hands (hands move one seat left after discards), Tax Man (pay 1 per face card in hand), or Calm.'],
+  ['snap', 'Snap', 'When a pair is made in pegging a Snap button appears for everyone. It darts around the screen, and the first player to hit it scores 2. Bots sometimes get there first.'],
+  ['chaos', 'Chaos Events', 'Each hand starts with one random event from a pool of 17, shown in a banner. They include score swaps, gifts and earthquakes, bonus and double rounds, a hidden starter, a shorter count, backwards play and a hand where nobody can lose points.'],
   ['magic', 'Magic Number', 'Each hand a random count is announced. Landing the pegging count exactly on it pegs 3.'],
+  ['gopher', 'Golden Gopher', 'Now and then a golden gopher hops around the screen carrying 1 to 5 points. The first player to tap it gets them. Sometimes a skull hops around instead, and tapping it costs you 3. They leave after a few moves, and bots occasionally grab them too.'],
+  ['mystery', 'Mystery Card', 'Everyone is dealt one extra card face down. Nobody sees it, and it is not played. At the show it is turned over and counted as part of your hand.'],
   ['poison', 'Poison Rank', 'Each hand one rank is poison. Every card of that rank in your hand at the show costs 3. Poison cards in the crib cost nothing.'],
 ];
 const RANKS = ['', 'Aces', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', 'Jacks', 'Queens', 'Kings'];
@@ -167,7 +184,48 @@ function cardHtml(c, cls = '', extra = '', attrs = '') {
 const cardText = (c) => (c === '??' ? 'Blind card' : c[0] === 'X' ? 'Joker' : (c[0] === 'T' ? '10' : c[0]) + SUIT[c[1]]);
 const backHtml = (n) => Array.from({ length: n }, () => '<span class="card sm back"></span>').join('');
 
+// The Golden Gopher lives outside the page so it keeps hopping while the table redraws.
+let critterId = 0, critterTimer = null;
+function hopCritter() {
+  const el = $('critter'), w = window.innerWidth, h = window.innerHeight;
+  el.style.left = Math.round(8 + Math.random() * Math.max(0, w - 92)) + 'px';
+  el.style.top = Math.round(8 + Math.random() * Math.max(0, h - 92)) + 'px';
+  el.classList.remove('hop'); void el.offsetWidth; el.classList.add('hop');
+}
+function updateCritter() {
+  const el = $('critter'), c = S && S.game && S.game.me >= 0 ? S.game.critter : null;
+  if (!c) { el.hidden = true; critterId = 0; clearInterval(critterTimer); critterTimer = null; return; }
+  if (c.id === critterId) return;
+  critterId = c.id;
+  el.className = c.kind;
+  el.innerHTML = c.kind === 'gold' ? `🐹<small>+${c.val}</small>` : '💀<small>−3</small>';
+  el.setAttribute('aria-label', c.kind === 'gold' ? `Golden gopher worth ${c.val}. Tap to catch it.` : 'Skull. Tapping it costs 3.');
+  el.hidden = false;
+  hopCritter();
+  clearInterval(critterTimer);
+  critterTimer = setInterval(hopCritter, 750);
+}
+// The Snap button darts around the screen while a snap is open.
+let snapTimer = null;
+function hopSnap() {
+  const el = $('snapbtn'), w = window.innerWidth, h = window.innerHeight;
+  el.style.left = Math.round(8 + Math.random() * Math.max(0, w - 120)) + 'px';
+  el.style.top = Math.round(8 + Math.random() * Math.max(0, h - 80)) + 'px';
+}
+function updateSnap() {
+  const el = $('snapbtn'), on = !!(S && S.game && S.game.me >= 0 && S.game.snap);
+  if (!on) { el.hidden = true; clearInterval(snapTimer); snapTimer = null; return; }
+  if (snapTimer) return;
+  el.hidden = false;
+  hopSnap();
+  snapTimer = setInterval(hopSnap, 380);
+}
+$('snapbtn').addEventListener('click', () => send({ t: 'snap' }));
+$('critter').addEventListener('click', () => { if (critterId) send({ t: 'catch', id: critterId }); });
+
 function render() {
+  updateCritter();
+  updateSnap();
   const app = $('app');
   if (!code || !S) return (app.innerHTML = homeHtml());
   app.innerHTML = S.game ? tableHtml() : lobbyHtml();
@@ -300,7 +358,7 @@ function tableHtml() {
   }
 
   const starters = [g.starter, g.starter2].filter(Boolean);
-  const mid = `<div><div class="sub">Starter</div><div class="cards">${starters.length ? starters.map((c) => cardHtml(c, '', '', 'disabled')).join('') : '<span class="card back"></span>'}</div>
+  const mid = `<div><div class="sub">Starter</div><div class="cards">${starters.length ? starters.map((c) => cardHtml(c, '', '', 'disabled')).join('') : '<span class="card back"></span>'}</div>${g.blackout ? '<div class="sub">Hidden: Blackout</div>' : ''}
       <div class="sub" style="margin-top:10px">Crib (${g.cribCount})${g.phase === 'pick' || g.sideCount && g.phase === 'discard' ? ` · Side (${g.sideCount})` : ''}</div>
       <div class="cards">${g.openCrib ? g.openCrib.map((x) => x.cards.map((c) => cardHtml(c, 'sm', `<span class="who">${esc(g.players[x.p].name)}</span>`, 'disabled')).join('')).join('') + backHtml(g.cribCount - g.openCrib.reduce((a, x) => a + x.cards.length, 0)) : backHtml(g.cribCount)}</div></div>
     <div>${g.peg && g.phase === 'peg' ? `<div class="row"><div><div class="sub">Count</div><div class="count">${g.cfg.mods.countdown ? g.limit - g.peg.count : g.peg.count}<span class="sub"> ${g.cfg.mods.countdown ? 'down to 0' : '/ ' + g.limit}</span></div></div>${g.cfg.mods.royal && n > 2 ? `<span class="tag">Order ${g.peg.dir > 0 ? '→' : '←'}</span>` : ''}</div>
@@ -317,7 +375,7 @@ function tableHtml() {
       if (g.phase === 'discard' && g.need) return cardHtml(c, sel[c] ? 'sel' : '', sel[c] ? `<span class="bd">${sel[c] === 'crib' ? 'CRIB' : 'SIDE'}</span>` : '', 'data-a="sel"');
       if (myTurn) return g.playable.includes(c) || g.bustable.includes(c) ? cardHtml(c, 'can', g.bustable.includes(c) ? '<span class="bd">BUST</span>' : '', 'data-a="play"') : cardHtml(c, 'dim', '', 'disabled');
       return cardHtml(c, '', '', 'disabled');
-    }).join('')}</div></div>`;
+    }).join('')}${g.mystery && !g.show ? '<span style="width:10px"></span><button class="card back blind" disabled aria-label="Mystery card"><span class="r">MYSTERY</span></button>' : ''}</div></div>`;
   }
 
   if (g.cut) hand = `<div class="panel"><div class="sub">Your hand</div><div class="cards" style="padding-top:8px">${g.cut.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}</div>
@@ -325,7 +383,7 @@ function tableHtml() {
   if (g.gamble) hand = `<div class="panel"><div class="sub">Your hand and the starter</div><div class="cards" style="padding-top:8px">${g.gamble.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(g.gamble.starter, '', '', 'disabled')}</div><div class="parts" style="padding-top:8px">${g.gamble.parts.length ? g.gamble.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}</div></div>`;
   let show = '';
   if (g.show) {
-    const line = (title, h) => `<div class="showhand"><div class="row"><b class="grow">${title}</b><span class="tot">${h.total}</span></div><div class="cards" style="margin:6px 0">${h.cards.map((c) => cardHtml(c, 'sm', '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(h.starter, 'sm', '<span class="who">starter</span>', 'disabled')}</div><div class="parts" style="padding-top:6px">${h.parts.length ? h.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}${h.wild && h.wild.length ? ` · Joker counted as ${h.wild.map(cardText).join(', ')}` : ''}${h.gambleCard ? ` · Gamble card ${cardText(h.gambleCard)}` : ''}</div></div>`;
+    const line = (title, h) => `<div class="showhand"><div class="row"><b class="grow">${title}</b><span class="tot">${h.total}</span></div><div class="cards" style="margin:6px 0">${h.cards.map((c) => cardHtml(c, 'sm', c === h.mystery ? '<span class="who">mystery</span>' : '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(h.starter, 'sm', '<span class="who">starter</span>', 'disabled')}</div><div class="parts" style="padding-top:6px">${h.parts.length ? h.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}${h.wild && h.wild.length ? ` · Joker counted as ${h.wild.map(cardText).join(', ')}` : ''}${h.gambleCard ? ` · Gamble card ${cardText(h.gambleCard)}` : ''}</div></div>`;
     show = `<div class="panel"><h2>The show</h2>${g.show.hands.map((h) => line(esc(g.players[h.p].name), h)).join('')}${line(`Crib (${esc(g.players[g.show.crib.owner].name)})`, g.show.crib)}
       ${g.show.crib.flip ? `<div class="row"><span class="sub">Top card:</span>${cardHtml(g.show.crib.flip, 'sm', '', 'disabled')}</div>` : ''}
       ${g.show.crib.notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
@@ -336,7 +394,6 @@ function tableHtml() {
   <div class="panel scores">${scores}</div>
   <div class="panel mid">${mid}</div>
   ${g.event || g.rps ? `<div class="panel">${g.event ? `<b>Event: ${esc(g.event.name)}.</b> <span class="sub">${esc(g.event.text)}</span>` : ''}${g.rps ? `<div class="sub">Throws: ${g.rps.map((v, i) => `${esc(g.players[i].name)} ${{ r: 'Rock', p: 'Paper', s: 'Scissors' }[v]}`).join(', ')}</div>` : ''}</div>` : ''}
-  ${g.snap && me >= 0 ? '<div class="row"><button data-a="snap" style="font-size:1.3rem;padding:14px 28px;background:#ff6b4a;color:#fff">SNAP! +2</button></div>' : ''}
   <div class="prompt">${prompt}</div>${action ? `<div class="row">${action}</div>` : ''}
   ${hand}${show}
   <div class="panel"><div class="sub">Log</div><div class="log" id="log">${g.log.map((l) => `<div>${esc(l)}</div>`).join('')}</div></div>

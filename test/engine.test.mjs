@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
+import { applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
 import { newRoom, handle, settle, botStep, needsBot, stateFor } from '../src/room.js';
 
 const std = { crib: false, fivePlus: false, trump: false, poker: false };
@@ -42,7 +42,7 @@ assert.ok(t('X1 X2 5D JC', '5C') >= 29);
   for (let k = 0; k < 40000; k++) {
     const hn = [4, 4, 6, 8][k % 4], d = D.slice().sort(() => Math.random() - 0.5), cards = d.slice(0, hn), st = k % 7 === 0 ? null : d[hn];
     if (k % 5 === 0) for (let i = 1; i < hn; i++) if (Math.random() < 0.8) cards[i] = cards[i][0] + cards[0][1];
-    const o = { crib: k % 2 === 0, fivePlus: hn > 4, trump: k % 3 === 0, poker: k % 2 === 1 };
+    const o = { crib: k % 2 === 0, fivePlus: hn > 4 && k % 3 !== 1, trump: k % 3 === 0, poker: k % 2 === 1, extra: k % 2 === 1 && hn > 4 ? 1 + (k % 4 === 3 ? 1 : 0) : 0 };
     const all = st ? cards.concat(st) : cards;
     if (new Set(all).size !== all.length) continue;
     const R = Int32Array.from(all.map(rankOf)), S = Int32Array.from(all.map((c) => SUITS.indexOf(suitOf(c))));
@@ -401,6 +401,58 @@ for (const n of [2, 3, 4]) {
   m.players.forEach((p, i) => applyDiscard(m, i, disc[i].crib, disc[i].side));
   m.players.forEach((p, i) => { const from = (i + 2) % 3; assert.deepEqual(p.kept.slice().sort(), before[from].filter((c) => !disc[from].crib.includes(c)).sort()); });
   // every event can start a hand without breaking it
-  for (let k = 0; k < 300; k++) { const c = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { chaos: true } }), setupSeats(3)); c.players[0].score = 40; c.players[1].score = 20; c.players[2].score = 30; c.phase = 'show'; nextHand(c); assert.ok(c.event); assert.equal(c.players.reduce((a, p) => a + p.score, 0), 90); }
+  const seenEv = new Set();
+  for (let k = 0; k < 2000; k++) { const c = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { chaos: true } }), setupSeats(3)); c.players[0].score = 40; c.players[1].score = 20; c.players[2].score = 30; c.phase = 'show'; nextHand(c); assert.ok(c.event); seenEv.add(c.event); if (['robin', 'freaky', 'calm', 'bonus'].includes(c.event)) assert.equal(c.players.reduce((a, p) => a + p.score, 0), 90); }
+  assert.equal(seenEv.size, 17);
+}
+// Golden Gopher: appears after actions, first catch scores, expires after a few moves
+{
+  const g = pegGame({ gopher: true }, ['7S 2D 2H 3C', '7H 9H AD AC']);
+  let spawned = 0, gold = 0, skull = 0;
+  for (let k = 0; k < 4000; k++) { tickCritter(g); if (g.critter) { spawned++; g.critter.kind === 'gold' ? gold++ : skull++; assert.ok(g.critter.kind === 'skull' ? g.critter.val === -3 : g.critter.val >= 1 && g.critter.val <= 5); g.critter = null; } }
+  assert.ok(spawned > 500 && gold > skull && skull > 50, `spawn mix ${spawned} ${gold} ${skull}`);
+  g.critter = { id: 99, kind: 'gold', val: 4, ttl: 4 };
+  assert.ok(applyCatch(g, 0, 98) !== null); assert.equal(applyCatch(g, 1, 99), null); assert.equal(g.players[1].score, 24); assert.ok(applyCatch(g, 0, 99) !== null);
+  g.critter = { id: 100, kind: 'skull', val: -3, ttl: 4 }; applyCatch(g, 0, 100); assert.equal(g.players[0].score, 17);
+  g.critter = { id: 101, kind: 'gold', val: 2, ttl: 2 }; tickCritter(g); assert.ok(g.critter); tickCritter(g); assert.equal(g.critter, null);
+  assert.equal(viewFor(pegGame({}, ['7S', '7H']), 0).critter, null);
+}
+// ---- more chaos events ----
+{
+  const ev = (e, hands, n) => { const x = pegGame({ chaos: true }, hands, n); x.event = e; x.eventUsed = false; return x; };
+  let g = ev('jackpot', ['7S 7D 2H 3C', '7H 9H AD AC']); applyPlay(g, 0, '7S'); applyPlay(g, 1, '7H'); assert.equal(g.players[1].score, 27);
+  applyPlay(g, 0, '7D'); assert.equal(g.players[0].score, 26); // second pairing: no jackpot
+  g = ev('fives', ['5S 7D 2H 3C', '7H 9H AD AC']); applyPlay(g, 0, '5S'); assert.equal(g.players[0].score, 22);
+  g = ev('mercy', ['TS TH 9D 8C', 'TD AC 2H 2S']); g.cfg.mods.bomb = true; g.peg.bomb = 0;
+  applyPlay(g, 0, 'TS'); applyPlay(g, 1, 'TD'); applyPlay(g, 0, 'TH'); applyPlay(g, 1, 'AC'); assert.equal(g.players[0].score, 26); // bomb -3 spared
+  g = ev('blackout', ['5S 7D 2H 3C', '7H 9H AD AC']); assert.equal(viewFor(g, 0).starter, null); assert.equal(viewFor(g, 0).blackout, true);
+  // backwards: 3 players, dealer 2 -> first to play is seat 1, then seat 0
+  const b = newGame(cleanCfg({ mode: 'standard', target: 121, mods: {} }), setupSeats(3)); b.event = 'backwards'; b.dealer = 2;
+  b.players.forEach((p, i) => { const d = botDiscard(b, i); applyDiscard(b, i, d.crib, d.side); });
+  if (b.phase === 'peg') { assert.equal(b.peg.turn, 1); assert.equal(b.peg.dir, -1); }
+  // highroller and delight at the show
+  const sh = (e) => { const x = ev(e, ['7S 8H 8D 9C', '2H 4D 6D 8S']); x.starter = 'QC'; x.crib = '7H 8C 7D 3S'.split(' '); x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS']; applyPlay(x, 0, 'AS'); return x; };
+  let x = sh('highroller'); assert.equal(x.show.hands.find((q) => q.p === 0).total, 24); assert.equal(x.show.hands.find((q) => q.p === 1).total, 0);
+  x = sh('delight'); assert.equal(x.show.crib.total, 12);
+  // shortfuse sets the limit when the hand starts
+  for (let k = 0; k < 400; k++) { const c = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { chaos: true, magic: true } }), setupSeats(2)); if (c.event === 'shortfuse') { assert.equal(c.limit, 21); assert.ok(c.magic < 21); } else assert.equal(c.limit, 31); }
+}
+// ---- Mystery Card ----
+{
+  const g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { mystery: true } }), setupSeats(3));
+  g.players.forEach((p) => { assert.ok(p.mystery); assert.ok(!p.hand.includes(p.mystery)); assert.equal(p.hand.length, 5); });
+  const v = viewFor(g, 0); assert.equal(v.mystery, true); assert.ok(!JSON.stringify(v).includes('"' + g.players[0].mystery + '"'));
+  // scoring: 7 8 8 9 + mystery 6 with starter QC -> 6-7-8-8-9: fifteens 6 (7+8 x2, 6+9), pair 2, runs 8 = 16
+  const x = pegGame({ mystery: true }, ['7S 8H 8D 9C', '2H 4H 6H 8S']); x.starter = 'QC'; x.players[0].mystery = '6S'; x.players[1].mystery = 'KH';
+  x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS']; applyPlay(x, 0, 'AS');
+  const h0 = x.show.hands.find((q) => q.p === 0); assert.equal(h0.total, 16); assert.equal(h0.mystery, '6S'); assert.equal(h0.cards.length, 5);
+  // flush: the four hand cards must match; a matching mystery card adds 1
+  const f = pegGame({ mystery: true }, ['2S 4S 6S 8S', '2H 4H 6H 9D']); f.starter = 'QC'; f.players[0].mystery = 'KS'; f.players[1].mystery = 'KH';
+  f.players.forEach((p) => (p.hand = [])); f.players[0].hand = ['AD']; f.players[0].kept = '2S 4S 6S 8S'.split(' '); applyPlay(f, 0, 'AD');
+  const part = (h, n) => (h.parts.find((q) => q[0] === n) || [0, 0])[1];
+  assert.equal(part(f.show.hands.find((q) => q.p === 0), 'Flush'), 5); assert.equal(part(f.show.hands.find((q) => q.p === 1), 'Flush'), 0);
+  // previews (gamble, double cut) leave the mystery card out
+  const pv = pegGame({ mystery: true, double: true }, ['7S 8H 8D 9C', '2H 4H 6H 8S']); pv.starter = 'QC'; pv.players[0].mystery = '6S'; pv.players[1].mystery = 'KH';
+  pv.players.forEach((p) => (p.hand = [])); pv.players[0].hand = ['AS']; applyPlay(pv, 0, 'AS'); assert.equal(pv.phase, 'gamble'); assert.equal(previewFor(pv, 0).total, 12);
 }
 console.log('all tests passed');
