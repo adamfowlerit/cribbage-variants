@@ -23,10 +23,13 @@ async function game(cfg, label) {
     // hidden information: a view never contains another player's cards during play
     assert.ok(!('deck' in g) && !('crib' in g));
     if (g.phase !== 'pick' || g.me !== g.dealer) assert.equal(g.side, null);
-    const key = g.handNo + g.phase + (g.peg ? g.peg.table.length + ':' + g.peg.count + ':' + g.peg.turn : '') + g.ready.length + (g.need ? 'n' : '') + (g.needPass ? 'p' : '') + (g.gamble ? 'g' : '') + (g.canGo ? 'go' : '');
+    const key = g.handNo + g.phase + (g.peg ? g.peg.table.length + ':' + g.peg.count + ':' + g.peg.turn : '') + g.ready.length + (g.need ? 'n' : '') + (g.needPass ? 'p' : '') + (g.gamble ? 'g' : '') + (g.cut ? 'c' : '') + (g.needRps ? 'r' : '') + (g.snap ? 'S' : '') + (g.canGo ? 'go' : '');
     const open = g.hand.filter((x) => x !== '??');
     if (c.last === key) return; c.last = key;
-    if (g.phase === 'pass' && g.needPass) send(c, { t: 'pass', card: open[0] });
+    if (g.phase === 'rps' && g.needRps) send(c, { t: 'rps', v: 'rps'[g.handNo % 3] });
+    else if (g.snap && c === b && !c.snapped) { c.snapped = g.handNo; send(c, { t: 'snap' }); }
+    else if (g.phase === 'pass' && g.needPass) send(c, { t: 'pass', card: open[0] });
+    else if (g.phase === 'cut' && g.cut) send(c, { t: 'cut', card: g.cut.options[g.handNo % 2].starter });
     else if (g.phase === 'gamble' && g.gamble) send(c, { t: 'gamble', yes: g.gamble.total < 4 });
     else if (g.phase === 'discard' && g.need) send(c, { t: 'discard', crib: open.slice(0, g.need.crib), side: g.need.side ? open[g.need.crib] : undefined });
     else if (g.phase === 'pick' && g.side) send(c, { t: 'pick', card: g.side[0] });
@@ -47,10 +50,11 @@ async function game(cfg, label) {
   console.log(`${label}: finished in ${hands + 1} hands, scores ${g.players.map((p) => p.name + ' ' + p.score).join(', ')}, winner ${g.winners.map((i) => g.players[i].name).join('+')}${g.sudden ? ' (sudden end)' : ''}`);
   a.ws.close(); b2.ws.close();
 }
-await game({ mode: 'standard', target: 61, mods: { steal: true, trump: true, royal: true, springs: true } }, 'standard + steal/trump/royal/springs');
+await game({ mode: 'standard', target: 61, mods: { steal: true, trump: true, royal: true, springs: true, doublecut: true } }, 'standard + steal/trump/royal/springs');
 await game({ mode: 'nine', target: 121, mods: { jokers: true, poker: true, open: true } }, 'nine-card + jokers/poker/open');
 await game({ mode: 'standard', target: 61, mods: { countdown: true, bust: true, thief: true, ghost: true, bomb: true, pass: true, roulette: true, blind: true, double: true, poison: true } }, 'standard + all ten new variants');
 await game({ mode: 'nine', target: 121, mods: { bust: true, pass: true, blind: true, double: true, poison: true, bomb: true } }, 'nine-card + bust/pass/blind/double/poison/bomb');
 await game({ mode: 'standard', target: 61, mods: { jokers: true, sevens: true, doublepairs: true, tens: true, aces: true, streak: true, finish: true, underdog: true, colours: true, blacklady: true, royals: true } }, 'standard + jokers and the third batch');
+await game({ mode: 'standard', target: 61, mods: { rps: true, snap: true, chaos: true, magic: true, doublecut: true } }, 'standard + crazy rules and double cut');
 console.log('ws tests passed');
 process.exit(0);

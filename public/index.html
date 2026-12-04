@@ -93,7 +93,7 @@ const MODS = [
   ['steal', 'Crib Steal', 'A non-dealer whose hand scores 0 steals the crib, or loses 19 if the crib is 0. If the dealer’s hand scores 0 the crib counts double, and any other zero hand loses double. If the dealer’s own crib is 0 they flip the top card: red adds its rank, black subtracts it. If the dealer’s hand and crib are both 0 the game ends and the best non-dealer wins. Scores cannot go below 0.', true],
   ['open', 'Open Crib', 'Everyone’s crib discards are shown face up once they are all in.'],
   ['trump', 'Trump Starter', 'The starter’s suit is trump. A flush in trump scores double. Hitting 15, 31 or the count limit with a trump card pegs 1 extra.'],
-  ['doublecut', 'Double Cut', 'Two starters are cut. Each hand and the crib score with whichever starter is better. Pegging uses the first one for trump.', true],
+  ['doublecut', 'Double Cut', 'Two starters are cut. After pegging, each player chooses which starter counts for their hand, and sees the score for each before choosing. The crib scores with whichever is better. Pegging uses the first one for trump.', true],
   ['jokers', 'Jokers Wild', 'Two jokers join the deck. In the show a joker counts as whichever card scores most. In pegging it becomes whichever rank scores the most at that moment (the higher value on a tie). If no rank scores, it counts 0.'],
   ['springs', 'Springs & Pits', 'Land exactly on a multiple of 11 and spring forward 5. Land exactly on a multiple of 13 and fall back 5.'],
   ['royal', 'Royal Decrees', 'Playing a King skips the next player. Playing a Queen reverses the play order (3 or 4 players).'],
@@ -119,6 +119,10 @@ const MODS = [
   ['colours', 'One Colour', 'A hand or crib that is all red or all black scores 2.'],
   ['blacklady', 'Black Lady', 'The Queen of Spades costs 5 to whoever holds it at the show: in your hand, or in the crib for the crib owner.'],
   ['royals', 'Royal Marriage', 'A King and Queen of the same suit in your hand or crib score 2. The starter counts.'],
+  ['rps', 'Rock Paper Scissors', 'Before every hand all players throw rock, paper or scissors in secret. You score 2 for each player you beat.'],
+  ['snap', 'Snap', 'When a pair is made in pegging a Snap button appears for everyone. The first player to hit it scores 2. Bots sometimes get there first.'],
+  ['chaos', 'Chaos Events', 'Each hand starts with a random event: Robin Hood (leader gives 3 to last place), Freaky Friday (first and last swap scores), Bonus Round (hands score 3 extra), Double Time (card-play pegging doubled), Musical Hands (hands move one seat left after discards), Tax Man (pay 1 per face card in hand), or Calm.'],
+  ['magic', 'Magic Number', 'Each hand a random count is announced. Landing the pegging count exactly on it pegs 3.'],
   ['poison', 'Poison Rank', 'Each hand one rank is poison. Every card of that rank in your hand at the show costs 3. Poison cards in the crib cost nothing.'],
 ];
 const RANKS = ['', 'Aces', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', 'Jacks', 'Queens', 'Kings'];
@@ -260,12 +264,19 @@ function tableHtml() {
     const w = g.winners.map((i) => esc(g.players[i].name));
     prompt = `<div class="win">${g.winners.length > 1 ? 'Tie: ' + w.join(' and ') : w[0] + ' wins!'}</div>${g.sudden ? '<p class="sub">Sudden end: the dealer’s hand and crib both scored 0.</p>' : ''}`;
     action = host ? '<button data-a="lobby">Back to the lobby</button>' : '<p class="sub">Waiting for the host.</p>';
+  } else if (g.phase === 'rps') {
+    if (g.needRps) {
+      prompt = 'Rock, paper, scissors! You score 2 for each player you beat.';
+      action = '<button data-a="rps" data-v="r">Rock</button> <button data-a="rps" data-v="p">Paper</button> <button data-a="rps" data-v="s">Scissors</button>';
+    } else prompt = 'Waiting for the other players to throw.';
   } else if (g.phase === 'pass') {
     if (g.needPass) {
       const chosen = Object.keys(sel).length;
       prompt = `Choose 1 card to pass to ${esc(g.players[(me + 1) % n].name)}.`;
       action = `<button data-a="pass" ${chosen === 1 ? '' : 'disabled'}>Pass</button>`;
     } else prompt = 'Waiting for the other players to pass a card.';
+  } else if (g.phase === 'cut') {
+    prompt = g.cut ? 'Choose which starter counts for your hand.' : 'Waiting for the other players to choose their starter.';
   } else if (g.phase === 'gamble') {
     if (g.gamble) {
       prompt = `Your hand is worth ${g.gamble.total}. Gamble it? Red doubles it, black scores 0.`;
@@ -309,6 +320,8 @@ function tableHtml() {
     }).join('')}</div></div>`;
   }
 
+  if (g.cut) hand = `<div class="panel"><div class="sub">Your hand</div><div class="cards" style="padding-top:8px">${g.cut.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}</div>
+    <div class="sub" style="padding-top:12px">Tap a starter to choose it</div><div class="row" style="align-items:flex-start;gap:18px;padding-top:8px">${g.cut.options.map((o) => `<div style="max-width:220px">${cardHtml(o.starter, 'can', '', 'data-a="cut"')}<div class="tot" style="padding-top:6px">${o.total} point${o.total === 1 ? '' : 's'}</div><div class="parts">${o.parts.length ? o.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}</div></div>`).join('')}</div></div>`;
   if (g.gamble) hand = `<div class="panel"><div class="sub">Your hand and the starter</div><div class="cards" style="padding-top:8px">${g.gamble.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(g.gamble.starter, '', '', 'disabled')}</div><div class="parts" style="padding-top:8px">${g.gamble.parts.length ? g.gamble.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}</div></div>`;
   let show = '';
   if (g.show) {
@@ -318,10 +331,12 @@ function tableHtml() {
       ${g.show.crib.notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
   }
 
-  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
+  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}${g.magic ? ' · Magic number: ' + (g.cfg.mods.countdown ? g.limit - g.magic : g.magic) : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
   <div id="conn"></div>
   <div class="panel scores">${scores}</div>
   <div class="panel mid">${mid}</div>
+  ${g.event || g.rps ? `<div class="panel">${g.event ? `<b>Event: ${esc(g.event.name)}.</b> <span class="sub">${esc(g.event.text)}</span>` : ''}${g.rps ? `<div class="sub">Throws: ${g.rps.map((v, i) => `${esc(g.players[i].name)} ${{ r: 'Rock', p: 'Paper', s: 'Scissors' }[v]}`).join(', ')}</div>` : ''}</div>` : ''}
+  ${g.snap && me >= 0 ? '<div class="row"><button data-a="snap" style="font-size:1.3rem;padding:14px 28px;background:#ff6b4a;color:#fff">SNAP! +2</button></div>' : ''}
   <div class="prompt">${prompt}</div>${action ? `<div class="row">${action}</div>` : ''}
   ${hand}${show}
   <div class="panel"><div class="sub">Log</div><div class="log" id="log">${g.log.map((l) => `<div>${esc(l)}</div>`).join('')}</div></div>
@@ -356,6 +371,9 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'rules') { $('rulesBody').innerHTML = rulesHtml(g.cfg); $('rules').showModal(); }
   else if (a === 'play') send({ t: 'play', card: el.dataset.c });
   else if (a === 'go') send({ t: 'go' });
+  else if (a === 'rps') send({ t: 'rps', v: el.dataset.v });
+  else if (a === 'snap') send({ t: 'snap' });
+  else if (a === 'cut') send({ t: 'cut', card: el.dataset.c });
   else if (a === 'sort') { sortHand = !sortHand; store.set('crib.sort', sortHand ? '1' : '0'); render(); }
   else if (a === 'gamble') send({ t: 'gamble', yes: el.dataset.y === '1' });
   else if (a === 'selpass') { const c = el.dataset.c, was = sel[c]; sel = {}; if (!was) sel[c] = 'pass'; render(); }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
+import { applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
 import { newRoom, handle, settle, botStep, needsBot, stateFor } from '../src/room.js';
 
 const std = { crib: false, fivePlus: false, trump: false, poker: false };
@@ -354,4 +354,53 @@ for (const n of [2, 3, 4]) {
   const c = pegGame({ blacklady: true }, ['KS 5S 2C 4C', '2H 4D 6D 8H']); c.starter = 'TC'; c.crib = 'QS 3D 9H 2S'.split(' ');
   c.players.forEach((p) => (p.hand = [])); c.players[0].hand = ['AS']; applyPlay(c, 0, 'AS');
   assert.ok(c.log.some((l) => /B1 -5 \(Black Lady in the crib\)/.test(l))); }
+// Double Cut: each player chooses a starter after pegging and sees both scores first
+{
+  const g = pegGame({ doublecut: true }, ['7S 8H 8D 9C', '2S 4H 6D 8C']);
+  g.starter = 'QC'; g.starter2 = '6S'; g.players.forEach((p) => (p.hand = [])); g.players[0].hand = ['AS'];
+  applyPlay(g, 0, 'AS'); assert.equal(g.phase, 'cut');
+  const o = cutOptions(g, 0); assert.deepEqual(o.map((x) => [x.starter, x.total]), [['QC', 12], ['6S', 16]]);
+  assert.deepEqual(viewFor(g, 0).cut.options.map((x) => x.total), [12, 16]);
+  assert.ok(applyCut(g, 0, 'KD') !== null);
+  assert.equal(applyCut(g, 0, 'QC'), null); assert.equal(g.phase, 'cut'); assert.equal(viewFor(g, 0).cut, null);
+  assert.equal(applyCut(g, 1, '6S'), null); assert.equal(g.phase, 'show');
+  const h0 = g.show.hands.find((x) => x.p === 0), h1 = g.show.hands.find((x) => x.p === 1);
+  assert.equal(h0.starter, 'QC'); assert.equal(h0.total, 12); assert.equal(h1.starter, '6S');
+  assert.ok(g.log.some((l) => /B0 \+12 \(hand\)/.test(l)));
+}
+// ---- crazy rules ----
+{ // Rock Paper Scissors: 2 points per player beaten
+  const g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { rps: true } }), setupSeats(3));
+  assert.equal(g.phase, 'rps'); assert.equal(viewFor(g, 0).needRps, true);
+  applyRps(g, 0, 'r'); applyRps(g, 1, 's'); assert.equal(g.phase, 'rps'); assert.ok(applyRps(g, 1, 'p') !== null);
+  applyRps(g, 2, 's'); assert.equal(g.phase, 'discard');
+  assert.deepEqual(g.players.map((p) => p.score), [4, 0, 0]); assert.deepEqual(viewFor(g, 1).rps, ['r', 's', 's']);
+  const h = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { rps: true } }), setupSeats(3));
+  applyRps(h, 0, 'r'); applyRps(h, 1, 'p'); applyRps(h, 2, 's'); assert.deepEqual(h.players.map((p) => p.score), [2, 2, 2]); }
+{ // Snap: opens on a pair, first press wins 2, closes on the next card
+  const g = pegGame({ snap: true }, ['7S 2D 2H 3C', '7H 9H AD AC']);
+  applyPlay(g, 0, '7S'); assert.ok(applySnap(g, 1) !== null);
+  applyPlay(g, 1, '7H'); assert.equal(viewFor(g, 0).snap, true);
+  assert.equal(applySnap(g, 0), null); assert.equal(g.players[0].score, 22); assert.ok(applySnap(g, 1) !== null);
+  const h = pegGame({ snap: true }, ['7S 2D 2H 3C', '7H 9H AD AC']);
+  applyPlay(h, 0, '7S'); applyPlay(h, 1, '7H'); applyPlay(h, 0, '2D'); assert.ok(applySnap(h, 1) !== null); }
+{ // Magic Number
+  const g = pegGame({ magic: true }, ['7S 2D 2H 3C', '6H 9H AD AC']); g.magic = 13;
+  applyPlay(g, 0, '7S'); applyPlay(g, 1, '6H'); assert.equal(g.players[1].score, 23);
+  const n = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { magic: true } }), setupSeats(2));
+  assert.ok(n.magic >= 4 && n.magic <= 29 && n.magic !== 15); }
+{ // Chaos events
+  const g = pegGame({ chaos: true }, ['7S 2D 2H 3C', '7H 9H AD AC']); g.event = 'doublepeg';
+  applyPlay(g, 0, '7S'); applyPlay(g, 1, '7H'); assert.equal(g.players[1].score, 24);
+  const sh = (ev, kept) => { const x = pegGame({ chaos: true }, [kept, '2H 4D 6D 8H']); x.event = ev; x.starter = 'TC'; x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS']; applyPlay(x, 0, 'AS'); return x.show.hands.find((q) => q.p === 0); };
+  assert.equal((sh('bonus', 'KS 5S 2C 4C').parts.find((q) => q[0] === 'Bonus round') || [])[1], 3);
+  assert.equal((sh('taxman', 'KS QS JC 4C').parts.find((q) => q[0] === 'Tax Man') || [])[1], -3);
+  const m = newGame(cleanCfg({ mode: 'standard', target: 121, mods: {} }), setupSeats(3)); m.event = 'musical';
+  const before = m.players.map((p) => p.hand.slice());
+  const disc = m.players.map((p, i) => botDiscard(m, i));
+  m.players.forEach((p, i) => applyDiscard(m, i, disc[i].crib, disc[i].side));
+  m.players.forEach((p, i) => { const from = (i + 2) % 3; assert.deepEqual(p.kept.slice().sort(), before[from].filter((c) => !disc[from].crib.includes(c)).sort()); });
+  // every event can start a hand without breaking it
+  for (let k = 0; k < 300; k++) { const c = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { chaos: true } }), setupSeats(3)); c.players[0].score = 40; c.players[1].score = 20; c.players[2].score = 30; c.phase = 'show'; nextHand(c); assert.ok(c.event); assert.equal(c.players.reduce((a, p) => a + p.score, 0), 90); }
+}
 console.log('all tests passed');

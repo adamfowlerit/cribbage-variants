@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
+import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -74,6 +74,15 @@ export function handle(room, pid, msg, connected) {
     case 'go':
       if (!g || i < 0) return 'You are not in this game.';
       return applyGo(g, i);
+    case 'rps':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyRps(g, i, msg.v);
+    case 'snap':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applySnap(g, i);
+    case 'cut':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyCut(g, i, msg.card);
     case 'gamble':
       if (!g || i < 0) return 'You are not in this game.';
       return applyGamble(g, i, msg.yes);
@@ -123,12 +132,16 @@ export function botStep(room) {
   const g = room.game;
   if (!needsBot(room)) return false;
   const phase = g.phase;
+  // Bots sometimes win the snap.
+  if (phase === 'peg' && g.snap && Math.random() < 0.4) { applySnap(g, g.players.findIndex((p) => p.bot)); if (g.over) return true; }
   for (const i of pendingPlayers(g)) {
     if (!g.players[i].bot || g.phase !== phase) continue;
-    if (phase === 'pass') applyPass(g, i, botPass(g, i));
+    if (phase === 'rps') applyRps(g, i, 'rps'[Math.floor(Math.random() * 3)]);
+    else if (phase === 'pass') applyPass(g, i, botPass(g, i));
     else if (phase === 'discard') { const d = botDiscard(g, i); applyDiscard(g, i, d.crib, d.side); }
     else if (phase === 'pick') applyPick(g, i, botPick(g, i));
     else if (phase === 'gamble') applyGamble(g, i, botGamble(g, i));
+    else if (phase === 'cut') applyCut(g, i, botCut(g, i));
     else if (phase === 'peg') { const c = botPlay(g, i); if (c) applyPlay(g, i, c); else applyGo(g, i); }
   }
   return true;
