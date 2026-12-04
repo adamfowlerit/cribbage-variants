@@ -50,6 +50,9 @@ button:disabled{opacity:.45;cursor:default}
 .card.red{color:var(--red)}
 .card.jk{color:#6b3fa0}
 .card.jk .r{font-size:.62rem;letter-spacing:.05em}
+.card .enh{position:absolute;top:2px;right:2px;font:800 .5rem system-ui,sans-serif;padding:1px 3px;border-radius:4px;color:#fff;letter-spacing:.02em}
+.card .e-bonus{background:#2f6fd6}.card .e-gold{background:#b8860b}.card .e-lucky{background:#1f9d55}.card .e-glass{background:#7b5cd6}
+.card:has(.e-bonus){box-shadow:0 0 0 2px #2f6fd6,0 2px 5px rgba(0,0,0,.35)}.card:has(.e-gold){box-shadow:0 0 0 2px #d4a017,0 2px 5px rgba(0,0,0,.35)}.card:has(.e-lucky){box-shadow:0 0 0 2px #1f9d55,0 2px 5px rgba(0,0,0,.35)}.card:has(.e-glass){box-shadow:0 0 0 2px #7b5cd6,0 2px 5px rgba(0,0,0,.35)}
 .card.blind{color:#fff}.card.blind .r{font-size:.6rem;letter-spacing:.05em;background:rgba(0,0,0,.45);padding:2px 4px;border-radius:4px}
 .card.sm{width:clamp(34px,9vw,46px);border-radius:6px}
 .card.sm .r{font-size:.9rem}.card.sm .s{font-size:1rem}
@@ -100,11 +103,27 @@ button:disabled{opacity:.45;cursor:default}
 #slot[hidden]{display:none}
 .slotbox{background:linear-gradient(180deg,#7a1f2b,#4a1019);border:4px solid var(--gold);border-radius:18px;padding:16px;max-width:420px;width:100%;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.6)}
 #slotTitle{font-size:1.15rem;padding-bottom:10px}
-#slotReels{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#1b0a0d;border-radius:12px;padding:10px}
-#slotReels .reel{display:grid;gap:6px;justify-items:center}
-#slotReels .card{width:100%;max-width:64px}
-#slotReels .card.hit{outline:4px solid var(--gold);box-shadow:0 0 14px var(--gold)}
-#slotReels .reel.spin .card{filter:blur(1.2px)}
+#slotMachine{position:relative;padding-right:34px}
+#slotReels{display:grid;grid-template-columns:repeat(4,60px);gap:8px;justify-content:center;background:linear-gradient(180deg,#000,#2a1216 18%,#2a1216 82%,#000);border-radius:12px;padding:10px;border:3px solid #d9b24c;box-shadow:inset 0 0 18px #000}
+#slotReels .reel{height:264px;overflow:hidden;border-radius:6px;background:#f3ecd9;position:relative}
+#slotReels .reel::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,0) 22%,rgba(0,0,0,0) 78%,rgba(0,0,0,.55))}
+#slotReels .strip{display:grid;grid-auto-rows:84px;row-gap:6px;will-change:transform}
+#slotReels .card{width:60px;height:84px;aspect-ratio:auto;box-shadow:none;border-radius:6px}
+#slotReels .card.hit{outline:4px solid var(--gold);outline-offset:-4px;animation:slotflash .5s ease-in-out 4}
+#slotReels .reel.spin .card{filter:blur(1px)}
+@keyframes slotflash{50%{outline-color:#fff;background:#fff6c9}}
+#slotLever{position:absolute;right:0;top:36px;width:26px;height:150px}
+#slotLever .arm{position:absolute;left:10px;top:18px;width:6px;height:120px;background:linear-gradient(90deg,#999,#eee,#888);border-radius:3px;transform-origin:50% 100%}
+#slotLever .knob{position:absolute;left:1px;top:0;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff9a9a,#c0392b 60%,#6d1a12)}
+#slotLever.pull .arm{animation:leverarm .7s ease}
+#slotLever.pull .knob{animation:leverknob .7s ease}
+@keyframes leverarm{35%{transform:scaleY(.35)}100%{transform:none}}
+@keyframes leverknob{35%{transform:translateY(80px)}100%{transform:none}}
+.slotlights{display:flex;justify-content:space-around;padding:4px 30px 8px 0}
+.slotlights i{width:9px;height:9px;border-radius:50%;background:#ffd23f;animation:blink .5s steps(2) infinite}
+.slotlights i:nth-child(even){animation-delay:.25s;background:#ff6b4a}
+@keyframes blink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.slotlights i,#slotLever.pull .arm,#slotLever.pull .knob,#slotReels .card.hit{animation:none}}
 #slotResult{min-height:3.2em;padding:10px 0 4px;font-size:.92rem}
 #slotResult b{color:var(--gold);font-size:1.25rem}
 #snapbtn small{font:700 .75rem system-ui,sans-serif}
@@ -128,7 +147,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div id="app"></div>
 <div id="toast" role="alert"></div>
 <button id="critter" hidden></button>
-<div id="slot" hidden><div class="slotbox"><div id="slotTitle" class="tot"></div><div id="slotReels"></div><div id="slotResult"></div><div class="sub">Tap to close</div></div></div>
+<div id="slot" hidden><div class="slotbox"><div id="slotTitle" class="tot"></div><div class="slotlights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div id="slotMachine"><div id="slotReels"></div><div id="slotLever"><div class="arm"></div><div class="knob"></div></div></div><div id="slotResult"></div><div class="sub">Tap to close</div></div></div>
 <div id="fx" hidden><div class="slotbox"><div id="fxIcon"></div><div id="fxTitle" class="tot"></div><div id="fxText"></div><div class="sub">Tap to close</div></div></div>
 <div id="whack" hidden><div class="sub" style="text-align:center;padding-bottom:4px">Whack the card!</div><div id="whackGrid"></div></div>
 <div id="trivia" hidden></div>
@@ -171,10 +190,8 @@ const MODS = [
   ['blacklady', 'Black Lady', 'The Queen of Spades costs 5 to whoever holds it at the show: in your hand, or in the crib for the crib owner.'],
   ['royals', 'Royal Marriage', 'A King and Queen of the same suit in your hand or crib score 2. The starter counts.'],
   ['rps', 'Rock Paper Scissors', 'Before every hand all players throw rock, paper or scissors in secret. You score 2 for each player you beat.'],
-  ['snap', 'Snap', 'When a pair is made in pegging a Snap button appears for everyone. It darts around the screen, and the first player to hit it scores 2. Bots sometimes get there first.'],
   ['chaos', 'Chaos Events', 'Each hand starts with one random event from a pool of 17, shown in a banner. They include score swaps, gifts and earthquakes, bonus and double rounds, a hidden starter, a shorter count, backwards play and a hand where nobody can lose points.'],
   ['magic', 'Magic Number', 'Each hand a random count is announced. Landing the pegging count exactly on it pegs 3.'],
-  ['gopher', 'Golden Gopher', 'Now and then a gopher hops around the screen. Golden gopher: everyone races to tap it, and the last player left loses 3. Rainbow gopher: the first player to tap it scores 3. They leave after a few moves, and if the golden one gets away nobody loses. Bots tap them too.'],
   ['slots', 'Slot Machine', 'You win a spin when you hit the count limit exactly in pegging (31 in a standard hand), or when your hand scores 12 or more at the show. The machine has 4 reels of 3 cards and 9 paylines. Each line is scored like a four-card cribbage hand: fifteens, pairs, runs and a four-card flush. A line scoring 6 or more pays half its score.'],
   ['auction', 'Auction Crib', 'Before discarding, everyone bids 0 to 10 points in secret for the crib. The highest bid pays that many points and owns the crib this hand. A tie goes to the dealer if they are in it, otherwise to the player nearest the dealer’s left. If nobody bids, the dealer keeps it. Not with Crib Steal or Crib Roulette.'],
   ['draft', 'Draft Deal', 'Everyone is dealt one card fewer. A row of face-up cards is laid out and each player takes one in turn, dealer last, before discarding.'],
@@ -183,10 +200,14 @@ const MODS = [
   ['clock', 'Countdown Clock', 'You have 10 seconds to play in pegging. If time runs out you lose 1 and a random card that fits is played for you.'],
   ['wheel', 'Wheel of Fortune', 'Once per game, each player may spin the wheel instead of counting their hand. Eight outcomes: double your hand, take 5, 10 or 15 instead, score nothing, lose 5, steal 5 from the leader, or swap hands with the dealer.'],
   ['dice', 'Dice Duel', 'When you pair another player’s card in pegging, you both roll a die. The higher roll takes 3 points from the lower.'],
-  ['whack', 'Whack-a-Card', 'Once a hand a card may pop up out of a grid of holes. The first player to whack it adds it to their hand for the show.'],
   ['trivia', 'Trivia Peg', 'When someone hits exactly 15 in pegging, everyone else is asked what a random four-card hand scores. The first correct answer steals 1 point from that player. A wrong answer locks you out.'],
   ['meteor', 'Meteor Shower', 'Some hands start with a meteor landing on the board. Every peg within 3 holes of it is knocked back 3.'],
   ['tokens', 'Power Tokens', 'Each player has three one-use tokens for the whole game, played on your own turn in pegging. Re-cut: the starter is replaced with a new card from the deck. Swap: trade one card from your hand for a random card from the crib, unseen. Play Twice: after your next card you play again straight away if you have a card that fits. Bots do not use tokens.'],
+  ['shop', 'Perk Shop', 'Everyone earns 3 coins a hand, plus 1 coin of interest for every 5 coins held (up to 3). At each show a shop offers you three perks to buy. Perks are permanent passive bonuses, such as extra points for fifteens, red cards or face cards. You can hold four. The Rules button lists them all.'],
+  ['enhance', 'Enhanced Cards', 'Two cards in every dealt hand are enhanced. Bonus: 2 extra at the show for whoever counts it. Gold: pegs 1 when played. Lucky: a 1 in 3 chance to peg 3 when played. Glass: doubles your hand at the show, but 1 time in 4 it shatters first. Only you see the enhancements in your hand until the cards are played or shown.'],
+  ['levels', 'Hand Levels', 'After each show, whichever of fifteens, pairs, runs or flush scored most in your hand goes up a level, to a maximum of 5. From then on that category scores 1 extra per level whenever it scores in your hand.'],
+  ['boss', 'Boss Hands', 'Every third hand is a Boss Hand with a rule that hurts everyone: no fifteens, no pairs, no runs, halved scores, no pegging points for cards, or a penalty for face cards. The best hand at that show wins 5.'],
+  ['eightdecks', 'Eight Decks', 'The cards are dealt from eight decks shuffled together instead of one. Identical cards can turn up, so five of a kind and bigger sets become possible in hands and in pegging.'],
   ['mystery', 'Mystery Card', 'Everyone is dealt one extra card face down. Nobody sees it, and it is not played. At the show it is turned over and counted as part of your hand.'],
   ['poison', 'Poison Rank', 'Each hand one rank is poison. Every card of that rank in your hand at the show costs 3. Poison cards in the crib cost nothing.'],
 ];
@@ -205,6 +226,7 @@ const RORD = 'A23456789TJQK', SORD = 'CDHS';
 const sortKey = (c) => (c === '??' ? 2000 : c[0] === 'X' ? 1000 : RORD.indexOf(c[0]) * 4 + SORD.indexOf(c[1]));
 const handOrder = (h) => (sortHand ? h.slice().sort((x, y) => sortKey(x) - sortKey(y)) : h);
 let swapMode = false;
+let ENH = {}, ENHLABEL = {}; // enhancements the viewer may see, and their card labels
 let ws = null, S = null, code = null, wantCreate = false, sel = {}, selKey = '', retry = null, closedByUser = false;
 
 function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = 'none'), 3500); }
@@ -226,6 +248,7 @@ function setConn(t) { const c = $('conn'); if (c) c.textContent = t; }
 
 function cardHtml(c, cls = '', extra = '', attrs = '') {
   if (c === '??') return `<button class="card back blind ${cls}" data-c="??" ${attrs} aria-label="Blind card"><span class="r">BLIND</span>${extra}</button>`;
+  if (ENH[c]) extra += `<span class="enh e-${ENH[c]}">${ENHLABEL[ENH[c]] || ''}</span>`;
   if (c[0] === 'X') return `<button class="card jk ${cls}" data-c="${c}" ${attrs}><span class="s">★</span><span class="r">JOKER</span>${extra}</button>`;
   const r = c[0] === 'T' ? '10' : c[0], red = c[1] === 'H' || c[1] === 'D';
   return `<button class="card ${red ? 'red' : ''} ${cls}" data-c="${c}" ${attrs} aria-label="${r} of ${{ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' }[c[1]]}"><span class="r">${r}</span><span class="s">${SUIT[c[1]]}</span>${extra}</button>`;
@@ -278,23 +301,32 @@ function nextSlot() {
   const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('slotTitle').textContent = `${sp.name} spins the slot machine: ${sp.why}`;
   $('slotResult').textContent = '';
-  const reels = $('slotReels');
-  const rand3 = () => [0, 1, 2].map(() => cardHtml(ALLCARDS[Math.floor(Math.random() * 52)], '', '', 'disabled')).join('');
-  reels.innerHTML = [0, 1, 2, 3].map((c) => `<div class="reel spin" data-reel="${c}">${rand3()}</div>`).join('');
+  const reels = $('slotReels'), PITCH = 90, FILL = 16;
+  const rc = () => cardHtml(ALLCARDS[Math.floor(Math.random() * 52)], '', '', 'disabled');
+  // Each reel is a tall strip: the three result cards on top, then filler. It starts scrolled to the
+  // bottom of the strip and rolls down until the result cards sit in the window.
+  reels.innerHTML = [0, 1, 2, 3].map((c) => `<div class="reel spin" data-reel="${c}"><div class="strip">${sp.grid[c].map((card) => cardHtml(card, '', '', 'disabled')).join('')}${Array.from({ length: FILL + c * 5 }, rc).join('')}</div></div>`).join('');
   $('slot').hidden = false;
-  const settle = (c) => { const el = reels.querySelector(`[data-reel="${c}"]`); el.classList.remove('spin'); el.innerHTML = sp.grid[c].map((card) => cardHtml(card, '', '', 'disabled')).join(''); };
   const finish = () => {
     const win = new Set();
     sp.lines.forEach((l) => LINES[l.idx].forEach((row, reel) => win.add(reel + ':' + row)));
-    win.forEach((k) => { const [reel, row] = k.split(':'); reels.querySelector(`[data-reel="${reel}"]`).children[+row].classList.add('hit'); });
+    win.forEach((k) => { const [reel, row] = k.split(':'); reels.querySelector(`[data-reel="${reel}"] .strip`).children[+row].classList.add('hit'); });
     $('slotResult').innerHTML = sp.total ? sp.lines.map((l) => `${LINE_NAMES[l.idx]}: scores ${l.score}, pays ${l.pay}`).join('<br>') + `<br><b>Wins ${sp.total}</b>` : '<b>No win</b>';
-    slotTimers.push(setTimeout(closeSlot, 4200));
+    slotTimers.push(setTimeout(closeSlot, 4500));
   };
-  if (still) { [0, 1, 2, 3].forEach(settle); finish(); return; }
-  const cyc = setInterval(() => reels.querySelectorAll('.reel.spin').forEach((el) => { el.innerHTML = rand3(); }), 90);
-  slotTimers.push(cyc);
-  [0, 1, 2, 3].forEach((c) => slotTimers.push(setTimeout(() => settle(c), 900 + c * 450)));
-  slotTimers.push(setTimeout(() => { clearInterval(cyc); finish(); }, 900 + 3 * 450 + 150));
+  if (still) { reels.querySelectorAll('.reel').forEach((el) => el.classList.remove('spin')); finish(); return; }
+  const lever = $('slotLever'); lever.classList.remove('pull'); void lever.offsetWidth; lever.classList.add('pull');
+  let last = 0;
+  [0, 1, 2, 3].forEach((c) => {
+    const el = reels.querySelector(`[data-reel="${c}"]`), strip = el.firstChild, dur = 1400 + c * 550;
+    strip.style.transform = `translateY(-${(FILL + c * 5) * PITCH}px)`;
+    void strip.offsetWidth;
+    strip.style.transition = `transform ${dur}ms cubic-bezier(.12,.6,.2,1.04)`;
+    slotTimers.push(setTimeout(() => { strip.style.transform = 'translateY(0)'; }, 250));
+    slotTimers.push(setTimeout(() => el.classList.remove('spin'), 250 + dur - 350));
+    last = 250 + dur;
+  });
+  slotTimers.push(setTimeout(finish, last + 150));
 }
 $('slot').addEventListener('click', closeSlot);
 
@@ -466,15 +498,21 @@ function boardHtml(g) {
 
 function rulesHtml(cfg) {
   const on = MODS.filter(([k]) => cfg.mods[k]);
-  return `<h2>${MODES[cfg.mode][0]} to ${cfg.target}</h2><p class="sub">${MODES[cfg.mode][1]}</p>` + (on.length ? on.map(([k, n, d]) => `<p><b>${n}.</b> <span class="sub">${d}</span></p>`).join('') : '<p class="sub">No variants switched on.</p>');
+  const cat = (S && S.game && S.game.catalog) || {};
+  const list = (title, o, f) => (o ? `<h2 style="margin-top:14px">${title}</h2>` + Object.values(o).map((v) => `<p>${f(v)}</p>`).join('') : '');
+  return `<h2>${MODES[cfg.mode][0]} to ${cfg.target}</h2><p class="sub">${MODES[cfg.mode][1]}</p>` + (on.length ? on.map(([k, n, d]) => `<p><b>${n}.</b> <span class="sub">${d}</span></p>`).join('') : '<p class="sub">No variants switched on.</p>')
+    + list('Perks', cat.perks, (v) => `<b>${esc(v[0])}</b> (${v[1]} coins). <span class="sub">${esc(v[2])}</span>`)
+    + list('Card enhancements', cat.enhance, (v) => `<span class="sub">${esc(v[1])}</span>`)
+    + list('Bosses', cat.bosses, (v) => `<b>${esc(v[0])}.</b> <span class="sub">${esc(v[1])}</span>`);
 }
 
 function tableHtml() {
   const g = S.game, me = g.me, n = g.players.length, host = S.host === S.you;
+  ENH = g.enh || {}; ENHLABEL = g.catalog && g.catalog.enhance ? Object.fromEntries(Object.entries(g.catalog.enhance).map(([k, v]) => [k, v[0]])) : {};
   const key = g.handNo + ':' + g.phase;
   if (key !== selKey) { sel = {}; selKey = key; }
   const acting = (i) => g.pending.includes(i);
-  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${g.hot === i ? '<span class="tag off">Hot seat</span>' : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num">${p.score}${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
+  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${g.hot === i ? '<span class="tag off">Hot seat</span>' : ''}${g.shop ? `<span class="tag">${g.shop.coins[i]} coins</span>` : ''}${g.shop && g.shop.perks[i].length ? `<div class="sub" style="white-space:normal;font-size:.75rem">${g.shop.perks[i].map((k) => esc(g.catalog.perks[k][0])).join(', ')}</div>` : ''}${g.levels && Object.values(g.levels[i]).some((v) => v) ? `<div class="sub" style="white-space:normal;font-size:.75rem">${Object.entries(g.levels[i]).filter(([, v]) => v).map(([k, v]) => `${k} Lv${v}`).join(', ')}</div>` : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num">${p.score}${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
 
   let prompt = '', action = '';
   if (g.over) {
@@ -561,6 +599,12 @@ function tableHtml() {
   if (g.cut) hand = `<div class="panel"><div class="sub">Your hand</div><div class="cards" style="padding-top:8px">${g.cut.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}</div>
     <div class="sub" style="padding-top:12px">Tap a starter to choose it</div><div class="row" style="align-items:flex-start;gap:18px;padding-top:8px">${g.cut.options.map((o) => `<div style="max-width:220px">${cardHtml(o.starter, 'can', '', 'data-a="cut"')}<div class="tot" style="padding-top:6px">${o.total} point${o.total === 1 ? '' : 's'}</div><div class="parts">${o.parts.length ? o.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}</div></div>`).join('')}</div></div>`;
   if (g.gamble) hand = `<div class="panel"><div class="sub">Your hand and the starter</div><div class="cards" style="padding-top:8px">${g.gamble.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(g.gamble.starter, '', '', 'disabled')}</div><div class="parts" style="padding-top:8px">${g.gamble.parts.length ? g.gamble.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}</div></div>`;
+  let shop = '';
+  if (g.shop && g.phase === 'show' && me >= 0) {
+    const coins = g.shop.coins[me], mine = g.shop.perks[me], full = mine.length >= g.catalog.maxPerks;
+    shop = `<div class="panel"><h2>Perk Shop <span class="tag gold">${coins} coins</span></h2>${g.shop.offers.length ? g.shop.offers.map((k) => { const v = g.catalog.perks[k]; return `<div class="opt"><span class="grow"><b>${esc(v[0])}</b><span class="sub">${esc(v[2])}</span></span><button class="small" data-a="buy" data-k="${k}" ${coins >= v[1] && !full ? '' : 'disabled'}>Buy for ${v[1]}</button></div>`; }).join('') : '<p class="sub">Nothing left on offer this hand.</p>'}
+      <p class="sub" style="padding-top:8px">${mine.length ? `Your perks (${mine.length} of ${g.catalog.maxPerks}): ` + mine.map((k) => `<b>${esc(g.catalog.perks[k][0])}</b>`).join(', ') : `You have no perks yet. You can hold ${g.catalog.maxPerks}.`}</p></div>`;
+  }
   let show = '';
   if (g.show) {
     const line = (title, h) => `<div class="showhand"><div class="row"><b class="grow">${title}</b><span class="tot">${h.total}</span></div><div class="cards" style="margin:6px 0">${h.cards.map((c) => cardHtml(c, 'sm', c === h.mystery ? '<span class="who">mystery</span>' : h.bonus && h.bonus.includes(c) ? '<span class="who">whacked</span>' : '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(h.starter, 'sm', '<span class="who">starter</span>', 'disabled')}</div><div class="parts" style="padding-top:6px">${h.parts.length ? h.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}${h.wild && h.wild.length ? ` · Joker counted as ${h.wild.map(cardText).join(', ')}` : ''}${h.gambleCard ? ` · Gamble card ${cardText(h.gambleCard)}` : ''}</div></div>`;
@@ -573,9 +617,10 @@ function tableHtml() {
   <div id="conn"></div>
   <div class="panel scores">${scores}</div>
   <div class="panel mid">${mid}</div>
+  ${g.boss ? `<div class="panel" style="border-color:#ff6b4a"><b>Boss Hand: ${esc(g.boss.name)}.</b> <span class="sub">${esc(g.boss.text)} The best hand wins 5.</span></div>` : ''}
   ${g.event || g.rps ? `<div class="panel">${g.event ? `<b>Event: ${esc(g.event.name)}.</b> <span class="sub">${esc(g.event.text)}</span>` : ''}${g.rps ? `<div class="sub">Throws: ${g.rps.map((v, i) => `${esc(g.players[i].name)} ${{ r: 'Rock', p: 'Paper', s: 'Scissors' }[v]}`).join(', ')}</div>` : ''}</div>` : ''}
   <div class="prompt">${prompt}</div>${action ? `<div class="row">${action}</div>` : ''}
-  ${hand}${show}
+  ${hand}${shop}${show}
   <div class="panel"><div class="sub">Log</div><div class="log" id="log">${g.log.map((l) => `<div>${esc(l)}</div>`).join('')}</div></div>
   <div class="panel" style="padding:8px">${boardHtml(g)}${g.cfg.mods.springs ? '<div class="sub" style="padding:6px 4px 0">Green rings are springs (+5). Red rings are pits (−5). Beside each score, ▲ is the points needed to land on the next spring and ▼ the next pit.</div>' : ''}</div>`;
 }
@@ -608,6 +653,7 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'rules') { $('rulesBody').innerHTML = rulesHtml(g.cfg); $('rules').showModal(); }
   else if (a === 'play') send({ t: 'play', card: el.dataset.c });
   else if (a === 'go') send({ t: 'go' });
+  else if (a === 'buy') send({ t: 'buy', key: el.dataset.k });
   else if (a === 'token') send({ t: 'token', kind: el.dataset.k });
   else if (a === 'swapstart') { swapMode = true; render(); }
   else if (a === 'swapcancel') { swapMode = false; render(); }

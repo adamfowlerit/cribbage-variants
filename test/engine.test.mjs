@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { applyToken, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, WHEEL, spinSlot, slotPayout, SLOT_LINES, applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
+import { applyBuy, PERKS, BOSSES, ENHANCE, applyToken, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, WHEEL, spinSlot, slotPayout, SLOT_LINES, applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
 import { newRoom, handle, settle, botStep, needsBot, stateFor } from '../src/room.js';
 
 const std = { crib: false, fivePlus: false, trump: false, poker: false };
@@ -378,13 +378,6 @@ for (const n of [2, 3, 4]) {
   assert.deepEqual(g.players.map((p) => p.score), [4, 0, 0]); assert.deepEqual(viewFor(g, 1).rps, ['r', 's', 's']);
   const h = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { rps: true } }), setupSeats(3));
   applyRps(h, 0, 'r'); applyRps(h, 1, 'p'); applyRps(h, 2, 's'); assert.deepEqual(h.players.map((p) => p.score), [2, 2, 2]); }
-{ // Snap: opens on a pair, first press wins 2, closes on the next card
-  const g = pegGame({ snap: true }, ['7S 2D 2H 3C', '7H 9H AD AC']);
-  applyPlay(g, 0, '7S'); assert.ok(applySnap(g, 1) !== null);
-  applyPlay(g, 1, '7H'); assert.equal(viewFor(g, 0).snap, true);
-  assert.equal(applySnap(g, 0), null); assert.equal(g.players[0].score, 22); assert.ok(applySnap(g, 1) !== null);
-  const h = pegGame({ snap: true }, ['7S 2D 2H 3C', '7H 9H AD AC']);
-  applyPlay(h, 0, '7S'); applyPlay(h, 1, '7H'); applyPlay(h, 0, '2D'); assert.ok(applySnap(h, 1) !== null); }
 { // Magic Number
   const g = pegGame({ magic: true }, ['7S 2D 2H 3C', '6H 9H AD AC']); g.magic = 13;
   applyPlay(g, 0, '7S'); applyPlay(g, 1, '6H'); assert.equal(g.players[1].score, 23);
@@ -405,22 +398,6 @@ for (const n of [2, 3, 4]) {
   const seenEv = new Set();
   for (let k = 0; k < 2000; k++) { const c = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { chaos: true } }), setupSeats(3)); c.players[0].score = 40; c.players[1].score = 20; c.players[2].score = 30; c.phase = 'show'; nextHand(c); assert.ok(c.event); seenEv.add(c.event); if (['robin', 'freaky', 'calm', 'bonus'].includes(c.event)) assert.equal(c.players.reduce((a, p) => a + p.score, 0), 90); }
   assert.equal(seenEv.size, 17);
-}
-// Golden Gopher: golden = last to tap loses 3; rainbow = first to tap scores 3
-{
-  const g = pegGame({ gopher: true }, ['7S 2D 2H 3C', '7H 9H AD AC', '5S 5H 6D 6C'], 3);
-  let gold = 0, rainbow = 0;
-  for (let k = 0; k < 4000; k++) { tickCritter(g); if (g.critter) { g.critter.kind === 'gold' ? gold++ : rainbow++; g.critter = null; } }
-  assert.ok(gold > rainbow && rainbow > 50, `spawn mix ${gold} ${rainbow}`);
-  g.critter = { id: 9, kind: 'gold', tapped: [], ttl: 5 };
-  assert.ok(applyCatch(g, 0, 8) !== null); assert.equal(applyCatch(g, 1, 9), null); assert.equal(viewFor(g, 1).critter.tapped, true); assert.equal(viewFor(g, 0).critter.tapped, false);
-  assert.equal(applyCatch(g, 1, 9), null); assert.ok(g.critter, 'tapping twice changes nothing');
-  assert.equal(applyCatch(g, 2, 9), null); assert.equal(g.critter, null); assert.deepEqual(g.players.map((p) => p.score), [17, 20, 20]);
-  g.critter = { id: 10, kind: 'rainbow', tapped: [], ttl: 5 }; applyCatch(g, 2, 10); assert.equal(g.players[2].score, 23); assert.ok(applyCatch(g, 0, 10) !== null);
-  g.critter = { id: 11, kind: 'gold', tapped: [0], ttl: 2 }; tickCritter(g); assert.ok(g.critter); tickCritter(g); assert.equal(g.critter, null); assert.deepEqual(g.players.map((p) => p.score), [17, 20, 23]);
-  const two = pegGame({ gopher: true }, ['7S 2D 2H 3C', '7H 9H AD AC']); two.critter = { id: 1, kind: 'gold', tapped: [], ttl: 5 };
-  applyCatch(two, 1, 1); assert.deepEqual(two.players.map((p) => p.score), [17, 20]);
-  assert.equal(viewFor(pegGame({}, ['7S', '7H']), 0).critter, null);
 }
 // ---- more chaos events ----
 {
@@ -509,12 +486,6 @@ for (const n of [2, 3, 4]) {
 { // Dice Duel: a pair between two players moves at most 3 points, and totals are conserved
   for (let k = 0; k < 200; k++) { const g = pegGame({ dice: true }, ['7S 2D 2H 3C', '7H 9H AD AC']); applyPlay(g, 0, '7S'); applyPlay(g, 1, '7H');
     const a = g.players[0].score, b = g.players[1].score; assert.equal(a + b, 42); assert.ok([17, 20, 23].includes(a)); assert.equal(g.fx.length, 1); } }
-{ // Whack-a-Card: the whacked card joins the hand at the show
-  const x = pegGame({ whack: true }, ['7S 8H 8D 9C', '2H 4D 6D 8S']); x.starter = 'QC'; x.whack = { id: 5, card: '6S', ttl: 4 };
-  assert.ok(applyWhack(x, 0, 4) !== null); assert.equal(applyWhack(x, 0, 5), null); assert.deepEqual(x.players[0].bonus, ['6S']); assert.ok(applyWhack(x, 1, 5) !== null);
-  assert.deepEqual(viewFor(x, 0).bonus, ['6S']);
-  x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS']; applyPlay(x, 0, 'AS');
-  assert.equal(x.show.hands.find((q) => q.p === 0).total, 16); }
 { // Trivia Peg: asked on fifteen, first correct answer steals 1, a wrong answer locks you out
   const g = pegGame({ trivia: true }, ['7S 2D 2H 3C', '8H 9H AD AC', '5S 5H 6D 6C'], 3);
   applyPlay(g, 0, '7S'); applyPlay(g, 1, '8H'); const t = g.trivia; assert.ok(t); assert.equal(t.asker, 1); assert.equal(t.options.length, 4); assert.ok(t.options.includes(t.answer));
@@ -551,5 +522,64 @@ for (const n of [2, 3, 4]) {
   applyPlay(g, 0, '7S'); assert.equal(g.peg.turn, 0); assert.equal(viewFor(g, 0).again, false); applyPlay(g, 0, '8D'); assert.equal(g.peg.turn, 1); assert.equal(g.players[0].score, 22); // 7+8 = 15
   assert.deepEqual(g.players[0].tokens, { recut: false, swap: false, again: false }); assert.deepEqual(g.players[1].tokens, { recut: true, swap: true, again: true });
   const off = pegGame({}, ['7S 8D 2H 3C', '7H 9H AD AC']); assert.ok(applyToken(off, 0, 'recut') !== null); assert.equal(viewFor(off, 0).tokens, null);
+}
+// ---- Balatro-style variants ----
+{
+  const part = (h, n) => (h.parts.find((q) => q[0] === n) || [0, 0])[1];
+  const showOf = (mods, prep) => { const x = pegGame(mods, ['7S 8H 8D 9C', '2H 4D 6D KS']); x.starter = 'QC'; x.enh = {}; x.boss = null; x.players.forEach((p) => { p.bot = false; p.hand = []; p.coins = 4; p.perks = []; p.levels = { Fifteens: 0, Pairs: 0, Runs: 0, Flush: 0 }; }); if (prep) prep(x); x.players[0].hand = ['AS']; applyPlay(x, 0, 'AS'); return x; };
+  // Perks: 7 8 8 9 + Q = fifteens 4, pairs 2, runs 6 = 12
+  let x = showOf({ shop: true }, (g) => { g.players[0].perks = ['fifteens', 'pairs', 'runs', 'reds', 'evens', 'odds', 'faces'].map((key) => ({ key, hand: 1 })); });
+  let h = x.show.hands.find((q) => q.p === 0);
+  assert.equal(part(h, 'Fifteen Fiend'), 2); assert.equal(part(h, 'Pair Polisher'), 1); assert.equal(part(h, 'Long Legs'), 3); assert.equal(part(h, 'Red Mist'), 2); assert.equal(part(h, 'Level Headed'), 2); assert.equal(part(h, 'Oddball'), 2); assert.equal(part(h, 'Court Favourite'), 0);
+  assert.equal(h.total, 12 + 2 + 1 + 3 + 2 + 2 + 2);
+  // Zero Hero and Court Favourite on the other hand: 2 4 6 K + Q scores 0 -> K is a face (+2), so no longer zero
+  x = showOf({ shop: true }, (g) => { g.players[1].perks = [{ key: 'zerohero', hand: 1 }]; }); assert.equal(x.show.hands.find((q) => q.p === 1).total, 6);
+  // coins: 4 + 3 income, no interest below 5; shop offers three perks; buying spends coins and is limited
+  assert.equal(x.players[0].coins, 7); const offers = viewFor(x, 0).shop.offers; assert.equal(offers.length, 3); assert.equal(viewFor(x, 1).shop.offers.length, 3);
+  const cheap = offers.find((k) => PERKS[k][1] <= 7); assert.ok(applyBuy(x, 0, 'nonsense') !== null);
+  if (cheap) { assert.equal(applyBuy(x, 0, cheap), null); assert.equal(x.players[0].coins, 7 - PERKS[cheap][1]); assert.ok(applyBuy(x, 0, cheap) !== null); assert.deepEqual(viewFor(x, 1).shop.perks[0], [cheap]); }
+  const rich = showOf({ shop: true }, (g) => { g.players[0].coins = 12; g.players[0].perks = [{ key: 'piggy', hand: 1 }]; }); assert.equal(rich.players[0].coins, 12 + 3 + 2 + 2); // 2 interest, 2 piggy
+  // Bullseye and Last Word in pegging
+  const pg = pegGame({ shop: true }, ['TS TH 9D 8C', 'TD AC 2H 2S']); pg.players[1].perks = [{ key: 'limit', hand: 1 }]; pg.players[0].perks = [];
+  applyPlay(pg, 0, 'TS'); applyPlay(pg, 1, 'TD'); applyPlay(pg, 0, 'TH'); applyPlay(pg, 1, 'AC'); assert.equal(pg.players[1].score, 20 + 2 + 2 + 2);
+  // Enhanced cards
+  const dealt = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { enhance: true } }), setupSeats(3));
+  assert.equal(Object.keys(dealt.enh).length, 6); dealt.players.forEach((p, i) => { assert.equal(p.hand.filter((c) => dealt.enh[c]).length, 2); assert.equal(Object.keys(viewFor(dealt, i).enh).length, 2); });
+  x = showOf({ enhance: true }, (g) => { g.enh = { '8H': 'bonus', '9C': 'bonus' }; }); assert.equal(part(x.show.hands.find((q) => q.p === 0), 'Bonus cards'), 4);
+  const gp = pegGame({ enhance: true }, ['7S 2D 2H 3C', '6H 9H AD AC']); gp.enh = { '7S': 'gold' }; applyPlay(gp, 0, '7S'); assert.equal(gp.players[0].score, 21); assert.equal(viewFor(gp, 1).enh['7S'], 'gold');
+  let lucky = 0; for (let k = 0; k < 600; k++) { const lp = pegGame({ enhance: true }, ['7S 2D 2H 3C', '6H 9H AD AC']); lp.enh = { '7S': 'lucky' }; applyPlay(lp, 0, '7S'); assert.ok([20, 23].includes(lp.players[0].score)); if (lp.players[0].score === 23) lucky++; }
+  assert.ok(lucky > 140 && lucky < 260, 'lucky rate ' + lucky);
+  let dbl = 0, shat = 0; for (let k = 0; k < 600; k++) { const gx = showOf({ enhance: true }, (g) => { g.enh = { '8H': 'glass' }; }); const t = gx.show.hands.find((q) => q.p === 0); if (t.cards.includes('8H')) { assert.equal(t.total, 24); dbl++; } else { assert.equal(t.cards.length, 3); assert.equal(t.total, 5); shat++; } }
+  assert.ok(shat > 100 && shat < 210 && dbl > 380, `glass ${dbl} ${shat}`);
+  // Hand Levels: runs scored most (6), so Runs level up; next time runs score 1 extra
+  x = showOf({ levels: true }); assert.deepEqual(x.players[0].levels, { Fifteens: 0, Pairs: 0, Runs: 1, Flush: 0 }); assert.equal(x.show.hands.find((q) => q.p === 0).total, 12);
+  x = showOf({ levels: true }, (g) => { g.players[0].levels = { Fifteens: 2, Pairs: 0, Runs: 1, Flush: 3 }; }); h = x.show.hands.find((q) => q.p === 0);
+  assert.equal(h.total, 12 + 2 + 1); assert.equal(x.players[0].levels.Runs, 2); assert.deepEqual(viewFor(x, 1).levels[0], x.players[0].levels);
+  // Boss Hands
+  const boss = (b) => showOf({ boss: true }, (g) => { g.boss = b; }).show;
+  assert.equal(boss('nofifteens').hands.find((q) => q.p === 0).total, 12 - 4 + 5); assert.equal(boss('nopairs').hands.find((q) => q.p === 0).total, 12 - 2 + 5);
+  assert.equal(boss('noruns').hands.find((q) => q.p === 0).total, 12 - 6 + 5); assert.equal(boss('half').hands.find((q) => q.p === 0).total, 6 + 5); assert.equal(boss('faces').hands.find((q) => q.p === 1).total, -2);
+  const wall = pegGame({ boss: true }, ['7S 2D 2H 3C', '7H 9H AD AC']); wall.boss = 'wall'; applyPlay(wall, 0, '7S'); applyPlay(wall, 1, '7H'); assert.equal(wall.players[1].score, 20);
+  let bossHands = 0; const bg = newGame(cleanCfg({ mode: 'standard', target: 241, mods: { boss: true } }), setupSeats(2));
+  for (let k = 1; k <= 9; k++) { if (bg.boss) { bossHands++; assert.equal(bg.handNo % 3, 0); assert.ok(viewFor(bg, 0).boss.name); } bg.phase = 'show'; nextHand(bg); }
+  assert.equal(bossHands, 3); assert.equal(Object.keys(BOSSES).length, 6); assert.equal(Object.keys(ENHANCE).length, 4);
+}
+// Removed variants cannot be switched on any more
+{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 50); }
+// ---- Eight Decks ----
+{
+  const d = mkDeck(true, 8); assert.equal(d.length, 418); assert.equal(new Set(d).size, 418); assert.equal(d.filter((c) => c.startsWith('5H')).length, 8);
+  assert.equal(mkDeck(false).length, 52); assert.ok(mkDeck(false).includes('5H'));
+  const g = newGame(cleanCfg({ mode: 'nine', target: 241, mods: { eightdecks: true } }), setupSeats(4));
+  assert.equal(g.deck.length + 36, 416); g.players.forEach((p) => assert.equal(new Set(p.hand).size, 9));
+  // five of a kind: four 5s in hand plus a fifth as starter -> pairs 20 + fifteens 20
+  assert.equal(scoreShow(['5S0', '5S1', '5H3', '5D7'], '5C2', std).total, 40);
+  // identical cards pair in pegging, and playing one copy leaves the other in hand
+  const pgm = pegGame({ eightdecks: true }, ['7S0 7S1 2H0 3C0', '7S2 9H0 AD0 AC0']);
+  applyPlay(pgm, 0, '7S0'); assert.deepEqual(pgm.players[0].hand, ['7S1', '2H0', '3C0']); applyPlay(pgm, 1, '7S2'); assert.equal(pgm.players[1].score, 22); applyPlay(pgm, 0, '7S1'); assert.equal(pgm.players[0].score, 26);
+  // Black Lady and Royal Marriage still recognise cards that carry a deck digit
+  const x = pegGame({ eightdecks: true, blacklady: true, royals: true }, ['KS0 QS3 2C0 4C0', '2H0 4D0 6D0 8H0']); x.starter = 'TC0'; x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS0']; applyPlay(x, 0, 'AS0');
+  const h0 = x.show.hands.find((q) => q.p === 0); const part = (h, n) => (h.parts.find((q) => q[0] === n) || [0, 0])[1];
+  assert.equal(part(h0, 'Black Lady'), -5); assert.equal(part(h0, 'Royal marriage'), 2);
 }
 console.log('all tests passed');

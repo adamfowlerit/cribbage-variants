@@ -44,6 +44,7 @@ async function game(cfg, label) {
     else if (g.phase === 'peg' && g.peg.turn === g.me && g.tokens && g.tokens.swap && c === b && g.hand.filter((x) => x !== '??').length) { c.last = null; send(c, { t: 'token', kind: 'swap', card: g.hand.filter((x) => x !== '??')[0] }); }
     else if (g.phase === 'peg' && g.peg.turn === g.me && g.tokens && g.tokens.recut && c === b) { c.last = null; send(c, { t: 'token', kind: 'recut' }); }
     else if (g.phase === 'peg' && g.peg.turn === g.me) { if (g.canGo) send(c, g.bustable.length && g.handNo % 2 ? { t: 'play', card: g.bustable[0] } : { t: 'go' }); else { assert.ok(g.playable.length > 0, 'has a playable card on own turn'); send(c, { t: 'play', card: g.playable[0] }); } }
+    else if (g.phase === 'show' && g.shop && g.shop.offers.length === 3 && g.shop.offers.some((k) => g.catalog.perks[k][1] <= g.shop.coins[g.me]) && g.shop.perks[g.me].length < 4 && c.boughtHand !== g.handNo) { c.boughtHand = g.handNo; c.last = null; send(c, { t: 'buy', key: g.shop.offers.find((k) => g.catalog.perks[k][1] <= g.shop.coins[g.me]) }); }
     else if (g.phase === 'show' && !g.ready.includes(g.me)) { if (c === a) hands = g.handNo; send(c, { t: 'ready' }); }
   };
   a.on = act(a); b.on = act(b);
@@ -71,5 +72,6 @@ await game({ mode: 'standard', target: 61, mods: { gopher: true, snap: true, mys
 await game({ mode: 'standard', target: 61, mods: { auction: true, draft: true, hotseat: true, bounty: true, clock: true, wheel: true, dice: true, whack: true, trivia: true, meteor: true } }, 'standard + fourth batch');
 await game({ mode: 'nine', target: 121, mods: { draft: true, wheel: true, whack: true, trivia: true, meteor: true, auction: true } }, 'nine-card + draft/wheel/whack/trivia/meteor/auction');
 await game({ mode: 'standard', target: 61, mods: { tokens: true, bust: true } }, 'standard + power tokens');
+await game({ mode: 'standard', target: 61, mods: { shop: true, enhance: true, levels: true, boss: true } }, 'standard + perk shop, enhanced cards, levels, bosses');
 console.log('ws tests passed');
 process.exit(0);

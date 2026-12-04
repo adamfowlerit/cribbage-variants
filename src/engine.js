@@ -2,9 +2,11 @@
 export const SUITS = ['S', 'H', 'D', 'C'];
 const RCH = 'A23456789TJQK';
 
-export function mkDeck(jokers) {
+// Card ids are rank + suit ("5H"). With several decks each copy gets a deck digit ("5H3") so every
+// card in play is still unique; rank and suit are always the first two characters.
+export function mkDeck(jokers, decks = 1) {
   const d = [];
-  for (const s of SUITS) for (let r = 1; r <= 13; r++) d.push(RCH[r - 1] + s);
+  for (let k = 0; k < decks; k++) for (const s of SUITS) for (let r = 1; r <= 13; r++) d.push(RCH[r - 1] + s + (decks > 1 ? k : ''));
   if (jokers) d.push('X1', 'X2');
   return d;
 }
@@ -31,8 +33,9 @@ function shuffle(d) {
 export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'springs', 'royal', 'poker', 'lowball', 'goalposts',
   'countdown', 'bust', 'thief', 'ghost', 'bomb', 'pass', 'roulette', 'blind', 'double', 'poison',
   'sevens', 'doublepairs', 'tens', 'aces', 'streak', 'finish', 'underdog', 'colours', 'blacklady', 'royals',
-  'rps', 'snap', 'chaos', 'magic', 'gopher', 'mystery', 'slots',
-  'auction', 'draft', 'hotseat', 'bounty', 'clock', 'wheel', 'dice', 'whack', 'trivia', 'meteor', 'tokens'];
+  'rps', 'chaos', 'magic', 'mystery', 'slots', // Snap, Golden Gopher and Whack-a-Card were removed on request
+  'auction', 'draft', 'hotseat', 'bounty', 'clock', 'wheel', 'dice', 'trivia', 'meteor', 'tokens',
+  'shop', 'enhance', 'levels', 'boss', 'eightdecks'];
 export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts'];
 
 export function defaultCfg() {
@@ -222,7 +225,7 @@ function log(s, msg) {
 export function newGame(cfg, seats) {
   const s = {
     cfg: cleanCfg(cfg),
-    players: seats.map((x) => ({ name: x.name, bot: !!x.bot, score: 0, prev: 0, mystery: null, bonus: [], tokens: { recut: true, swap: true, again: true }, hand: [], kept: [], discarded: false, blind: null, passCard: null })),
+    players: seats.map((x) => ({ name: x.name, bot: !!x.bot, score: 0, prev: 0, mystery: null, bonus: [], tokens: { recut: true, swap: true, again: true }, coins: 4, perks: [], levels: { Fifteens: 0, Pairs: 0, Runs: 0, Flush: 0 }, hand: [], kept: [], discarded: false, blind: null, passCard: null })),
     dealer: rnd(seats.length),
     handNo: 0, phase: 'discard', deck: [], crib: [], cribFrom: [], side: [],
     starter: null, starter2: null, limit: 31, peg: null, show: null,
@@ -241,7 +244,7 @@ export function discardNeed(s) {
 function startHand(s) {
   const n = s.players.length, nine = s.cfg.mode === 'nine';
   s.handNo++;
-  s.deck = shuffle(mkDeck(s.cfg.mods.jokers));
+  s.deck = shuffle(mkDeck(s.cfg.mods.jokers, s.cfg.mods.eightdecks ? 8 : 1));
   s.crib = []; s.cribFrom = []; s.side = [];
   s.starter = null; s.starter2 = null; s.show = null; s.ready = []; s.peg = null;
   const per = (nine ? 9 : n === 2 ? 6 : 5) - (s.cfg.mods.draft ? 1 : 0);
@@ -256,6 +259,11 @@ function startHand(s) {
   s.draftOrder = []; for (let i = 1; i <= n; i++) s.draftOrder.push((s.dealer + i) % n);
   s.draftTurn = 0;
   s.hot = s.cfg.mods.hotseat ? rnd(n) : -1;
+  // Enhanced Cards: two random cards in each dealt hand carry an enhancement.
+  s.enh = {};
+  if (s.cfg.mods.enhance) for (const p of s.players) for (const c of shuffle(p.hand.slice()).slice(0, 2)) s.enh[c] = Object.keys(ENHANCE)[rnd(4)];
+  s.boss = s.cfg.mods.boss && s.handNo % 3 === 0 ? Object.keys(BOSSES)[rnd(6)] : null;
+  s.shop = null;
   s.poison = s.cfg.mods.poison ? 1 + rnd(13) : 0;
   if (!nine && n === 3) s.crib.push(s.deck.shift());
   // Mystery Card: one extra face-down card each, unseen until the show, where it joins the hand.
@@ -267,6 +275,7 @@ function startHand(s) {
   }
   s.phase = 'discard';
   log(s, `Hand ${s.handNo}: ${s.players[s.dealer].name} is dealer.`);
+  if (s.boss) log(s, `Boss Hand: ${BOSSES[s.boss][0]}. ${BOSSES[s.boss][1]} The best hand wins 5.`);
   if (s.hot >= 0) log(s, `Hot Seat: ${s.players[s.hot].name}. Everything they score or lose is doubled.`);
   if (s.poison) log(s, `Poison Rank: ${RANK_NAMES[s.poison]}s cost 3 each in your hand at the show.`);
   s.snap = false; s.rps = null; s.rpsShown = null; s.event = null; s.magic = 0; s.eventUsed = false;
@@ -448,6 +457,72 @@ export function applyCatch(s, pi, id) {
 
 // Slot Machine: 4 reels of 3 cards, 9 paylines of 4 cards each. A line is scored like a four-card
 // cribbage hand with no starter; a line scoring 6 or more pays half its score.
+// ---- Roguelike deck-builder style effects ----
+// Perk Shop: coins each hand (plus interest), spent on passive perks. key: [name, cost, description]
+export const PERKS = {
+  fifteens: ['Fifteen Fiend', 6, 'Fifteens in your hand score half as much again.'],
+  pairs: ['Pair Polisher', 5, 'Each pair in your hand scores 1 extra.'],
+  runs: ['Long Legs', 5, '3 extra whenever your hand has a run.'],
+  flush: ['Colour Coded', 4, 'A flush in your hand scores double.'],
+  reds: ['Red Mist', 5, '1 extra for each red card in your hand.'],
+  evens: ['Level Headed', 4, '1 extra for each 2, 4, 6, 8 or 10 in your hand.'],
+  odds: ['Oddball', 4, '1 extra for each Ace, 3, 5, 7 or 9 in your hand.'],
+  faces: ['Court Favourite', 5, '2 extra for each King, Queen or Jack in your hand.'],
+  cribshark: ['Crib Shark', 5, '3 extra whenever a crib you own scores.'],
+  snowball: ['Snowball', 6, '1 extra at the show for every hand since you bought it, up to 6.'],
+  limit: ['Bullseye', 5, 'Hitting the count limit in pegging pegs 2 extra.'],
+  goer: ['Last Word', 4, 'Go and last card peg 1 extra for you.'],
+  zerohero: ['Zero Hero', 4, 'A hand that scores nothing scores 6 instead.'],
+  piggy: ['Piggy Bank', 4, '2 extra coins every hand.'],
+};
+export const MAX_PERKS = 4;
+const hasPerk = (s, pi, key) => !!(s.cfg.mods.shop && s.players[pi] && (s.players[pi].perks || []).some((x) => x.key === key));
+// Boss Hands: every third hand has a rule that hurts everyone. key: [name, description]
+export const BOSSES = {
+  nofifteens: ['The Accountant', 'Fifteens score nothing in hands and cribs.'],
+  nopairs: ['The Loner', 'Pairs score nothing in hands and cribs.'],
+  noruns: ['The Hurdle', 'Runs score nothing in hands and cribs.'],
+  half: ['The Miser', 'Every hand and crib scores half, rounded down.'],
+  wall: ['The Wall', 'Cards played in pegging score nothing. Only go and last card peg.'],
+  faces: ['The Usurper', 'Each King, Queen and Jack in your hand costs 2.'],
+};
+// Enhanced Cards: type: [label on the card, description]
+export const ENHANCE = {
+  bonus: ['+2', 'Bonus: 2 extra at the show for whoever counts it.'],
+  gold: ['GOLD', 'Gold: pegs 1 when you play it.'],
+  lucky: ['LUCKY', 'Lucky: a 1 in 3 chance to peg 3 when you play it.'],
+  glass: ['GLASS', 'Glass: doubles your hand at the show, but 1 time in 4 it shatters and is removed first.'],
+};
+
+export function applyBuy(s, pi, key) {
+  if (!s.cfg.mods.shop) return 'The shop is not open.';
+  const p = s.players[pi];
+  if (s.phase !== 'show' || !p) return 'The shop is only open between hands.';
+  const offers = (s.shop && s.shop[pi]) || [];
+  if (!offers.includes(key)) return 'That perk is not on offer.';
+  if (p.perks.length >= MAX_PERKS) return `You already have ${MAX_PERKS} perks.`;
+  if (p.coins < PERKS[key][1]) return 'Not enough coins.';
+  p.coins -= PERKS[key][1];
+  p.perks.push({ key, hand: s.handNo });
+  s.shop[pi] = offers.filter((k) => k !== key);
+  log(s, `${p.name} buys ${PERKS[key][0]}.`);
+  return null;
+}
+// Pay everyone their coins and lay out three perks each. Bots shop straight away.
+function openShop(s) {
+  s.shop = {};
+  s.players.forEach((p, i) => {
+    if (p.coins == null) { p.coins = 4; p.perks = []; }
+    p.coins += 3 + Math.min(3, Math.floor(p.coins / 5)) + (hasPerk(s, i, 'piggy') ? 2 : 0);
+    const pool = shuffle(Object.keys(PERKS).filter((k) => !p.perks.some((x) => x.key === k)));
+    s.shop[i] = pool.slice(0, 3);
+    if (p.bot && p.perks.length < MAX_PERKS && rnd(10) < 7) {
+      const can = s.shop[i].filter((k) => PERKS[k][1] <= p.coins);
+      if (can.length) { const k = can[rnd(can.length)]; p.coins -= PERKS[k][1]; p.perks.push({ key: k, hand: s.handNo }); s.shop[i] = s.shop[i].filter((x) => x !== k); log(s, `${p.name} buys ${PERKS[k][0]}.`); }
+    }
+  });
+}
+
 export const SLOT_LINES = [[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2], [0, 1, 1, 0], [2, 1, 1, 2], [0, 0, 1, 2], [2, 2, 1, 0], [1, 0, 0, 1], [1, 2, 2, 1]];
 export function slotPayout(grid) {
   const lines = [];
@@ -641,6 +716,11 @@ function pegPoints(s, e) {
   }
   if (s.cfg.mods.sevens && !isJoker(e.card) && rankOf(e.card) === 7) out.push(['lucky seven', 1]);
   if (s.event === 'fives' && !isJoker(e.card) && rankOf(e.card) === 5) out.push(['fives alive', 2]);
+  if (hasPerk(s, e.p, 'limit') && e.val > 0 && pg.count === s.limit) out.push(['Bullseye', 2]);
+  const en = s.enh && s.enh[e.card];
+  if (en === 'gold') out.push(['gold card', 1]);
+  if (en === 'lucky' && e.p >= 0 && e.roll === undefined) e.roll = rnd(3);
+  if (en === 'lucky' && e.roll === 0) out.push(['lucky card', 3]);
   return out;
 }
 
@@ -687,6 +767,7 @@ export function applyPlay(s, pi, card) {
   }
   if (m.snap && pts.some((x) => /pair|of a kind/.test(x[0]))) s.snap = true;
   if (s.event === 'jackpot' && !s.eventUsed && pts.some((x) => /pair|of a kind/.test(x[0]))) { pts.push(['jackpot', 5]); s.eventUsed = true; }
+  if (s.boss === 'wall') pts.length = 0; // Boss: nothing pegs for cards played
   const dbl = s.event === 'doublepeg' ? 2 : 1;
   const total = pts.reduce((a, x) => a + x[1], 0) * dbl;
   if (total) addScore(s, pi, total, pts.map((x) => x[0]).join(' + ') + (dbl > 1 ? ', doubled' : ''));
@@ -814,7 +895,7 @@ function advance(s, from, skip) {
   if (pg.seq.length) {
     const last = pg.seq[pg.seq.length - 1].p;
     const anyLeft = s.players.some((x) => x.hand.length);
-    addScore(s, last, !anyLeft && s.cfg.mods.finish ? 3 : 1, anyLeft ? 'go' : 'last card');
+    addScore(s, last, (!anyLeft && s.cfg.mods.finish ? 3 : 1) + (hasPerk(s, last, 'goer') ? 1 : 0), anyLeft ? 'go' : 'last card');
     if (s.over) return;
     resetSeq(s);
     if (anyLeft) return advance(s, last, false);
@@ -933,17 +1014,44 @@ function baseScores(s, hideMystery) {
     }
     return best;
   };
-  const extra = (r, cards, crib) => {
+  const extra = (r, cards, crib, pi) => {
     const real = cards.filter((c) => !isJoker(c));
     if (m.colours && real.length >= 4 && (real.every(isRed) || real.every((c) => !isRed(c)))) { r.parts.push(['One colour', 2]); r.total += 2; }
     if (m.royals) {
       const all = real.concat(r.starter && !isJoker(r.starter) ? [r.starter] : []);
-      const k = SUITS.filter((su) => all.includes('K' + su) && all.includes('Q' + su)).length;
+      const k = SUITS.filter((su) => all.some((c) => c.startsWith('K' + su)) && all.some((c) => c.startsWith('Q' + su))).length;
       if (k) { r.parts.push(['Royal marriage', 2 * k]); r.total += 2 * k; }
     }
-    if (m.blacklady && !crib && cards.includes('QS')) { r.parts.push(['Black Lady', -5]); r.total -= 5; }
+    { const q = m.blacklady && !crib ? cards.filter((c) => c.startsWith('QS')).length : 0; if (q) { r.parts.push(['Black Lady', -5 * q]); r.total -= 5 * q; } }
     if (!crib && s.event === 'bonus') { r.parts.push(['Bonus round', 3]); r.total += 3; }
     if (!crib && s.event === 'taxman') { const k = real.filter((c) => rankOf(c) >= 11).length; if (k) { r.parts.push(['Tax Man', -k]); r.total -= k; } }
+    const add = (label, v) => { if (v) { r.parts.push([label, v]); r.total += v; } };
+    const part = (name) => r.parts.filter((x) => x[0] === name).reduce((a, x) => a + x[1], 0);
+    const base = { Fifteens: part('Fifteens'), Pairs: part('Pairs'), Runs: part('Runs'), Flush: part('Flush') + part('Trump flush') };
+    r.base = base;
+    if (s.enh) add('Bonus cards', 2 * cards.filter((c) => s.enh[c] === 'bonus').length);
+    if (!crib && pi != null) {
+      const P = s.players[pi];
+      if (m.levels && P.levels) for (const k of Object.keys(base)) if (base[k] > 0 && P.levels[k]) add(`${k} level ${P.levels[k]}`, P.levels[k]);
+      if (m.shop) {
+        const has = (k) => hasPerk(s, pi, k), ranks = real.map(rankOf);
+        if (has('fifteens')) add('Fifteen Fiend', base.Fifteens / 2);
+        if (has('pairs')) add('Pair Polisher', base.Pairs / 2);
+        if (has('runs') && base.Runs > 0) add('Long Legs', 3);
+        if (has('flush')) add('Colour Coded', base.Flush);
+        if (has('reds')) add('Red Mist', real.filter(isRed).length);
+        if (has('evens')) add('Level Headed', ranks.filter((x) => x <= 10 && x % 2 === 0).length);
+        if (has('odds')) add('Oddball', ranks.filter((x) => x <= 9 && x % 2 === 1).length);
+        if (has('faces')) add('Court Favourite', 2 * ranks.filter((x) => x >= 11).length);
+        if (has('snowball')) add('Snowball', Math.min(6, s.handNo - P.perks.find((x) => x.key === 'snowball').hand));
+        if (has('zerohero') && r.total === 0) add('Zero Hero', 6);
+      }
+    }
+    if (s.boss === 'nofifteens') add('Boss: no fifteens', -base.Fifteens);
+    if (s.boss === 'nopairs') add('Boss: no pairs', -base.Pairs);
+    if (s.boss === 'noruns') add('Boss: no runs', -base.Runs);
+    if (s.boss === 'faces' && !crib) add('Boss: face cards', -2 * real.filter((c) => rankOf(c) >= 11).length);
+    if (s.boss === 'half' && r.total > 0) add('Boss: halved', Math.floor(r.total / 2) - r.total);
   };
   const order = [];
   for (let i = 1; i <= n; i++) order.push((s.dealer + i) % n);
@@ -954,12 +1062,12 @@ function baseScores(s, hideMystery) {
     const hc = s.players[p].kept.concat(my);
     res[p] = sc(hc, false, s.cutPick && s.cutPick[p], my.length);
     res[p].cards = hc; res[p].mystery = myst[0] || null; res[p].bonus = (s.players[p].bonus || []).slice();
-    extra(res[p], hc, false);
+    extra(res[p], hc, false, p);
     const k = s.poison ? hc.filter((c) => rankOf(c) === s.poison).length : 0;
     if (k) { res[p].parts.push(['Poison', -3 * k]); res[p].total -= 3 * k; }
   }
   const cr = sc(s.crib, true);
-  extra(cr, s.crib, true);
+  extra(cr, s.crib, true, null);
   if (s.event === 'delight' && cr.total > 0) { cr.parts.push(['Dealer’s Delight, doubled', cr.total]); cr.total *= 2; }
   return { order, res, cr };
 }
@@ -970,7 +1078,16 @@ export function previewFor(s, pi) {
 
 function doShow(s) {
   const n = s.players.length, m = s.cfg.mods, nine = s.cfg.mode === 'nine';
+  // Glass cards are settled first: each one either shatters (and leaves the hand) or doubles it.
+  const glass = {};
+  if (s.enh) s.players.forEach((p, i) => {
+    for (const c of p.kept.filter((x) => s.enh[x] === 'glass')) {
+      if (rnd(4) === 0) { p.kept = p.kept.filter((x) => x !== c); log(s, `${p.name}'s glass card shatters.`); }
+      else glass[i] = (glass[i] || 0) + 1;
+    }
+  });
   const { order, res, cr } = baseScores(s);
+  for (const p of order) for (let k = 0; k < (glass[p] || 0); k++) { res[p].parts.push(['Glass card, doubled', res[p].total]); res[p].total *= 2; }
   let ptr = 0;
   const flipTop = () => { while (isJoker(s.deck[ptr])) ptr++; return s.deck[ptr++]; };
   for (const p of order) {
@@ -1006,7 +1123,20 @@ function doShow(s) {
     const best = Math.max(...order.map((p) => res[p].total));
     if (best > 0) for (const p of order) if (res[p].total === best) { res[p].parts.push(['High Roller, doubled', best]); res[p].total *= 2; }
   }
+  if (s.boss) {
+    const best = Math.max(...order.map((p) => res[p].total));
+    const tops = order.filter((p) => res[p].total === best);
+    if (best > 0 && tops.length === 1) { res[tops[0]].parts.push(['Boss beaten', 5]); res[tops[0]].total += 5; }
+  }
   const notes = [];
+  if (m.levels) for (const p of order) {
+    // Hand Levels: the category that scored most in this hand goes up a level (to a maximum of 5).
+    const b = res[p].base || {}, P = s.players[p];
+    if (!P.levels) P.levels = { Fifteens: 0, Pairs: 0, Runs: 0, Flush: 0 };
+    const top = Object.keys(P.levels).reduce((a, k) => ((b[k] || 0) > (b[a] || 0) ? k : a), 'Fifteens');
+    if ((b[top] || 0) > 0 && P.levels[top] < 5) { P.levels[top]++; notes.push(`${P.name}'s ${top} go up to level ${P.levels[top]}.`); log(s, notes[notes.length - 1]); }
+  }
+  if (m.shop) openShop(s);
   s.show = {
     hands: order.map((p) => ({ p, ...res[p] })),
     crib: { cards: s.crib.slice(), ...cr, notes, flip: null, owner: 0 },
@@ -1036,11 +1166,13 @@ function doShow(s) {
     if (s.over) return;
     if (m.slots && res[p].total >= 12) { spinSlot(s, p, `a hand of ${res[p].total}`); if (s.over) return; }
   }
-  if (m.blacklady && s.crib.includes('QS')) {
-    notes.push(`The Black Lady is in the crib: ${name(owner)} loses 5.`);
-    addScore(s, owner, -5, 'Black Lady in the crib');
+  const ladies = m.blacklady ? s.crib.filter((c) => c.startsWith('QS')).length : 0;
+  if (ladies) {
+    notes.push(`The Black Lady is in the crib: ${name(owner)} loses ${5 * ladies}.`);
+    addScore(s, owner, -5 * ladies, 'Black Lady in the crib');
     if (s.over) return;
   }
+  if (hasPerk(s, owner, 'cribshark') && C > 0) { addScore(s, owner, 3, 'Crib Shark'); if (s.over) return; }
   if (!steal) { addScore(s, owner, C, 'crib'); return; }
   if (D0 && C === 0) {
     s.over = true; s.sudden = true; s.phase = 'over';
@@ -1082,6 +1214,17 @@ export function nextHand(s) {
 }
 
 // ---------- per-player view ----------
+// Enhancements a player may see: their own hand, anything already played, and everything at the show.
+function visibleEnh(s, pi, showing) {
+  const out = {};
+  if (!s.enh) return out;
+  const see = (c) => { if (s.enh[c]) out[c] = s.enh[c]; };
+  if (pi >= 0) s.players[pi].hand.forEach((c) => { if (c !== s.players[pi].blind) see(c); });
+  if (s.peg) s.peg.table.forEach((e) => see(e.card));
+  if (showing) { s.players.forEach((p) => p.kept.forEach(see)); s.crib.forEach(see); }
+  return out;
+}
+
 export function pendingPlayers(s) {
   const all = s.players.map((_, i) => i);
   if (s.phase === 'rps') return all.filter((i) => !(i in s.rps));
@@ -1123,6 +1266,11 @@ export function viewFor(s, pi) {
     canGo: canBust,
     bustable: canBust ? me.hand.filter((c) => c !== me.blind) : [],
     poison: s.poison, magic: s.magic || 0, snap: !!s.snap && s.phase === 'peg',
+    boss: s.boss ? { name: BOSSES[s.boss][0], text: BOSSES[s.boss][1] } : null,
+    catalog: { perks: s.cfg.mods.shop ? PERKS : null, bosses: s.cfg.mods.boss ? BOSSES : null, enhance: s.cfg.mods.enhance ? ENHANCE : null, maxPerks: MAX_PERKS },
+    enh: visibleEnh(s, pi, showing),
+    shop: s.cfg.mods.shop ? { coins: s.players.map((p) => p.coins || 0), perks: s.players.map((p) => (p.perks || []).map((x) => x.key)), offers: s.phase === 'show' && me && s.shop ? s.shop[pi] || [] : [] } : null,
+    levels: s.cfg.mods.levels ? s.players.map((p) => p.levels || {}) : null,
     tokens: s.cfg.mods.tokens && me ? me.tokens || {} : null, again: !!(s.peg && s.peg.again === pi && pi >= 0),
     slots: s.slots || [], fx: s.fx || [], hot: s.hot == null ? -1 : s.hot, meteor: s.meteor || 0,
     cribOwner: s.cribOwner == null ? -1 : s.cribOwner,
