@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, WHEEL, spinSlot, slotPayout, SLOT_LINES, applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
+import { applyToken, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, WHEEL, spinSlot, slotPayout, SLOT_LINES, applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
 import { newRoom, handle, settle, botStep, needsBot, stateFor } from '../src/room.js';
 
 const std = { crib: false, fivePlus: false, trump: false, poker: false };
@@ -538,4 +538,18 @@ for (const n of [2, 3, 4]) {
   assert.equal(outcomes.size, Object.keys(WHEEL).length, [...outcomes].join('|'));
   // a player who has already spun is not asked again
   const y = pegGame({ wheel: true }, ['7S 8H 8D 9C', '2H 4D 6D 8S']); y.starter = 'QC'; y.wheelUsed = { 0: true, 1: true }; y.players.forEach((p) => (p.hand = [])); y.players[0].hand = ['AS']; applyPlay(y, 0, 'AS'); assert.equal(y.phase, 'show'); }
+// ---- Power Tokens ----
+{
+  const g = pegGame({ tokens: true }, ['7S 8D 2H 3C', '7H 9H AD AC']); g.deck = ['KD', 'QD', 'JD']; g.cribFrom = [];
+  assert.deepEqual(viewFor(g, 0).tokens, { recut: true, swap: true, again: true });
+  assert.ok(applyToken(g, 1, 'recut') !== null); // not their turn
+  assert.equal(applyToken(g, 0, 'recut'), null); assert.equal(g.starter, 'KD'); assert.ok(applyToken(g, 0, 'recut') !== null); // one use
+  g.crib = '4D 5D 6C 9S'.split(' '); const crib = g.crib.slice(); assert.equal(applyToken(g, 0, 'swap', '2H'), null);
+  assert.ok(g.crib.includes('2H')); const got = crib.find((c) => !g.crib.includes(c)); assert.ok(g.players[0].hand.includes(got) && g.players[0].kept.includes(got)); assert.ok(!g.players[0].hand.includes('2H') && !g.players[0].kept.includes('2H'));
+  assert.equal(g.crib.length, 4); assert.equal(g.players[0].hand.length, 4);
+  assert.equal(applyToken(g, 0, 'again'), null); assert.equal(viewFor(g, 0).again, true);
+  applyPlay(g, 0, '7S'); assert.equal(g.peg.turn, 0); assert.equal(viewFor(g, 0).again, false); applyPlay(g, 0, '8D'); assert.equal(g.peg.turn, 1); assert.equal(g.players[0].score, 22); // 7+8 = 15
+  assert.deepEqual(g.players[0].tokens, { recut: false, swap: false, again: false }); assert.deepEqual(g.players[1].tokens, { recut: true, swap: true, again: true });
+  const off = pegGame({}, ['7S 8D 2H 3C', '7H 9H AD AC']); assert.ok(applyToken(off, 0, 'recut') !== null); assert.equal(viewFor(off, 0).tokens, null);
+}
 console.log('all tests passed');

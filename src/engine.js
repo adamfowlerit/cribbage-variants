@@ -32,7 +32,7 @@ export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'sprin
   'countdown', 'bust', 'thief', 'ghost', 'bomb', 'pass', 'roulette', 'blind', 'double', 'poison',
   'sevens', 'doublepairs', 'tens', 'aces', 'streak', 'finish', 'underdog', 'colours', 'blacklady', 'royals',
   'rps', 'snap', 'chaos', 'magic', 'gopher', 'mystery', 'slots',
-  'auction', 'draft', 'hotseat', 'bounty', 'clock', 'wheel', 'dice', 'whack', 'trivia', 'meteor'];
+  'auction', 'draft', 'hotseat', 'bounty', 'clock', 'wheel', 'dice', 'whack', 'trivia', 'meteor', 'tokens'];
 export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts'];
 
 export function defaultCfg() {
@@ -222,7 +222,7 @@ function log(s, msg) {
 export function newGame(cfg, seats) {
   const s = {
     cfg: cleanCfg(cfg),
-    players: seats.map((x) => ({ name: x.name, bot: !!x.bot, score: 0, prev: 0, mystery: null, bonus: [], hand: [], kept: [], discarded: false, blind: null, passCard: null })),
+    players: seats.map((x) => ({ name: x.name, bot: !!x.bot, score: 0, prev: 0, mystery: null, bonus: [], tokens: { recut: true, swap: true, again: true }, hand: [], kept: [], discarded: false, blind: null, passCard: null })),
     dealer: rnd(seats.length),
     handNo: 0, phase: 'discard', deck: [], crib: [], cribFrom: [], side: [],
     starter: null, starter2: null, limit: 31, peg: null, show: null,
@@ -728,7 +728,38 @@ export function applyPlay(s, pi, card) {
     if (m.slots && cp.val > 0) { spinSlot(s, pi, `hit ${m.countdown ? 0 : s.limit}`); if (s.over) return null; }
     resetSeq(s);
   }
+  if (pg.again === pi) {
+    // Play Twice token: the same player plays again if they have a card that fits.
+    pg.again = null;
+    if (p.hand.some((c) => canPlayCard(s, c, p.blind))) { pg.turn = pi; return null; }
+  }
   advance(s, pi, skip);
+  return null;
+}
+
+// Power Tokens: three one-use tokens per player per game, playable on your own turn in pegging.
+export function applyToken(s, pi, kind, card) {
+  if (!s.cfg.mods.tokens) return 'Power Tokens are not switched on.';
+  if (s.phase !== 'peg') return 'Tokens can only be used during pegging.';
+  const pg = s.peg, p = s.players[pi];
+  if (!p || pg.turn !== pi) return 'Tokens can only be used on your turn.';
+  if (!p.tokens || !p.tokens[kind]) return 'You have already used that token.';
+  if (kind === 'recut') {
+    s.starter = s.deck.shift();
+    log(s, `${p.name} uses the Re-cut token. There is a new starter.`);
+  } else if (kind === 'swap') {
+    if (!p.hand.includes(card) || card === p.blind) return 'Choose a card from your hand to swap.';
+    const i = rnd(s.crib.length), got = s.crib[i];
+    s.crib[i] = card;
+    p.hand = p.hand.map((c) => (c === card ? got : c));
+    p.kept = p.kept.map((c) => (c === card ? got : c));
+    for (const f of s.cribFrom) f.cards = f.cards.map((c) => (c === got ? card : c));
+    log(s, `${p.name} uses the Swap token and trades a card with the crib.`);
+  } else if (kind === 'again') {
+    pg.again = pi;
+    log(s, `${p.name} uses the Play Twice token.`);
+  } else return 'Unknown token.';
+  p.tokens[kind] = false;
   return null;
 }
 
@@ -1092,6 +1123,7 @@ export function viewFor(s, pi) {
     canGo: canBust,
     bustable: canBust ? me.hand.filter((c) => c !== me.blind) : [],
     poison: s.poison, magic: s.magic || 0, snap: !!s.snap && s.phase === 'peg',
+    tokens: s.cfg.mods.tokens && me ? me.tokens || {} : null, again: !!(s.peg && s.peg.again === pi && pi >= 0),
     slots: s.slots || [], fx: s.fx || [], hot: s.hot == null ? -1 : s.hot, meteor: s.meteor || 0,
     cribOwner: s.cribOwner == null ? -1 : s.cribOwner,
     needBid: s.phase === 'auction' && !!me && !(pi in s.bids), maxBid: me ? Math.min(10, me.score) : 0,

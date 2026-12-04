@@ -40,6 +40,9 @@ async function game(cfg, label) {
     else if (g.phase === 'gamble' && g.gamble) send(c, { t: 'gamble', yes: g.gamble.total < 4 });
     else if (g.phase === 'discard' && g.need) send(c, { t: 'discard', crib: open.slice(0, g.need.crib), side: g.need.side ? open[g.need.crib] : undefined });
     else if (g.phase === 'pick' && g.side) send(c, { t: 'pick', card: g.side[0] });
+    else if (g.phase === 'peg' && g.peg.turn === g.me && g.tokens && g.tokens.again && c === a) { c.last = null; send(c, { t: 'token', kind: 'again' }); }
+    else if (g.phase === 'peg' && g.peg.turn === g.me && g.tokens && g.tokens.swap && c === b && g.hand.filter((x) => x !== '??').length) { c.last = null; send(c, { t: 'token', kind: 'swap', card: g.hand.filter((x) => x !== '??')[0] }); }
+    else if (g.phase === 'peg' && g.peg.turn === g.me && g.tokens && g.tokens.recut && c === b) { c.last = null; send(c, { t: 'token', kind: 'recut' }); }
     else if (g.phase === 'peg' && g.peg.turn === g.me) { if (g.canGo) send(c, g.bustable.length && g.handNo % 2 ? { t: 'play', card: g.bustable[0] } : { t: 'go' }); else { assert.ok(g.playable.length > 0, 'has a playable card on own turn'); send(c, { t: 'play', card: g.playable[0] }); } }
     else if (g.phase === 'show' && !g.ready.includes(g.me)) { if (c === a) hands = g.handNo; send(c, { t: 'ready' }); }
   };
@@ -67,5 +70,6 @@ await game({ mode: 'standard', target: 61, mods: { rps: true, snap: true, chaos:
 await game({ mode: 'standard', target: 61, mods: { gopher: true, snap: true, mystery: true, chaos: true, slots: true } }, 'standard + gopher, mystery card, chaos, slots');
 await game({ mode: 'standard', target: 61, mods: { auction: true, draft: true, hotseat: true, bounty: true, clock: true, wheel: true, dice: true, whack: true, trivia: true, meteor: true } }, 'standard + fourth batch');
 await game({ mode: 'nine', target: 121, mods: { draft: true, wheel: true, whack: true, trivia: true, meteor: true, auction: true } }, 'nine-card + draft/wheel/whack/trivia/meteor/auction');
+await game({ mode: 'standard', target: 61, mods: { tokens: true, bust: true } }, 'standard + power tokens');
 console.log('ws tests passed');
 process.exit(0);
