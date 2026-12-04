@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
+import { spinSlot, slotPayout, SLOT_LINES, applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
 import { newRoom, handle, settle, botStep, needsBot, stateFor } from '../src/room.js';
 
 const std = { crib: false, fivePlus: false, trump: false, poker: false };
@@ -405,16 +405,20 @@ for (const n of [2, 3, 4]) {
   for (let k = 0; k < 2000; k++) { const c = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { chaos: true } }), setupSeats(3)); c.players[0].score = 40; c.players[1].score = 20; c.players[2].score = 30; c.phase = 'show'; nextHand(c); assert.ok(c.event); seenEv.add(c.event); if (['robin', 'freaky', 'calm', 'bonus'].includes(c.event)) assert.equal(c.players.reduce((a, p) => a + p.score, 0), 90); }
   assert.equal(seenEv.size, 17);
 }
-// Golden Gopher: appears after actions, first catch scores, expires after a few moves
+// Golden Gopher: golden = last to tap loses 3; rainbow = first to tap scores 3
 {
-  const g = pegGame({ gopher: true }, ['7S 2D 2H 3C', '7H 9H AD AC']);
-  let spawned = 0, gold = 0, skull = 0;
-  for (let k = 0; k < 4000; k++) { tickCritter(g); if (g.critter) { spawned++; g.critter.kind === 'gold' ? gold++ : skull++; assert.ok(g.critter.kind === 'skull' ? g.critter.val === -3 : g.critter.val >= 1 && g.critter.val <= 5); g.critter = null; } }
-  assert.ok(spawned > 500 && gold > skull && skull > 50, `spawn mix ${spawned} ${gold} ${skull}`);
-  g.critter = { id: 99, kind: 'gold', val: 4, ttl: 4 };
-  assert.ok(applyCatch(g, 0, 98) !== null); assert.equal(applyCatch(g, 1, 99), null); assert.equal(g.players[1].score, 24); assert.ok(applyCatch(g, 0, 99) !== null);
-  g.critter = { id: 100, kind: 'skull', val: -3, ttl: 4 }; applyCatch(g, 0, 100); assert.equal(g.players[0].score, 17);
-  g.critter = { id: 101, kind: 'gold', val: 2, ttl: 2 }; tickCritter(g); assert.ok(g.critter); tickCritter(g); assert.equal(g.critter, null);
+  const g = pegGame({ gopher: true }, ['7S 2D 2H 3C', '7H 9H AD AC', '5S 5H 6D 6C'], 3);
+  let gold = 0, rainbow = 0;
+  for (let k = 0; k < 4000; k++) { tickCritter(g); if (g.critter) { g.critter.kind === 'gold' ? gold++ : rainbow++; g.critter = null; } }
+  assert.ok(gold > rainbow && rainbow > 50, `spawn mix ${gold} ${rainbow}`);
+  g.critter = { id: 9, kind: 'gold', tapped: [], ttl: 5 };
+  assert.ok(applyCatch(g, 0, 8) !== null); assert.equal(applyCatch(g, 1, 9), null); assert.equal(viewFor(g, 1).critter.tapped, true); assert.equal(viewFor(g, 0).critter.tapped, false);
+  assert.equal(applyCatch(g, 1, 9), null); assert.ok(g.critter, 'tapping twice changes nothing');
+  assert.equal(applyCatch(g, 2, 9), null); assert.equal(g.critter, null); assert.deepEqual(g.players.map((p) => p.score), [17, 20, 20]);
+  g.critter = { id: 10, kind: 'rainbow', tapped: [], ttl: 5 }; applyCatch(g, 2, 10); assert.equal(g.players[2].score, 23); assert.ok(applyCatch(g, 0, 10) !== null);
+  g.critter = { id: 11, kind: 'gold', tapped: [0], ttl: 2 }; tickCritter(g); assert.ok(g.critter); tickCritter(g); assert.equal(g.critter, null); assert.deepEqual(g.players.map((p) => p.score), [17, 20, 23]);
+  const two = pegGame({ gopher: true }, ['7S 2D 2H 3C', '7H 9H AD AC']); two.critter = { id: 1, kind: 'gold', tapped: [], ttl: 5 };
+  applyCatch(two, 1, 1); assert.deepEqual(two.players.map((p) => p.score), [17, 20]);
   assert.equal(viewFor(pegGame({}, ['7S', '7H']), 0).critter, null);
 }
 // ---- more chaos events ----
@@ -454,5 +458,23 @@ for (const n of [2, 3, 4]) {
   // previews (gamble, double cut) leave the mystery card out
   const pv = pegGame({ mystery: true, double: true }, ['7S 8H 8D 9C', '2H 4H 6H 8S']); pv.starter = 'QC'; pv.players[0].mystery = '6S'; pv.players[1].mystery = 'KH';
   pv.players.forEach((p) => (p.hand = [])); pv.players[0].hand = ['AS']; applyPlay(pv, 0, 'AS'); assert.equal(pv.phase, 'gamble'); assert.equal(previewFor(pv, 0).total, 12);
+}
+// ---- Slot Machine ----
+{
+  assert.equal(SLOT_LINES.length, 9); assert.equal(new Set(SLOT_LINES.map(String)).size, 9);
+  // grid[reel][row]. Top row 5S 5H 5D 5C scores 20 (pays 10)
+  const grid = [['5S', '2H', 'KD'], ['5H', '4D', '9C'], ['5D', '6S', '3H'], ['5C', '8C', 'AS']];
+  const pay = slotPayout(grid); const top = pay.lines.find((l) => l.idx === 0);
+  assert.equal(top.score, 20); assert.equal(top.pay, 10); assert.ok(!pay.lines.some((l) => l.idx === 1)); assert.equal(pay.total, pay.lines.reduce((a, l) => a + l.pay, 0));
+  // hitting 31 in pegging earns a spin
+  const g = pegGame({ slots: true }, ['TS TH 9D 8C', 'TD AC 2H 2S']);
+  applyPlay(g, 0, 'TS'); applyPlay(g, 1, 'TD'); applyPlay(g, 0, 'TH'); const before = g.players[1].score; applyPlay(g, 1, 'AC');
+  assert.equal(g.slots.length, 1); assert.equal(g.slots[0].p, 1); assert.equal(g.players[1].score, before + 2 + g.slots[0].total); assert.equal(viewFor(g, 0).slots.length, 1);
+  // a hand of 12 or more earns a spin at the show
+  const x = pegGame({ slots: true }, ['7S 8H 8D 9C', '2H 4D 6D 8S']); x.starter = 'QC'; x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS']; applyPlay(x, 0, 'AS');
+  assert.equal(x.slots.length, 1); assert.equal(x.slots[0].p, 0); assert.ok(x.log.some((l) => /spins the slot machine \(a hand of 12\)/.test(l)));
+  // long-run average payout stays modest
+  let tot = 0; const z = pegGame({ slots: true }, ['7S', '7H']); for (let k = 0; k < 5000; k++) { z.players[0].score = 0; spinSlot(z, 0, 'test'); tot += z.slots[z.slots.length - 1].total; }
+  assert.ok(tot / 5000 > 2.5 && tot / 5000 < 5.5, 'average payout ' + tot / 5000); assert.ok(z.slots.length <= 4);
 }
 console.log('all tests passed');

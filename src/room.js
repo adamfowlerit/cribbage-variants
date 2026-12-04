@@ -142,8 +142,12 @@ export function botStep(room) {
   const g = room.game;
   if (!needsBot(room)) return false;
   const phase = g.phase;
-  // Bots sometimes catch the gopher, and occasionally blunder into the skull.
-  if (g.critter && Math.random() < (g.critter.kind === 'gold' ? 0.2 : 0.04)) { applyCatch(g, g.players.findIndex((p) => p.bot), g.critter.id); if (g.over) return true; }
+  // Bots go for the gopher too: each one that has not tapped the golden gopher has an even chance per step.
+  if (g.critter) {
+    const id = g.critter.id, gold = g.critter.kind === 'gold';
+    g.players.forEach((p, i) => { if (p.bot && g.critter && g.critter.id === id && Math.random() < (gold ? 0.5 : 0.2)) applyCatch(g, i, id); });
+    if (g.over) return true;
+  }
   // Bots sometimes win the snap.
   if (phase === 'peg' && g.snap && Math.random() < 0.4) { applySnap(g, g.players.findIndex((p) => p.bot)); if (g.over) return true; }
   for (const i of pendingPlayers(g)) {

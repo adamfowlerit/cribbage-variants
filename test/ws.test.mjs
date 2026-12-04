@@ -26,7 +26,7 @@ async function game(cfg, label) {
     const key = g.handNo + g.phase + (g.peg ? g.peg.table.length + ':' + g.peg.count + ':' + g.peg.turn : '') + g.ready.length + (g.need ? 'n' : '') + (g.needPass ? 'p' : '') + (g.gamble ? 'g' : '') + (g.cut ? 'c' : '') + (g.needRps ? 'r' : '') + (g.canGo ? 'go' : '');
     const open = g.hand.filter((x) => x !== '??');
     // Reaction extras are tracked on their own, so they never cause a card to be sent twice.
-    if (g.critter && g.critter.kind === 'gold' && c.caught !== g.critter.id) { c.caught = g.critter.id; send(c, { t: 'catch', id: g.critter.id }); }
+    if (g.critter && !g.critter.tapped && c.caught !== g.critter.id) { c.caught = g.critter.id; send(c, { t: 'catch', id: g.critter.id }); }
     if (g.snap && c === b && c.snapAt !== g.peg.table.length) { c.snapAt = g.peg.table.length; send(c, { t: 'snap' }); }
     if (c.last === key) return; c.last = key;
     if (g.phase === 'rps' && g.needRps) send(c, { t: 'rps', v: 'rps'[g.handNo % 3] });
@@ -59,6 +59,6 @@ await game({ mode: 'standard', target: 61, mods: { countdown: true, bust: true, 
 await game({ mode: 'nine', target: 121, mods: { bust: true, pass: true, blind: true, double: true, poison: true, bomb: true } }, 'nine-card + bust/pass/blind/double/poison/bomb');
 await game({ mode: 'standard', target: 61, mods: { jokers: true, sevens: true, doublepairs: true, tens: true, aces: true, streak: true, finish: true, underdog: true, colours: true, blacklady: true, royals: true } }, 'standard + jokers and the third batch');
 await game({ mode: 'standard', target: 61, mods: { rps: true, snap: true, chaos: true, magic: true, doublecut: true } }, 'standard + crazy rules and double cut');
-await game({ mode: 'standard', target: 61, mods: { gopher: true, snap: true, mystery: true, chaos: true } }, 'standard + gopher, mystery card, chaos');
+await game({ mode: 'standard', target: 61, mods: { gopher: true, snap: true, mystery: true, chaos: true, slots: true } }, 'standard + gopher, mystery card, chaos, slots');
 console.log('ws tests passed');
 process.exit(0);

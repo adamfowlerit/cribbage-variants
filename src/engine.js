@@ -31,7 +31,7 @@ function shuffle(d) {
 export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'springs', 'royal', 'poker', 'lowball', 'goalposts',
   'countdown', 'bust', 'thief', 'ghost', 'bomb', 'pass', 'roulette', 'blind', 'double', 'poison',
   'sevens', 'doublepairs', 'tens', 'aces', 'streak', 'finish', 'underdog', 'colours', 'blacklady', 'royals',
-  'rps', 'snap', 'chaos', 'magic', 'gopher', 'mystery'];
+  'rps', 'snap', 'chaos', 'magic', 'gopher', 'mystery', 'slots'];
 export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts'];
 
 export function defaultCfg() {
@@ -331,24 +331,59 @@ export function applyRps(s, pi, v) {
   return null;
 }
 
-// Golden Gopher: after game actions a gopher (worth 1 to 5) or a skull (costs 3) may appear for a few moves.
+// Golden Gopher: after game actions a gopher may appear for a few moves.
+// Golden: everyone races to tap it and the last player left loses 3. Rainbow: the first to tap it scores 3.
 export function tickCritter(s) {
   if (!s.cfg.mods.gopher) return;
   if (s.over || s.phase === 'show') { s.critter = null; return; }
-  if (s.critter) { if (--s.critter.ttl <= 0) { log(s, s.critter.kind === 'gold' ? 'The gopher gets away.' : 'The skull fades away.'); s.critter = null; } return; }
+  if (s.critter) {
+    if (--s.critter.ttl <= 0) { log(s, s.critter.kind === 'gold' ? 'The golden gopher gets away. Nobody loses.' : 'The rainbow gopher gets away.'); s.critter = null; }
+    return;
+  }
   if (rnd(100) < 20) {
     s.critterSeq = (s.critterSeq || 0) + 1;
-    const skull = rnd(4) === 0;
-    s.critter = { id: s.critterSeq, kind: skull ? 'skull' : 'gold', val: skull ? -3 : 1 + rnd(5), ttl: 4 };
-    log(s, skull ? 'A skull appears. Do not touch it!' : `A golden gopher appears carrying ${s.critter.val}!`);
+    const rainbow = rnd(4) === 0;
+    s.critter = { id: s.critterSeq, kind: rainbow ? 'rainbow' : 'gold', tapped: [], ttl: 5 };
+    log(s, rainbow ? 'A rainbow gopher appears! First to tap it scores 3.' : 'A golden gopher appears! The last player to tap it loses 3.');
   }
 }
 export function applyCatch(s, pi, id) {
   const c = s.critter;
   if (!c || c.id !== id || !s.players[pi] || s.over) return 'Too slow.';
-  s.critter = null;
-  addScore(s, pi, c.val, c.kind === 'gold' ? 'caught the gopher' : 'grabbed the skull');
+  if (c.kind === 'rainbow') { s.critter = null; addScore(s, pi, 3, 'caught the rainbow gopher'); return null; }
+  if (c.tapped.includes(pi)) return null;
+  c.tapped.push(pi);
+  log(s, `${s.players[pi].name} taps the gopher.`);
+  if (c.tapped.length >= s.players.length - 1) {
+    const loser = s.players.findIndex((x, i) => !c.tapped.includes(i));
+    s.critter = null;
+    addScore(s, loser, -3, 'last to tap the gopher');
+  }
   return null;
+}
+
+// Slot Machine: 4 reels of 3 cards, 9 paylines of 4 cards each. A line is scored like a four-card
+// cribbage hand with no starter; a line scoring 6 or more pays half its score.
+export const SLOT_LINES = [[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2], [0, 1, 1, 0], [2, 1, 1, 2], [0, 0, 1, 2], [2, 2, 1, 0], [1, 0, 0, 1], [1, 2, 2, 1]];
+export function slotPayout(grid) {
+  const lines = [];
+  let total = 0;
+  SLOT_LINES.forEach((l, idx) => {
+    const r = core(l.map((row, reel) => grid[reel][row]), null, { crib: false });
+    if (r.total >= 6) { const pay = Math.floor(r.total / 2); lines.push({ idx, score: r.total, pay, parts: r.parts }); total += pay; }
+  });
+  return { lines, total };
+}
+export function spinSlot(s, pi, why) {
+  if (s.over) return;
+  const grid = [0, 1, 2, 3].map(() => [0, 1, 2].map(() => REAL[rnd(52)]));
+  const { lines, total } = slotPayout(grid);
+  s.slotSeq = (s.slotSeq || 0) + 1;
+  if (!s.slots) s.slots = [];
+  s.slots.push({ id: s.slotSeq, p: pi, why, grid, lines, total });
+  if (s.slots.length > 4) s.slots.shift();
+  log(s, `${s.players[pi].name} spins the slot machine (${why}) and wins ${total || 'nothing'}.`);
+  if (total) addScore(s, pi, total, 'slot machine');
 }
 
 export function applySnap(s, pi) {
@@ -584,6 +619,7 @@ export function applyPlay(s, pi, card) {
   }
   if (pg.count === s.limit) {
     if (pg.bomb >= 0) { addScore(s, pg.bomb, -3, 'time bomb'); if (s.over) return null; }
+    if (m.slots && cp.val > 0) { spinSlot(s, pi, `hit ${m.countdown ? 0 : s.limit}`); if (s.over) return null; }
     resetSeq(s);
   }
   advance(s, pi, skip);
@@ -762,6 +798,7 @@ function doShow(s) {
     // In a sudden end the non-dealers still peg this hand; the dealer has 0 anyway.
     addScore(s, p, res[p].total, 'hand');
     if (s.over) return;
+    if (m.slots && res[p].total >= 12) { spinSlot(s, p, `a hand of ${res[p].total}`); if (s.over) return; }
   }
   if (m.blacklady && s.crib.includes('QS')) {
     notes.push(`The Black Lady is in the crib: ${name(owner)} loses 5.`);
@@ -847,7 +884,8 @@ export function viewFor(s, pi) {
     canGo: canBust,
     bustable: canBust ? me.hand.filter((c) => c !== me.blind) : [],
     poison: s.poison, magic: s.magic || 0, snap: !!s.snap && s.phase === 'peg',
-    critter: s.critter ? { id: s.critter.id, kind: s.critter.kind, val: s.critter.val } : null,
+    slots: s.slots || [],
+    critter: s.critter ? { id: s.critter.id, kind: s.critter.kind, tapped: s.critter.kind === 'gold' && s.critter.tapped.includes(pi) } : null,
     event: s.event ? { name: EVENTS[s.event][0], text: EVENTS[s.event][1] } : null,
     needRps: s.phase === 'rps' && !!me && !(pi in s.rps), rps: s.rpsShown || null,
     cut: s.phase === 'cut' && me && !(pi in s.cutPick) ? { cards: me.kept, options: cutOptions(s, pi) } : null,

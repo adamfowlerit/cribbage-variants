@@ -75,12 +75,23 @@ button:disabled{opacity:.45;cursor:default}
 #critter[hidden]{display:none}
 #snapbtn{position:fixed;z-index:7;left:40vw;top:30vh;width:104px;height:64px;border-radius:14px;padding:0;font:800 1.25rem system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#ff6b4a;color:#fff;border:3px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,.55);transition:left .22s ease-out,top .22s ease-out;touch-action:manipulation}
 #snapbtn[hidden]{display:none}
+#slot{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:12px}
+#slot[hidden]{display:none}
+.slotbox{background:linear-gradient(180deg,#7a1f2b,#4a1019);border:4px solid var(--gold);border-radius:18px;padding:16px;max-width:420px;width:100%;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+#slotTitle{font-size:1.15rem;padding-bottom:10px}
+#slotReels{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#1b0a0d;border-radius:12px;padding:10px}
+#slotReels .reel{display:grid;gap:6px;justify-items:center}
+#slotReels .card{width:100%;max-width:64px}
+#slotReels .card.hit{outline:4px solid var(--gold);box-shadow:0 0 14px var(--gold)}
+#slotReels .reel.spin .card{filter:blur(1.2px)}
+#slotResult{min-height:3.2em;padding:10px 0 4px;font-size:.92rem}
+#slotResult b{color:var(--gold);font-size:1.25rem}
 #snapbtn small{font:700 .75rem system-ui,sans-serif}
 @media (prefers-reduced-motion:reduce){#snapbtn{transition:none}}
 #critter.gold{background:radial-gradient(circle at 35% 30%,#fff3b0,#f2c14e 60%,#b8860b)}
-#critter.skull{background:radial-gradient(circle at 35% 30%,#666,#1b1b1b 70%);color:#fff}
+#critter.rainbow{background:conic-gradient(#ff5e5e,#ffb347,#fff275,#7be07b,#5ec8ff,#b28dff,#ff5e5e)}
 #critter small{font:700 .8rem system-ui,sans-serif;color:#2b2100}
-#critter.skull small{color:#ff8f8f}
+#critter.rainbow small{color:#1b1b1b;background:rgba(255,255,255,.8);border-radius:6px;padding:0 4px}
 #critter.hop{animation:hop .45s ease}
 @keyframes hop{0%{transform:scale(1) rotate(0)}40%{transform:scale(1.35) rotate(-14deg)}100%{transform:scale(1) rotate(0)}}
 @media (prefers-reduced-motion:reduce){#critter{transition:none}#critter.hop{animation:none}}
@@ -96,6 +107,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div id="app"></div>
 <div id="toast" role="alert"></div>
 <button id="critter" hidden></button>
+<div id="slot" hidden><div class="slotbox"><div id="slotTitle" class="tot"></div><div id="slotReels"></div><div id="slotResult"></div><div class="sub">Tap to close</div></div></div>
 <button id="snapbtn" hidden>SNAP!<small>+2</small></button>
 <dialog id="rules"><div id="rulesBody"></div><p style="text-align:right;margin-top:12px"><button onclick="document.getElementById('rules').close()">Close</button></p></dialog>
 <script>
@@ -138,7 +150,8 @@ const MODS = [
   ['snap', 'Snap', 'When a pair is made in pegging a Snap button appears for everyone. It darts around the screen, and the first player to hit it scores 2. Bots sometimes get there first.'],
   ['chaos', 'Chaos Events', 'Each hand starts with one random event from a pool of 17, shown in a banner. They include score swaps, gifts and earthquakes, bonus and double rounds, a hidden starter, a shorter count, backwards play and a hand where nobody can lose points.'],
   ['magic', 'Magic Number', 'Each hand a random count is announced. Landing the pegging count exactly on it pegs 3.'],
-  ['gopher', 'Golden Gopher', 'Now and then a golden gopher hops around the screen carrying 1 to 5 points. The first player to tap it gets them. Sometimes a skull hops around instead, and tapping it costs you 3. They leave after a few moves, and bots occasionally grab them too.'],
+  ['gopher', 'Golden Gopher', 'Now and then a gopher hops around the screen. Golden gopher: everyone races to tap it, and the last player left loses 3. Rainbow gopher: the first player to tap it scores 3. They leave after a few moves, and if the golden one gets away nobody loses. Bots tap them too.'],
+  ['slots', 'Slot Machine', 'You win a spin when you hit the count limit exactly in pegging (31 in a standard hand), or when your hand scores 12 or more at the show. The machine has 4 reels of 3 cards and 9 paylines. Each line is scored like a four-card cribbage hand: fifteens, pairs, runs and a four-card flush. A line scoring 6 or more pays half its score.'],
   ['mystery', 'Mystery Card', 'Everyone is dealt one extra card face down. Nobody sees it, and it is not played. At the show it is turned over and counted as part of your hand.'],
   ['poison', 'Poison Rank', 'Each hand one rank is poison. Every card of that rank in your hand at the show costs 3. Poison cards in the crib cost nothing.'],
 ];
@@ -194,17 +207,61 @@ function hopCritter() {
 }
 function updateCritter() {
   const el = $('critter'), c = S && S.game && S.game.me >= 0 ? S.game.critter : null;
-  if (!c) { el.hidden = true; critterId = 0; clearInterval(critterTimer); critterTimer = null; return; }
-  if (c.id === critterId) return;
+  // Once you have tapped the golden gopher you are safe, so it disappears for you.
+  if (!c || c.tapped) { el.hidden = true; clearInterval(critterTimer); critterTimer = null; if (!c) critterId = 0; return; }
+  if (c.id === critterId && critterTimer) return;
   critterId = c.id;
   el.className = c.kind;
-  el.innerHTML = c.kind === 'gold' ? `🐹<small>+${c.val}</small>` : '💀<small>−3</small>';
-  el.setAttribute('aria-label', c.kind === 'gold' ? `Golden gopher worth ${c.val}. Tap to catch it.` : 'Skull. Tapping it costs 3.');
+  el.innerHTML = c.kind === 'gold' ? '🐹<small>TAP!</small>' : '🐹<small>+3</small>';
+  el.setAttribute('aria-label', c.kind === 'gold' ? 'Golden gopher. Tap it: the last player to tap loses 3.' : 'Rainbow gopher. First to tap it scores 3.');
   el.hidden = false;
   hopCritter();
   clearInterval(critterTimer);
   critterTimer = setInterval(hopCritter, 750);
 }
+// Slot machine: spins are queued and played one after another. Spins that happened before this page
+// loaded are not replayed.
+const LINES = [[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2], [0, 1, 1, 0], [2, 1, 1, 2], [0, 0, 1, 2], [2, 2, 1, 0], [1, 0, 0, 1], [1, 2, 2, 1]];
+const LINE_NAMES = ['Top row', 'Middle row', 'Bottom row', 'Top arch', 'Bottom arch', 'Downhill', 'Uphill', 'Middle dip', 'Middle bump'];
+const ALLCARDS = 'A23456789TJQK'.split('').flatMap((r) => ['S', 'H', 'D', 'C'].map((u) => r + u));
+let slotSeen = -1, slotQueue = [], slotBusy = false, slotTimers = [];
+function updateSlots() {
+  if (!S || !S.game) { slotSeen = -1; return; }
+  const list = S.game.slots || [];
+  const max = list.reduce((a, x) => Math.max(a, x.id), 0);
+  if (slotSeen < 0) { slotSeen = max; return; }
+  for (const sp of list) if (sp.id > slotSeen) slotQueue.push({ ...sp, name: S.game.players[sp.p].name });
+  slotSeen = Math.max(slotSeen, max);
+  if (!slotBusy) nextSlot();
+}
+function closeSlot() { slotTimers.forEach((t) => { clearTimeout(t); clearInterval(t); }); slotTimers = []; $('slot').hidden = true; slotBusy = false; nextSlot(); }
+function nextSlot() {
+  const sp = slotQueue.shift();
+  if (!sp) return;
+  slotBusy = true;
+  const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('slotTitle').textContent = `${sp.name} spins the slot machine: ${sp.why}`;
+  $('slotResult').textContent = '';
+  const reels = $('slotReels');
+  const rand3 = () => [0, 1, 2].map(() => cardHtml(ALLCARDS[Math.floor(Math.random() * 52)], '', '', 'disabled')).join('');
+  reels.innerHTML = [0, 1, 2, 3].map((c) => `<div class="reel spin" data-reel="${c}">${rand3()}</div>`).join('');
+  $('slot').hidden = false;
+  const settle = (c) => { const el = reels.querySelector(`[data-reel="${c}"]`); el.classList.remove('spin'); el.innerHTML = sp.grid[c].map((card) => cardHtml(card, '', '', 'disabled')).join(''); };
+  const finish = () => {
+    const win = new Set();
+    sp.lines.forEach((l) => LINES[l.idx].forEach((row, reel) => win.add(reel + ':' + row)));
+    win.forEach((k) => { const [reel, row] = k.split(':'); reels.querySelector(`[data-reel="${reel}"]`).children[+row].classList.add('hit'); });
+    $('slotResult').innerHTML = sp.total ? sp.lines.map((l) => `${LINE_NAMES[l.idx]}: scores ${l.score}, pays ${l.pay}`).join('<br>') + `<br><b>Wins ${sp.total}</b>` : '<b>No win</b>';
+    slotTimers.push(setTimeout(closeSlot, 4200));
+  };
+  if (still) { [0, 1, 2, 3].forEach(settle); finish(); return; }
+  const cyc = setInterval(() => reels.querySelectorAll('.reel.spin').forEach((el) => { el.innerHTML = rand3(); }), 90);
+  slotTimers.push(cyc);
+  [0, 1, 2, 3].forEach((c) => slotTimers.push(setTimeout(() => settle(c), 900 + c * 450)));
+  slotTimers.push(setTimeout(() => { clearInterval(cyc); finish(); }, 900 + 3 * 450 + 150));
+}
+$('slot').addEventListener('click', closeSlot);
+
 // The Snap button darts around the screen while a snap is open.
 let snapTimer = null;
 function hopSnap() {
@@ -221,11 +278,12 @@ function updateSnap() {
   snapTimer = setInterval(hopSnap, 380);
 }
 $('snapbtn').addEventListener('click', () => send({ t: 'snap' }));
-$('critter').addEventListener('click', () => { if (critterId) send({ t: 'catch', id: critterId }); });
+$('critter').addEventListener('click', () => { if (critterId) { send({ t: 'catch', id: critterId }); $('critter').hidden = true; } });
 
 function render() {
   updateCritter();
   updateSnap();
+  updateSlots();
   const app = $('app');
   if (!code || !S) return (app.innerHTML = homeHtml());
   app.innerHTML = S.game ? tableHtml() : lobbyHtml();
