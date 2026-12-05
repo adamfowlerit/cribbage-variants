@@ -208,6 +208,20 @@ const MODS = [
   ['levels', 'Hand Levels', 'After each show, whichever of fifteens, pairs, runs or flush scored most in your hand goes up a level, to a maximum of 5. From then on that category scores 1 extra per level whenever it scores in your hand.'],
   ['boss', 'Boss Hands', 'Every third hand is a Boss Hand with a rule that hurts everyone: no fifteens, no pairs, no runs, halved scores, no pegging points for cards, or a penalty for face cards. The best hand at that show wins 5.'],
   ['eightdecks', 'Eight Decks', 'The cards are dealt from eight decks shuffled together instead of one. Identical cards can turn up, so five of a kind and bigger sets become possible in hands and in pegging.'],
+  ['tossfives', 'Toss Fives', 'Any 5 in your hand must go to the crib, even when it is someone else’s crib. If you hold more than you discard, the crib takes as many as fit.'],
+  ['seveneights', 'Sevens and Eights', 'Any 7 or 8 in your hand must go to the crib. Hands score less and cribs score more.'],
+  ['nineteen', 'Nineteen', 'A hand or crib that scores 0 moves its owner back 19 holes. Cannot be combined with Crib Steal.'],
+  ['back10', 'Back Up Ten', 'A hand or crib that scores 0 costs its owner 10. Cannot be combined with Crib Steal.'],
+  ['nullpoint', 'Null Point', 'When a hand or crib scores 0, every other player pegs 1. Cannot be combined with Crib Steal.'],
+  ['threeruns', 'Three-Runs', 'Only runs of three count, in the show and in pegging. 4-5-6-7 is two runs of three for 6, not a run of four.'],
+  ['noregrets', 'No Regrets', 'The starter is turned up before anyone discards.', true],
+  ['blackhole', 'Black Hole', 'Holes 26 to 30, 56 to 60, 86 to 90 and so on are black holes, ringed purple on the board. While your peg sits in one you cannot count your hand or crib. Only pegging points get you out.'],
+  ['rubberband', 'Rubber Band', 'Reaching the target only wins if another player is within 10 holes of it. Otherwise the player who pegged out loses and the best of the others wins. Cannot be combined with Lowball.'],
+  ['stinkhole', 'Stinkhole', 'From the last hole before the target you cannot peg out. Pegging points score nothing there, so you must count a hand, crib or starter jack to finish.'],
+  ['rockcrib', 'Rock the Crib', 'Crib points are subtracted from the crib owner’s score instead of added, and a jack starter costs the dealer 2. Cannot be combined with Crib Steal.'],
+  ['gopoints', 'Go Points', 'Once another player has said go, every card you play before the count resets pegs 1.'],
+  ['oneeyed', 'One-Eyed Jacks', 'A one-eyed jack (spades or hearts) cut as the starter is worth 3 to the dealer instead of 2.'],
+  ['twocuts', 'Two Cut Cards', 'Two starters are cut and both count for every hand and the crib. Turns off Double Cut.', true],
   ['mystery', 'Mystery Card', 'Everyone is dealt one extra card face down. Nobody sees it, and it is not played. At the show it is turned over and counted as part of your hand.'],
   ['poison', 'Poison Rank', 'Each hand one rank is poison. Every card of that rank in your hand at the show costs 3. Poison cards in the crib cost nothing.'],
 ];
@@ -480,7 +494,7 @@ function boardHtml(g) {
     for (let i = 5; i <= 30; i += 5) o += `<text x="${sx(r, i)}" y="${rt - 4}" font-size="7" fill="#e9d8bd" text-anchor="middle">${r * 30 + i}</text>`;
     for (let li = 0; li < n; li++) for (let i = 1; i <= 30; i++) {
       const h = r * 30 + i;
-      const ring = g.cfg.mods.springs ? (h % 11 === 0 ? '#8ee07a' : h % 13 === 0 ? '#ff6b6b' : '') : '';
+      const ring = (g.cfg.mods.springs ? (h % 11 === 0 ? '#8ee07a' : h % 13 === 0 ? '#ff6b6b' : '') : '') || (g.cfg.mods.blackhole && (h % 30 >= 26 || h % 30 === 0) ? '#b07cff' : '');
       o += `<circle cx="${sx(r, i)}" cy="${ly(r, li)}" r="2.3" fill="#24160a"${ring ? ` stroke="${ring}" stroke-width="1.4"` : ''}/>`;
     }
   }
@@ -572,7 +586,7 @@ function tableHtml() {
     action = me >= 0 ? `<button data-a="ready" ${iAm ? 'disabled' : ''}>${iAm ? 'Waiting for the others' : 'Next hand'}</button> <span class="sub">${g.ready.filter((i) => !g.players[i].bot).length} of ${humans} ready</span>` : '';
   }
 
-  const starters = [g.starter, g.starter2].filter(Boolean);
+  const starters = [g.starter, g.starter2, g.cut2].filter(Boolean);
   const mid = `<div><div class="sub">Starter</div><div class="cards">${starters.length ? starters.map((c) => cardHtml(c, '', '', 'disabled')).join('') : '<span class="card back"></span>'}</div>${g.blackout ? '<div class="sub">Hidden: Blackout</div>' : ''}
       <div class="sub" style="margin-top:10px">Crib (${g.cribCount})${g.cribOwner >= 0 ? ' · ' + esc(g.players[g.cribOwner].name) + ' won it' : ''}${g.phase === 'pick' || g.sideCount && g.phase === 'discard' ? ` · Side (${g.sideCount})` : ''}</div>
       <div class="cards">${g.openCrib ? g.openCrib.map((x) => x.cards.map((c) => cardHtml(c, 'sm', `<span class="who">${esc(g.players[x.p].name)}</span>`, 'disabled')).join('')).join('') + backHtml(g.cribCount - g.openCrib.reduce((a, x) => a + x.cards.length, 0)) : backHtml(g.cribCount)}</div></div>

@@ -73,5 +73,6 @@ await game({ mode: 'standard', target: 61, mods: { auction: true, draft: true, h
 await game({ mode: 'nine', target: 121, mods: { draft: true, wheel: true, whack: true, trivia: true, meteor: true, auction: true } }, 'nine-card + draft/wheel/whack/trivia/meteor/auction');
 await game({ mode: 'standard', target: 61, mods: { tokens: true, bust: true } }, 'standard + power tokens');
 await game({ mode: 'standard', target: 61, mods: { shop: true, enhance: true, levels: true, boss: true } }, 'standard + perk shop, enhanced cards, levels, bosses');
+await game({ mode: 'standard', target: 61, mods: { nineteen: true, back10: true, nullpoint: true, threeruns: true, noregrets: true, blackhole: true, rubberband: true, stinkhole: true, rockcrib: true, gopoints: true, oneeyed: true, twocuts: true } }, 'standard + published variants');
 console.log('ws tests passed');
 process.exit(0);

@@ -102,7 +102,7 @@ for (let k = 0; k < 600; k++) {
   }
   assert.ok(g.winners.length >= 1, 'has winner');
   if (g.sudden) { sudden++; assert.ok(!g.winners.includes(g.dealer)); }
-  else if (!g.cfg.mods.lowball) assert.ok(g.players[g.winners[0]].score >= g.cfg.target);
+  else if (!g.cfg.mods.lowball && !g.cfg.mods.rubberband) assert.ok(g.players[g.winners[0]].score >= g.cfg.target);
   games++;
 }
 console.log(`ok: ${games} games, ${hands} hands, ${sudden} sudden ends`);
@@ -565,7 +565,7 @@ for (const n of [2, 3, 4]) {
   assert.equal(bossHands, 3); assert.equal(Object.keys(BOSSES).length, 6); assert.equal(Object.keys(ENHANCE).length, 4);
 }
 // Removed variants cannot be switched on any more
-{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 50); }
+{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 64); }
 // ---- Eight Decks ----
 {
   const d = mkDeck(true, 8); assert.equal(d.length, 418); assert.equal(new Set(d).size, 418); assert.equal(d.filter((c) => c.startsWith('5H')).length, 8);
@@ -581,5 +581,27 @@ for (const n of [2, 3, 4]) {
   const x = pegGame({ eightdecks: true, blacklady: true, royals: true }, ['KS0 QS3 2C0 4C0', '2H0 4D0 6D0 8H0']); x.starter = 'TC0'; x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS0']; applyPlay(x, 0, 'AS0');
   const h0 = x.show.hands.find((q) => q.p === 0); const part = (h, n) => (h.parts.find((q) => q[0] === n) || [0, 0])[1];
   assert.equal(part(h0, 'Black Lady'), -5); assert.equal(part(h0, 'Royal marriage'), 2);
+}
+// ---- Variants published by others ----
+{
+  const show = (mods, h0, starter = '2C', pre = () => {}) => { const x = pegGame(mods, [h0, '5H 5D TC JC']); x.starter = starter; x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS']; pre(x); applyPlay(x, 0, 'AS'); assert.equal(x.phase, 'show'); return x; };
+  const tot = (x, i) => x.show.hands.find((q) => q.p === i).total;
+  let x = show({ nineteen: true }, 'KS QD 8C 6H'); assert.equal(tot(x, 0), 0); assert.equal(x.players[0].score, 2);
+  x = show({ back10: true }, 'KS QD 8C 6H'); assert.equal(x.players[0].score, 11);
+  x = show({ nullpoint: true }, 'KS QD 8C 6H'); assert.equal(x.players[0].score, 21); assert.equal(x.players[1].score, 20 + 1 + tot(x, 1) + x.show.crib.total);
+  x = show({ rockcrib: true }, 'KS QD 8C 6H'); assert.ok(x.show.crib.total > 0); assert.equal(x.players[1].score, 20 + tot(x, 1) - x.show.crib.total);
+  x = show({ blackhole: true }, '5S 5C TD JD', '2C', (g) => { g.players[0].score = 27; }); assert.ok(tot(x, 0) > 0); assert.equal(x.players[0].score, 28);
+  x = show({ threeruns: true }, '4S 5D 6C 7H', 'KC'); assert.equal(tot(x, 0), core(['4S', '5D', '6C', '7H'], 'KC', {}).total + 2);
+  x = show({ twocuts: true }, 'TS JD QH KC', '2C', (g) => { g.cut2 = '5C'; }); assert.equal(tot(x, 0), 12); assert.equal(x.show.hands.find((q) => q.p === 0).cards.includes('5C'), false);
+  let g = pegGame({ threeruns: true }, ['4S 6D KC KD', '5H 7H QC QD']); applyPlay(g, 0, '4S'); applyPlay(g, 1, '5H'); applyPlay(g, 0, '6D'); applyPlay(g, 1, '7H'); assert.equal(g.players[0].score, 25); assert.equal(g.players[1].score, 24); // run of 3, then the go
+  g = pegGame({ gopoints: true }, ['KS KD 9C AH', 'QS QD TC 2S']); applyPlay(g, 0, 'KS'); applyPlay(g, 1, 'QS'); applyPlay(g, 0, 'KD'); assert.equal(g.peg.turn, 0); applyPlay(g, 0, 'AH'); assert.equal(g.players[0].score, 23);
+  g = pegGame({ stinkhole: true }, ['5S KD 9C AH', 'TS QD TC 2S']); g.players[1].score = 240; applyPlay(g, 0, '5S'); applyPlay(g, 1, 'TS'); assert.equal(g.players[1].score, 240); assert.equal(g.over, false);
+  g = pegGame({ rubberband: true }, ['5S KD 9C AH', 'TS QD TC 2S']); g.players[1].score = 240; applyPlay(g, 0, '5S'); applyPlay(g, 1, 'TS'); assert.equal(g.over, true); assert.deepEqual(g.winners, [0]);
+  g = pegGame({ rubberband: true }, ['5S KD 9C AH', 'TS QD TC 2S']); g.players[1].score = 240; g.players[0].score = 235; applyPlay(g, 0, '5S'); applyPlay(g, 1, 'TS'); assert.deepEqual(g.winners, [1]);
+  g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { tossfives: true, seveneights: true } }), setupSeats(2));
+  g.players[0].hand = ['5H', '7D', 'KS', 'QS', '2C', '3D']; assert.equal(typeof applyDiscard(g, 0, ['KS', 'QS']), 'string'); assert.equal(typeof applyDiscard(g, 0, ['5H', 'KS']), 'string'); assert.equal(applyDiscard(g, 0, ['5H', '7D']), null);
+  g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { noregrets: true, twocuts: true } }), setupSeats(2)); assert.equal(g.phase, 'discard'); assert.ok(g.starter && g.cut2);
+  const c = cleanCfg({ mode: 'nine', target: 121, mods: { noregrets: true, twocuts: true, steal: true, nineteen: true } }); assert.equal(c.mods.noregrets, false); assert.equal(c.mods.twocuts, false);
+  const d = cleanCfg({ mode: 'standard', target: 121, mods: { steal: true, nineteen: true, rockcrib: true, lowball: true, rubberband: true } }); assert.equal(d.mods.nineteen, false); assert.equal(d.mods.rockcrib, false); assert.equal(d.mods.rubberband, false);
 }
 console.log('all tests passed');

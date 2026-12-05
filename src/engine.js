@@ -35,8 +35,19 @@ export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'sprin
   'sevens', 'doublepairs', 'tens', 'aces', 'streak', 'finish', 'underdog', 'colours', 'blacklady', 'royals',
   'rps', 'chaos', 'magic', 'mystery', 'slots', // Snap, Golden Gopher and Whack-a-Card were removed on request
   'auction', 'draft', 'hotseat', 'bounty', 'clock', 'wheel', 'dice', 'trivia', 'meteor', 'tokens',
-  'shop', 'enhance', 'levels', 'boss', 'eightdecks'];
-export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts'];
+  'shop', 'enhance', 'levels', 'boss', 'eightdecks',
+  // Variants other people have published (pagat.com, Wikipedia, cribbage-online.net, cribbagecorner.com)
+  'tossfives', 'seveneights', 'nineteen', 'back10', 'nullpoint', 'threeruns', 'noregrets', 'blackhole',
+  'rubberband', 'stinkhole', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts'];
+export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts', 'noregrets', 'twocuts'];
+export const inHole = (v) => v > 0 && (v % 30 >= 26 || v % 30 === 0); // Black Hole Cribbage: 26-30, 56-60, ...
+function forcedRanks(m) { const f = []; if (m.tossfives) f.push(5); if (m.seveneights) f.push(7, 8); return f; }
+// Toss Fives / Sevens and Eights: those cards must go to the crib, as many as the discard allows.
+export function tossOk(s, pi, crib) {
+  const f = forcedRanks(s.cfg.mods); if (!f.length) return true;
+  const p = s.players[pi], must = p.hand.filter((c) => c !== p.blind && !isJoker(c) && f.includes(rankOf(c)));
+  return crib.filter((c) => must.includes(c)).length >= Math.min(discardNeed(s).crib, must.length);
+}
 
 export function defaultCfg() {
   const mods = {};
@@ -51,6 +62,9 @@ export function cleanCfg(c) {
   if (d.mode === 'nine') for (const k of STANDARD_ONLY) d.mods[k] = false;
   if (d.mods.steal) { d.mods.roulette = false; d.mods.auction = false; } // Crib Steal needs the dealer to own the crib
   if (d.mods.auction) d.mods.roulette = false;
+  if (d.mods.steal) for (const k of ['nineteen', 'back10', 'nullpoint', 'rockcrib']) d.mods[k] = false; // Crib Steal has its own zero rules
+  if (d.mods.lowball) d.mods.rubberband = false;
+  if (d.mods.twocuts) d.mods.doublecut = false;
   return d;
 }
 
@@ -246,7 +260,7 @@ function startHand(s) {
   s.handNo++;
   s.deck = shuffle(mkDeck(s.cfg.mods.jokers, s.cfg.mods.eightdecks ? 8 : 1));
   s.crib = []; s.cribFrom = []; s.side = [];
-  s.starter = null; s.starter2 = null; s.show = null; s.ready = []; s.peg = null;
+  s.starter = null; s.starter2 = null; s.cut2 = null; s.show = null; s.ready = []; s.peg = null;
   const per = (nine ? 9 : n === 2 ? 6 : 5) - (s.cfg.mods.draft ? 1 : 0);
   for (const p of s.players) {
     p.hand = s.deck.splice(0, per); p.kept = []; p.discarded = false; p.passCard = null; p.bonus = [];
@@ -287,7 +301,16 @@ function startHand(s) {
     log(s, `Magic Number: landing the count on ${s.magic} pegs 3.`);
   }
   if (s.cfg.mods.meteor && s.handNo > 1 && rnd(100) < 35) { meteorStrike(s); if (s.over) return; }
+  if (s.cfg.mods.noregrets && !nine) { log(s, 'No Regrets: the starter is turned up before the discard.'); cutStarter(s); if (s.over) return; }
   nextPre(s, null);
+}
+function cutStarter(s) {
+  s.starter = s.deck.shift();
+  if (s.cfg.mods.doublecut) s.starter2 = s.deck.shift();
+  if (s.cfg.mods.twocuts) s.cut2 = s.deck.shift();
+  heels(s, s.starter);
+  if (!s.over) heels(s, s.starter2);
+  if (!s.over) heels(s, s.cut2);
 }
 
 // The steps before discarding, in order. Each is skipped unless its variant is on.
@@ -574,6 +597,7 @@ function addScore(s, pi, pts, why) {
   const p = s.players[pi];
   if (pts < 0 && s.event === 'mercy') { log(s, `Mercy Rule: ${p.name} is spared ${-pts} (${why}).`); return; }
   if (s.hot === pi) { pts *= 2; why += ', hot seat doubled'; }
+  if (s.cfg.mods.stinkhole && pts > 0 && s.phase === 'peg' && p.score === s.cfg.target - 1) { log(s, `${p.name} is in the stinkhole and cannot peg out (${why}).`); return; }
   let ns = Math.max(0, p.score + pts);
   log(s, `${p.name} ${pts > 0 ? '+' : ''}${pts} (${why})`);
   if (s.cfg.mods.springs && ns > 0 && ns < s.cfg.target) {
@@ -588,6 +612,10 @@ function addScore(s, pi, pts, why) {
       const min = Math.min(...s.players.map((x) => x.score));
       s.winners = s.players.map((x, i) => (x.score === min ? i : -1)).filter((i) => i >= 0);
       log(s, `${p.name} reached ${s.cfg.target}. Lowball: lowest score wins.`);
+    } else if (s.cfg.mods.rubberband && !s.players.some((x, i) => i !== pi && x.score >= s.cfg.target - 10)) {
+      const max = Math.max(...s.players.filter((x, i) => i !== pi).map((x) => x.score));
+      s.winners = s.players.map((x, i) => (i !== pi && x.score === max ? i : -1)).filter((i) => i >= 0);
+      log(s, `Rubber Band: ${p.name} pegged out with nobody within 10 holes, and loses.`);
     } else {
       s.winners = [pi];
       log(s, `${p.name} wins!`);
@@ -596,7 +624,10 @@ function addScore(s, pi, pts, why) {
 }
 
 function heels(s, card) {
-  if (card && rankOf(card) === 11) addScore(s, s.dealer, 2, 'his heels');
+  if (!card || rankOf(card) !== 11) return;
+  const one = s.cfg.mods.oneeyed && (card.startsWith('JS') || card.startsWith('JH'));
+  if (s.cfg.mods.rockcrib) addScore(s, s.dealer, one ? -3 : -2, 'jack starter, Rock the Crib');
+  else addScore(s, s.dealer, one ? 3 : 2, one ? 'one-eyed jack starter' : 'his heels');
 }
 
 export function applyDiscard(s, pi, crib, side) {
@@ -608,6 +639,7 @@ export function applyDiscard(s, pi, crib, side) {
   const all = crib.concat(need.side ? [side] : []);
   if (crib.length !== need.crib) return `Choose ${need.crib} card(s) for the crib.`;
   if (new Set(all).size !== all.length || all.some((c) => !p.hand.includes(c) || c === p.blind)) return 'Invalid cards.';
+  if (!tossOk(s, pi, crib)) return `Your ${forcedRanks(s.cfg.mods).join('s, ')}s must go to the crib.`;
   p.hand = p.hand.filter((c) => !all.includes(c));
   p.discarded = true;
   s.crib.push(...crib);
@@ -625,10 +657,7 @@ export function applyDiscard(s, pi, crib, side) {
       s.phase = 'pick';
       log(s, `${s.players[s.dealer].name} picks the starter from the side cards.`);
     } else {
-      s.starter = s.deck.shift();
-      if (s.cfg.mods.doublecut) s.starter2 = s.deck.shift();
-      heels(s, s.starter);
-      if (!s.over) heels(s, s.starter2);
+      if (!s.starter) cutStarter(s);
       if (!s.over) startPeg(s);
     }
   }
@@ -708,7 +737,7 @@ function pegPoints(s, e) {
     let k = 1;
     while (q.length - 1 - k >= 0 && q[q.length - 1 - k].rank === e.rank) k++;
     if (k >= 2) out.push([k === 2 ? 'pair' : `${k} of a kind`, k * (k - 1) * (s.cfg.mods.doublepairs ? 2 : 1)]);
-    for (let len = q.length; len >= 3; len--) {
+    for (let len = s.cfg.mods.threeruns ? Math.min(3, q.length) : q.length; len >= 3; len--) {
       const rs = q.slice(q.length - len).map((x) => x.rank);
       if (rs.some((x) => x === null) || new Set(rs).size !== len) continue;
       if (Math.max(...rs) - Math.min(...rs) === len - 1) { out.push([`run of ${len}`, len]); break; }
@@ -767,6 +796,7 @@ export function applyPlay(s, pi, card) {
   }
   if (m.snap && pts.some((x) => /pair|of a kind/.test(x[0]))) s.snap = true;
   if (s.event === 'jackpot' && !s.eventUsed && pts.some((x) => /pair|of a kind/.test(x[0]))) { pts.push(['jackpot', 5]); s.eventUsed = true; }
+  if (m.gopoints && pg.passed.some((q) => q !== pi)) pts.push(['played after a go', 1]);
   if (s.boss === 'wall') pts.length = 0; // Boss: nothing pegs for cards played
   const dbl = s.event === 'doublepeg' ? 2 : 1;
   const total = pts.reduce((a, x) => a + x[1], 0) * dbl;
@@ -1028,6 +1058,14 @@ function baseScores(s, hideMystery) {
     const add = (label, v) => { if (v) { r.parts.push([label, v]); r.total += v; } };
     const part = (name) => r.parts.filter((x) => x[0] === name).reduce((a, x) => a + x[1], 0);
     const base = { Fifteens: part('Fifteens'), Pairs: part('Pairs'), Runs: part('Runs'), Flush: part('Flush') + part('Trump flush') };
+    if (m.threeruns && base.Runs) {
+      // Three-runs: only runs of three count, and each separate run of three scores.
+      const rc = new Array(16).fill(0);
+      for (const c of real.concat(r.starter && !isJoker(r.starter) ? [r.starter] : [], r.wild || [])) rc[rankOf(c)]++;
+      let tr = 0; for (let q = 1; q <= 11; q++) tr += 3 * rc[q] * rc[q + 1] * rc[q + 2];
+      add('Three-runs only', tr - base.Runs); base.Runs = tr;
+    }
+    if (s.cut2 && !isJoker(s.cut2) && cards.some((c) => c !== s.cut2 && rankOf(c) === 11 && suitOf(c) === suitOf(s.cut2))) add('Nobs, second starter', 1);
     r.base = base;
     if (s.enh) add('Bonus cards', 2 * cards.filter((c) => s.enh[c] === 'bonus').length);
     if (!crib && pi != null) {
@@ -1055,19 +1093,19 @@ function baseScores(s, hideMystery) {
   };
   const order = [];
   for (let i = 1; i <= n; i++) order.push((s.dealer + i) % n);
-  const res = {};
+  const res = {}, c2 = s.cut2 ? [s.cut2] : []; // Two Cut Cards: the second starter counts for every hand and the crib
   for (const p of order) {
     const myst = !hideMystery && s.players[p].mystery ? [s.players[p].mystery] : [];
-    const my = (s.players[p].bonus || []).concat(myst); // whacked cards are known; the mystery card is not
-    const hc = s.players[p].kept.concat(my);
+    const my = (s.players[p].bonus || []).concat(myst).concat(c2); // whacked cards are known; the mystery card is not
+    const hc0 = s.players[p].kept.concat((s.players[p].bonus || []).concat(myst)), hc = hc0.concat(c2);
     res[p] = sc(hc, false, s.cutPick && s.cutPick[p], my.length);
-    res[p].cards = hc; res[p].mystery = myst[0] || null; res[p].bonus = (s.players[p].bonus || []).slice();
+    res[p].cards = hc0; res[p].mystery = myst[0] || null; res[p].bonus = (s.players[p].bonus || []).slice();
     extra(res[p], hc, false, p);
-    const k = s.poison ? hc.filter((c) => rankOf(c) === s.poison).length : 0;
+    const k = s.poison ? hc0.filter((c) => rankOf(c) === s.poison).length : 0;
     if (k) { res[p].parts.push(['Poison', -3 * k]); res[p].total -= 3 * k; }
   }
-  const cr = sc(s.crib, true);
-  extra(cr, s.crib, true, null);
+  const cr = sc(s.crib.concat(c2), true, null, c2.length);
+  extra(cr, s.crib.concat(c2), true, null);
   if (s.event === 'delight' && cr.total > 0) { cr.parts.push(['Dealer’s Delight, doubled', cr.total]); cr.total *= 2; }
   return { order, res, cr };
 }
@@ -1143,6 +1181,11 @@ function doShow(s) {
   };
   s.phase = 'show';
   const D = s.dealer, C = cr.total, name = (i) => s.players[i].name;
+  const zeroPen = (p, what) => {
+    if (m.nineteen) { notes.push(`${name(p)}'s ${what} scored 0: back 19.`); addScore(s, p, -19, `nineteen, empty ${what}`); }
+    if (m.back10 && !s.over) { notes.push(`${name(p)}'s ${what} scored 0: back 10.`); addScore(s, p, -10, `back 10, empty ${what}`); }
+    if (m.nullpoint) for (const q of order) if (q !== p && !s.over) addScore(s, q, 1, `${name(p)}'s empty ${what}`);
+  };
   const owner = m.roulette ? rnd(n) : s.cribOwner != null ? s.cribOwner : D;
   s.show.crib.owner = owner;
   if (m.roulette) notes.push(`Crib Roulette: the crib goes to ${name(owner)}.`);
@@ -1162,8 +1205,10 @@ function doShow(s) {
   }
   for (const p of order) {
     // In a sudden end the non-dealers still peg this hand; the dealer has 0 anyway.
+    if (m.blackhole && inHole(s.players[p].score)) { notes.push(`${name(p)} is in a black hole and cannot count a hand.`); log(s, notes[notes.length - 1]); continue; }
     addScore(s, p, res[p].total, 'hand');
     if (s.over) return;
+    if (res[p].total === 0) { zeroPen(p, 'hand'); if (s.over) return; }
     if (m.slots && res[p].total >= 12) { spinSlot(s, p, `a hand of ${res[p].total}`); if (s.over) return; }
   }
   const ladies = m.blacklady ? s.crib.filter((c) => c.startsWith('QS')).length : 0;
@@ -1173,7 +1218,13 @@ function doShow(s) {
     if (s.over) return;
   }
   if (hasPerk(s, owner, 'cribshark') && C > 0) { addScore(s, owner, 3, 'Crib Shark'); if (s.over) return; }
-  if (!steal) { addScore(s, owner, C, 'crib'); return; }
+  if (!steal) {
+    if (m.blackhole && inHole(s.players[owner].score)) { notes.push(`${name(owner)} is in a black hole and cannot count the crib.`); return; }
+    if (C === 0) { zeroPen(owner, 'crib'); if (s.over) return; }
+    if (m.rockcrib) { notes.push(`Rock the Crib: the crib counts against ${name(owner)}.`); addScore(s, owner, -C, 'crib, Rock the Crib'); }
+    else addScore(s, owner, C, 'crib');
+    return;
+  }
   if (D0 && C === 0) {
     s.over = true; s.sudden = true; s.phase = 'over';
     const nd = order.filter((p) => p !== D);
@@ -1257,7 +1308,7 @@ export function viewFor(s, pi) {
     needPass: s.phase === 'pass' && !!me && !me.passCard,
     cribCount: s.crib.length,
     openCrib: s.cfg.mods.open && s.phase !== 'discard' && s.phase !== 'pass' ? s.cribFrom : null,
-    starter: hideStarter ? null : s.starter, starter2: hideStarter ? null : s.starter2, blackout: hideStarter,
+    starter: hideStarter ? null : s.starter, starter2: hideStarter ? null : s.starter2, cut2: hideStarter ? null : s.cut2 || null, blackout: hideStarter,
     mystery: !!(me && me.mystery),
     side: s.phase === 'pick' && pi === s.dealer ? s.side : null,
     sideCount: s.side.length,
@@ -1318,7 +1369,7 @@ function keepValue(cards, o, poison) {
 
 export function botDiscard(s, pi) {
   const p = s.players[pi], need = discardNeed(s), nine = s.cfg.mode === 'nine';
-  const sign = s.cfg.mods.roulette ? 0 : pi === (s.cribOwner != null ? s.cribOwner : s.dealer) ? 1 : -1;
+  const sign = (s.cfg.mods.roulette ? 0 : pi === (s.cribOwner != null ? s.cribOwner : s.dealer) ? 1 : -1) * (s.cfg.mods.rockcrib ? -1 : 1);
   const o = { crib: false, fivePlus: nine, trump: false, poker: s.cfg.mods.poker };
   const out = need.crib + need.side;
   let best = null;
@@ -1326,11 +1377,13 @@ export function botDiscard(s, pi) {
     const kept = p.hand.filter((c) => !d.includes(c));
     const kv = keepValue(kept, o, s.poison);
     if (!need.side) {
+      if (!tossOk(s, pi, d)) continue;
       const v = kv + sign * cribHeur(d) + rnd(100) / 1000;
       if (!best || v > best.v) best = { v, crib: d, side: undefined };
     } else {
       for (const sd of d) {
         const crib = d.filter((c) => c !== sd);
+        if (!tossOk(s, pi, crib)) continue;
         let v = kv + sign * cribHeur(crib) + rnd(100) / 1000;
         if (sign > 0 && !isJoker(sd)) v += 0.3 * (core(kept.filter((c) => !isJoker(c)), sd, o).total - core(kept.filter((c) => !isJoker(c)), null, o).total);
         if (!best || v > best.v) best = { v, crib, side: sd };
