@@ -236,6 +236,7 @@ const MODS = [
   ['drawcrib', 'Draw Cribbage', 'Before the crib is made, each player may swap any of their cards for new ones from the deck, keeping at least one.', true],
   ['superspeed', 'Super Speed Crib', 'Standard mode. 10 cards each. Split them into a 4-card playing hand, a 4-card speed crib of your own that scores at the show, and 2 cards for the crib.', true],
   ['choosecut', 'Choose a Cut Card', '2 players. After the discard, each player gives the other one card. That card is the starter for the hand of the player who receives it. The deck starter still counts for the crib and the play.', true],
+  ['jokerzero', 'Zero Jokers', 'Two jokers join the deck and count as zero. They add nothing to the count, pair with each other, make runs of joker-ace-2, and double every fifteen they sit beside. They have no suit. Turns off Jokers Wild.'],
   ['mystery', 'Mystery Card', 'Everyone is dealt one extra card face down. Nobody sees it, and it is not played. At the show it is turned over and counted as part of your hand.'],
   ['poison', 'Poison Rank', 'Each hand one rank is poison. Every card of that rank in your hand at the show costs 3. Poison cards in the crib cost nothing.'],
 ];
@@ -676,7 +677,7 @@ function tableHtml() {
 // Apply the change locally straight away, so a second quick change builds on it instead of on stale options.
 let randN = 5;
 // Pairs that cannot both be on (the server switches one off), so the random pick avoids them.
-const CLASH = [['steal', 'roulette'], ['steal', 'auction'], ['steal', 'nineteen'], ['steal', 'back10'], ['steal', 'nullpoint'], ['steal', 'rockcrib'], ['auction', 'roulette'], ['lowball', 'rubberband'], ['twocuts', 'doublecut'], ['pickcrib', 'speedo'], ['superspeed', 'speedcrib'], ['superspeed', 'pickcrib'], ['superspeed', 'speedo']];
+const CLASH = [['steal', 'roulette'], ['steal', 'auction'], ['steal', 'nineteen'], ['steal', 'back10'], ['steal', 'nullpoint'], ['steal', 'rockcrib'], ['auction', 'roulette'], ['lowball', 'rubberband'], ['twocuts', 'doublecut'], ['pickcrib', 'speedo'], ['superspeed', 'speedcrib'], ['superspeed', 'pickcrib'], ['superspeed', 'speedo'], ['jokerzero', 'jokers']];
 function randomMods(count) {
   const cfg = S.cfg, seats = S.seats.length, on = [];
   const noCrib = ['steal', 'auction', 'roulette', 'open', 'tossfives', 'seveneights', 'rockcrib', 'pickcrib', 'speedo'];

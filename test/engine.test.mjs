@@ -565,7 +565,7 @@ for (const n of [2, 3, 4]) {
   assert.equal(bossHands, 3); assert.equal(Object.keys(BOSSES).length, 6); assert.equal(Object.keys(ENHANCE).length, 4);
 }
 // Removed variants cannot be switched on any more
-{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 75); }
+{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 76); }
 // ---- Eight Decks ----
 {
   const d = mkDeck(true, 8); assert.equal(d.length, 418); assert.equal(new Set(d).size, 418); assert.equal(d.filter((c) => c.startsWith('5H')).length, 8);
@@ -645,5 +645,13 @@ for (const n of [2, 3, 4]) {
   for (const i of [0, 1]) { const d = botDiscard(g, i); applyDiscard(g, i, d.crib, d.side); } assert.equal(g.phase, 'gift');
   const a = g.players[0].hand[0], b = g.players[1].hand[0]; applyGift(g, 0, a); assert.equal(g.phase, 'gift'); applyGift(g, 1, b);
   assert.equal(g.phase, 'peg'); assert.equal(g.gift[0], b); assert.equal(g.gift[1], a); assert.equal(g.players[0].kept.length, 3); assert.equal(previewFor(g, 0).starter, b);
+}
+{ // Zero Jokers
+  assert.equal(scoreShow(['X1', 'AS', '2D', 'KC'], '5H', { jokerZero: true }).total, 7); // fifteen twice (4) + run joker-A-2 (3)
+  assert.equal(scoreShow(['X1', 'X2', '5S', 'TD'], '9C', { jokerZero: true }).total, 10); // pair of jokers (2) + fifteen four ways (8)
+  assert.equal(core(['AS', '2D', '3C', 'KC'], '5H', {}).total, 3 + 2 + 2); // real cards unchanged: run, K+5, 2+3+K
+  const c = cleanCfg({ mode: 'standard', target: 121, mods: { jokers: true, jokerzero: true } }); assert.equal(c.mods.jokers, false);
+  const g = pegGame({ jokerzero: true }, ['X1 2D 5H 6C', 'AS KD 9C 8C']); applyPlay(g, 0, '2D'); applyPlay(g, 1, 'AS'); applyPlay(g, 0, 'X1'); assert.equal(g.peg.count, 3); assert.equal(g.players[0].score, 23);
+  const n = newGame(c, setupSeats(2)); assert.equal(n.deck.length + 12 + (n.starter ? 1 : 0), 54);
 }
 console.log('all tests passed');

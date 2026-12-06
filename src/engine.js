@@ -39,7 +39,7 @@ export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'sprin
   // Variants other people have published (pagat.com, Wikipedia, cribbage-online.net, cribbagecorner.com)
   'tossfives', 'seveneights', 'nineteen', 'back10', 'nullpoint', 'threeruns', 'noregrets', 'blackhole',
   'rubberband', 'stinkhole', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts',
-  'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib', 'superspeed', 'choosecut'];
+  'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib', 'superspeed', 'choosecut', 'jokerzero'];
 export const MODE_KEYS = ['standard', 'nine', 'five', 'seven', 'shotgun'];
 export const TARGETS = [31, 61, 121, 181, 241];
 export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts', 'noregrets', 'twocuts', 'threecut', 'pickcrib', 'speedo', 'speedcrib', 'drawcrib', 'superspeed', 'choosecut']; // not in nine-card
@@ -71,6 +71,7 @@ export function cleanCfg(c) {
   // Shotgun has no crib, so nothing that needs one.
   if (d.mode === 'shotgun') for (const k of ['steal', 'auction', 'roulette', 'open', 'tossfives', 'seveneights', 'rockcrib', 'pickcrib', 'speedo']) d.mods[k] = false;
   if (d.mods.pickcrib) d.mods.speedo = false;
+  if (d.mods.jokerzero) d.mods.jokers = false; // the two jokers are zeros instead of wild
   if (d.mode !== 'standard') d.mods.superspeed = false;
   if (d.mods.superspeed) for (const k of ['speedcrib', 'pickcrib', 'speedo']) d.mods[k] = false;
   if (d.mode === 'five' || d.mode === 'shotgun') d.mods.choosecut = false;
@@ -94,10 +95,10 @@ export function core(cards, starter, o) {
   const rc = new Array(15).fill(0);
   for (const c of all) rc[rankOf(c)]++;
   let pr = 0;
-  for (let r = 1; r <= 13; r++) pr += rc[r] * (rc[r] - 1);
+  for (let r = 0; r <= 13; r++) pr += rc[r] * (rc[r] - 1); // rank 0 is a Zero Joker
   add('Pairs', pr);
 
-  let runs = 0, r = 1;
+  let runs = 0, r = 0;
   while (r <= 13) {
     if (!rc[r]) { r++; continue; }
     let len = 0, prod = 1;
@@ -204,7 +205,7 @@ export function scoreShow(cards, starter, o) {
   const idx = [];
   arr.forEach((c, i) => { if (isJoker(c)) idx.push(i); });
   const sj = !!starter && isJoker(starter);
-  if (!idx.length && !sj) return core(arr, starter, o);
+  if (o.jokerZero || (!idx.length && !sj)) return core(arr, starter, o); // Zero Jokers are scored as they are
   const hn = arr.length, n = hn + (starter ? 1 : 0);
   const R = new Int32Array(n), S = new Int32Array(n);
   const all = starter ? arr.concat(starter) : arr;
@@ -288,7 +289,7 @@ function fiveStop(s) { if (s.cfg.mode === 'five') for (const p of s.players) p.h
 function startHand(s) {
   const n = s.players.length, md = s.cfg.mode, nine = md === 'nine';
   s.handNo++; s.vote = null; s.cutDone = false; s.gift = null; s.giftPick = null;
-  s.deck = shuffle(mkDeck(s.cfg.mods.jokers, s.cfg.mods.eightdecks ? 8 : 1));
+  s.deck = shuffle(mkDeck(s.cfg.mods.jokers || s.cfg.mods.jokerzero, s.cfg.mods.eightdecks ? 8 : 1));
   s.crib = []; s.cribFrom = []; s.side = [];
   s.starter = null; s.starter2 = null; s.cut2 = null; s.show = null; s.ready = []; s.peg = null;
   const per = (nine ? 9 : md === 'seven' ? 7 : md === 'shotgun' ? 4 : md === 'five' ? 5 : s.cfg.mods.superspeed ? 10 : n === 2 ? 6 : 5) - (s.cfg.mods.draft ? 1 : 0);
@@ -807,6 +808,7 @@ function cardPeg(s, c) {
     }
     return { rank: r, val: s.cfg.mods.ghost && r >= 11 ? 0 : valOf(c) };
   }
+  if (s.cfg.mods.jokerzero) return { rank: 0, val: 0 }; // Zero Jokers: count nothing, pair each other, run 0-A-2
   // A joker becomes whichever rank scores the most right now. Ties go to the higher value.
   // If no rank scores, it counts 0 and has no rank.
   const pg = s.peg;
@@ -901,7 +903,8 @@ export function applyPlay(s, pi, card) {
   }
   p.hand = p.hand.filter((c) => c !== card);
   if (wasBlind) { p.blind = null; log(s, `${p.name} plays the blind card.`); }
-  if (isJoker(card)) log(s, cp.rank ? `${p.name}'s joker counts as ${cp.rank === 1 ? 'an' : 'a'} ${RANK_NAMES[cp.rank]}.` : `${p.name}'s joker scores nothing and counts 0.`);
+  if (isJoker(card) && m.jokerzero) log(s, `${p.name} plays a zero joker.`);
+  else if (isJoker(card)) log(s, cp.rank ? `${p.name}'s joker counts as ${cp.rank === 1 ? 'an' : 'a'} ${RANK_NAMES[cp.rank]}.` : `${p.name}'s joker scores nothing and counts 0.`);
   const e = { p: pi, card, rank: cp.rank, val: cp.val };
   pg.seq.push(e); pg.table.push({ p: pi, card }); pg.count += cp.val;
   const pts = pegPoints(s, e);
@@ -1161,7 +1164,7 @@ function baseScores(s, hideMystery) {
   const sc = (cards, crib, forced, extraN) => {
     let best = null;
     for (const st of forced ? [forced] : starters) {
-      const r = scoreShow(cards, st, { crib, fivePlus: nine, trump: m.trump, poker: m.poker, extra: extraN || 0, flushMin: s.cfg.mode === 'five' && s.players.length === 2 && !crib ? 3 : 4 });
+      const r = scoreShow(cards, st, { crib, fivePlus: nine, trump: m.trump, poker: m.poker, extra: extraN || 0, jokerZero: m.jokerzero, flushMin: s.cfg.mode === 'five' && s.players.length === 2 && !crib ? 3 : 4 });
       r.starter = st;
       if (!best || r.total > best.total) best = r;
     }
@@ -1184,8 +1187,8 @@ function baseScores(s, hideMystery) {
     if (m.threeruns && base.Runs) {
       // Three-runs: only runs of three count, and each separate run of three scores.
       const rc = new Array(16).fill(0);
-      for (const c of real.concat(r.starter && !isJoker(r.starter) ? [r.starter] : [], r.wild || [])) rc[rankOf(c)]++;
-      let tr = 0; for (let q = 1; q <= 11; q++) tr += 3 * rc[q] * rc[q + 1] * rc[q + 2];
+      for (const c of real.concat(r.starter && !isJoker(r.starter) ? [r.starter] : [], r.wild || [], m.jokerzero ? cards.filter(isJoker).concat(r.starter && isJoker(r.starter) ? [r.starter] : []) : [])) rc[rankOf(c)]++;
+      let tr = 0; for (let q = 0; q <= 11; q++) tr += 3 * rc[q] * rc[q + 1] * rc[q + 2];
       add('Three-runs only', tr - base.Runs); base.Runs = tr;
     }
     if (s.cut2 && !isJoker(s.cut2) && cards.some((c) => c !== s.cut2 && rankOf(c) === 11 && suitOf(c) === suitOf(s.cut2))) add('Nobs, second starter', 1);
