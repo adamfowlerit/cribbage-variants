@@ -36,7 +36,10 @@ button:disabled{opacity:.45;cursor:default}
 .scores{display:grid;gap:6px}
 .sc{display:grid;grid-template-columns:minmax(90px,1.1fr) 3fr auto;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.2);border:1px solid transparent}
 .sc.act{border-color:var(--gold)}
-.sc .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc .nm{display:flex;flex-wrap:wrap;align-items:center;gap:3px 5px;min-width:0}
+.sc .nm .dot{margin-right:0}
+.sc .nm .sub{flex-basis:100%}
+@media (max-width:520px){.sc{grid-template-columns:minmax(120px,1.6fr) 2fr auto}}
 .gap{font:600 .78rem system-ui,sans-serif;margin-left:6px;padding:1px 5px;border-radius:99px;white-space:nowrap}
 .gap.up{color:#8ee07a;border:1px solid #8ee07a}.gap.dn{color:#ff8f8f;border:1px solid #ff8f8f}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;border:1px solid #fff}
@@ -44,10 +47,18 @@ button:disabled{opacity:.45;cursor:default}
 .bar i{display:block;height:100%;background:var(--gold);border-radius:99px;transition:width .4s}
 .num{font:700 1.05rem ui-monospace,Menlo,Consolas,monospace;min-width:3ch;text-align:right}
 .cards{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end}
-.card{position:relative;width:clamp(44px,12.5vw,68px);aspect-ratio:5/7;border-radius:8px;background:var(--card);color:var(--black);border:1px solid #cfc8b4;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;box-shadow:0 2px 5px rgba(0,0,0,.35);line-height:1;flex:none}
+.card{position:relative;width:clamp(46px,13vw,70px);aspect-ratio:5/7;border-radius:8px;background:linear-gradient(160deg,#fffdf6 0%,#f4eedc 100%);color:var(--black);border:1px solid #bfb69c;overflow:hidden;transition:transform .12s ease,box-shadow .12s ease;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;box-shadow:0 2px 5px rgba(0,0,0,.35);line-height:1;flex:none}
 .card .r{font-size:clamp(1rem,4.2vw,1.45rem)}
 .card .s{font-size:clamp(1.1rem,4.6vw,1.6rem)}
 .card.red{color:var(--red)}
+.card .ix{position:absolute;top:3px;left:4px;display:flex;flex-direction:column;align-items:center;font-size:clamp(.72rem,3vw,.95rem);line-height:.92;font-weight:800}
+.card .ix i{font-style:normal;font-size:.82em;font-weight:400}
+.card .ix.b{top:auto;left:auto;bottom:3px;right:4px;transform:rotate(180deg)}
+.card .pip{font-size:clamp(1.35rem,5.6vw,2.1rem);font-weight:400}
+.card.face .pip{font:800 clamp(1rem,4.2vw,1.5rem) Georgia,'Times New Roman',serif;border:1.5px solid currentColor;border-radius:5px;padding:.14em .3em;background:rgba(0,0,0,.05)}
+.card.sm .ix{font-size:.72rem;top:2px;left:3px}.card.sm .ix.b{display:none}.card.sm .pip{font-size:1.1rem;margin-top:.45em}.card.sm.face .pip{font-size:.8rem;border-width:1px}
+button.card:not(:disabled):hover{box-shadow:0 5px 10px rgba(0,0,0,.45)}
+button.card:not(:disabled):active{transform:translateY(-3px)}
 .card.jk{color:#6b3fa0}
 .card.jk .r{font-size:.62rem;letter-spacing:.05em}
 .card .enh{position:absolute;top:2px;right:2px;font:800 .5rem system-ui,sans-serif;padding:1px 3px;border-radius:4px;color:#fff;letter-spacing:.02em}
@@ -63,7 +74,7 @@ button:disabled{opacity:.45;cursor:default}
 .card.can{outline:2px solid var(--gold)}
 .card .bd{position:absolute;top:-9px;left:50%;transform:translateX(-50%);font-size:.6rem;background:var(--gold);color:#2b2100;border-radius:4px;padding:1px 4px;white-space:nowrap}
 .card .who{position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);font-size:.6rem;background:#0b2a17;color:var(--ink);border-radius:4px;padding:1px 4px;white-space:nowrap;max-width:60px;overflow:hidden;text-overflow:ellipsis;font-weight:500}
-.back{background:repeating-linear-gradient(45deg,#7a1f2b,#7a1f2b 5px,#8f2a37 5px,#8f2a37 10px);border-color:#5c1620}
+.back{background-color:#7a1f2b;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.1) 0 2px,transparent 2px 7px),repeating-linear-gradient(-45deg,rgba(255,255,255,.1) 0 2px,transparent 2px 7px);border-color:#5c1620;box-shadow:inset 0 0 0 2px #fbf8ef,inset 0 0 0 3px #5c1620,0 2px 5px rgba(0,0,0,.35)}
 .mid{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start}
 .count{font:700 2rem/1 ui-monospace,Menlo,Consolas,monospace;color:var(--gold)}
 .prompt{font-weight:600;font-size:1.05rem;padding:8px 0}
@@ -278,9 +289,10 @@ function setConn(t) { const c = $('conn'); if (c) c.textContent = t; }
 function cardHtml(c, cls = '', extra = '', attrs = '') {
   if (c === '??') return `<button class="card back blind ${cls}" data-c="??" ${attrs} aria-label="Blind card"><span class="r">BLIND</span>${extra}</button>`;
   if (ENH[c]) extra += `<span class="enh e-${ENH[c]}">${ENHLABEL[ENH[c]] || ''}</span>`;
-  if (c[0] === 'X') return `<button class="card jk ${cls}" data-c="${c}" ${attrs}><span class="s">★</span><span class="r">JOKER</span>${extra}</button>`;
+  if (c[0] === 'X') return `<button class="card jk ${cls}" data-c="${c}" data-fl="c${c}" ${attrs}><span class="s">★</span><span class="r">JOKER</span>${extra}</button>`;
   const r = c[0] === 'T' ? '10' : c[0], red = c[1] === 'H' || c[1] === 'D';
-  return `<button class="card ${red ? 'red' : ''} ${cls}" data-c="${c}" ${attrs} aria-label="${r} of ${{ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' }[c[1]]}"><span class="r">${r}</span><span class="s">${SUIT[c[1]]}</span>${extra}</button>`;
+  const face = 'JQK'.includes(c[0]), ix = `${r}<i>${SUIT[c[1]]}</i>`;
+  return `<button class="card ${red ? 'red' : ''} ${face ? 'face' : ''} ${cls}" data-c="${c}" data-fl="c${c}" ${attrs} aria-label="${r} of ${{ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' }[c[1]]}"><span class="ix">${ix}</span><span class="pip">${face ? r : SUIT[c[1]]}</span><span class="ix b">${ix}</span>${extra}</button>`;
 }
 const cardText = (c) => (c === '??' ? 'Blind card' : c[0] === 'X' ? 'Joker' : (c[0] === 'T' ? '10' : c[0]) + SUIT[c[1]]);
 const backHtml = (n) => Array.from({ length: n }, () => '<span class="card sm back"></span>').join('');
@@ -437,6 +449,35 @@ function updateSnap() {
 $('snapbtn').addEventListener('click', () => send({ t: 'snap' }));
 $('critter').addEventListener('click', () => { if (critterId) { send({ t: 'catch', id: critterId }); $('critter').hidden = true; } });
 
+// Animation: remember where every tagged element was, redraw, then slide each from its old place to its new one.
+function snapFl() {
+  const m = new Map();
+  document.querySelectorAll('#app [data-fl]').forEach((el) => { const k = el.dataset.fl; m.set(k, m.has(k) ? null : { r: el.getBoundingClientRect(), t: el.textContent }); });
+  return m;
+}
+function flipFl(before) {
+  if (!before.size || !window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const seen = new Set();
+  let fresh = 0;
+  document.querySelectorAll('#app [data-fl]').forEach((el) => {
+    const k = el.dataset.fl;
+    if (seen.has(k) || !el.animate) return;
+    seen.add(k);
+    const a = before.get(k);
+    if (a === null) return; // the same card was on screen twice
+    if (a === undefined) {
+      if (k[0] === 'c') el.animate([{ opacity: 0, transform: 'translateY(-18px) scale(.85)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: Math.min(fresh++, 9) * 35, easing: 'ease-out', fill: 'backwards' });
+      return;
+    }
+    if (k[0] === 's') { if (a.t !== el.textContent) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.5)', color: '#f2c14e' }, { transform: 'scale(1)' }], { duration: 520, easing: 'ease-out' }); return; }
+    const b = el.getBoundingClientRect();
+    let dx = a.r.left - b.left, dy = a.r.top - b.top;
+    if (Math.abs(dx) + Math.abs(dy) < 2) return;
+    const svg = el.ownerSVGElement;
+    if (svg) { const sc = svg.viewBox.baseVal.width / (svg.getBoundingClientRect().width || 1); dx *= sc; dy *= sc; }
+    el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'translate(0,0)' }], { duration: svg ? 650 : 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  });
+}
 function render() {
   updateCritter();
   updateSnap();
@@ -447,7 +488,9 @@ function render() {
   clockEnd = S && S.game && S.clockMs != null ? performance.now() + S.clockMs : null;
   const app = $('app');
   if (!code || !S) return (app.innerHTML = homeHtml());
+  const before = snapFl();
   app.innerHTML = S.game ? tableHtml() : lobbyHtml();
+  flipFl(before);
   const lg = $('log'); if (lg) lg.scrollTop = lg.scrollHeight; // keep the newest log lines in view
 }
 
@@ -488,42 +531,48 @@ function ringGaps(score, target) {
 const PCOL = ['#ff6b4a', '#4fb3ff', '#ffd23f', '#8ee07a'];
 // Pegging board: rows of 30 holes, one lane per player, front peg on the score and back peg on the previous score.
 function boardHtml(g) {
-  const n = g.players.length, T = g.cfg.target, rows = (T - 1) / 30;
-  const left = 36, sp = 19, gap5 = 4, lane = 10, rowGap = 18, top = 16;
-  const rowH = n * lane, H = top + 8 + rows * rowH + (rows - 1) * rowGap;
+  const n = g.players.length, T = g.cfg.target;
+  // Phones get 15 holes a row (twice the size) for games to 121 or less; otherwise 30 a row.
+  const PER = window.innerWidth < 560 && T <= 121 ? 15 : 30, rows = (T - 1) / PER;
+  const left = 36, sp = 19, gap5 = 4, lane = 13, rowGap = 20, top = 18;
   const hx = (i) => left + (i - 1) * sp + Math.floor((i - 1) / 5) * gap5;
+  const W = hx(PER) + 30, rowH = n * lane, H = top + 8 + rows * rowH + (rows - 1) * rowGap;
   // The track snakes: even rows run left to right, odd rows right to left.
-  const sx = (r, i) => hx(r % 2 ? 31 - i : i);
+  const sx = (r, i) => hx(r % 2 ? PER + 1 - i : i);
   const ly = (row, li) => top + row * (rowH + rowGap) + li * lane + lane / 2;
-  const startX = left - 17;
+  const startX = left - 17, endX = (rows - 1) % 2 ? startX : hx(PER) + 17;
   const pos = (score, li) => {
     if (score <= 0) return [startX, ly(0, li)];
-    if (score >= T) return [startX, ly(rows - 1, li)];
-    const r = Math.floor((score - 1) / 30);
-    return [sx(r, ((score - 1) % 30) + 1), ly(r, li)];
+    if (score >= T) return [endX, ly(rows - 1, li)];
+    const r = Math.floor((score - 1) / PER);
+    return [sx(r, ((score - 1) % PER) + 1), ly(r, li)];
   };
-  let o = `<rect x="1" y="1" width="638" height="${H - 2}" rx="10" fill="#5a3d22" stroke="#8a6238" stroke-width="2"/>`;
+  let o = `<defs><linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a5230"/><stop offset=".5" stop-color="#5f3f22"/><stop offset="1" stop-color="#6d4829"/></linearGradient></defs><rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="12" fill="url(#wood)" stroke="#a37845" stroke-width="2"/>`;
+  for (let y = 9; y < H - 4; y += 7) o += `<path d="M10 ${y} C ${W / 4} ${y - 3}, ${W / 2} ${y + 3}, ${W - 10} ${y - 1}" fill="none" stroke="rgba(0,0,0,.09)" stroke-width="1"/>`;
   for (let r = 0; r < rows; r++) {
     const rt = top + r * (rowH + rowGap), my = rt + rowH / 2;
+    o += `<rect x="${left - 9}" y="${rt - 1}" width="${hx(PER) - left + 18}" height="${rowH + 2}" rx="7" fill="rgba(0,0,0,.2)"/>`;
     // Arrow at the end of the row pointing down to where the next row starts.
-    if (r < rows - 1) { const ax = r % 2 ? startX : 616; o += `<path d="M${ax - 4} ${my - 3} L${ax + 4} ${my - 3} L${ax} ${my + 5} Z" fill="#e9d8bd"/>`; }
-    for (let i = 5; i <= 30; i += 5) o += `<text x="${sx(r, i)}" y="${rt - 4}" font-size="7" fill="#e9d8bd" text-anchor="middle">${r * 30 + i}</text>`;
-    for (let li = 0; li < n; li++) for (let i = 1; i <= 30; i++) {
-      const h = r * 30 + i;
+    if (r < rows - 1) { const ax = r % 2 ? startX : hx(PER) + 16; o += `<path d="M${ax - 4} ${my - 3} L${ax + 4} ${my - 3} L${ax} ${my + 5} Z" fill="#e9d8bd"/>`; }
+    for (let i = 5; i <= PER; i += 5) o += `<text x="${sx(r, i)}" y="${rt - 4}" font-size="8.5" font-weight="600" fill="#f0e2c8" text-anchor="middle">${r * PER + i}</text>`;
+    for (let li = 0; li < n; li++) for (let i = 1; i <= PER; i++) {
+      const h = r * PER + i;
       const ring = (g.cfg.mods.springs ? (h % 11 === 0 ? '#8ee07a' : h % 13 === 0 ? '#ff6b6b' : '') : '') || (g.cfg.mods.blackhole && (h % 30 >= 26 || h % 30 === 0) ? '#b07cff' : '');
-      o += `<circle cx="${sx(r, i)}" cy="${ly(r, li)}" r="2.3" fill="#24160a"${ring ? ` stroke="${ring}" stroke-width="1.4"` : ''}/>`;
+      o += `<circle cx="${sx(r, i)}" cy="${ly(r, li)}" r="3" fill="#1d1107"${ring ? ` stroke="${ring}" stroke-width="1.6"` : ' stroke="rgba(255,255,255,.08)" stroke-width=".6"'}/>`;
     }
   }
-  for (let li = 0; li < n; li++) o += `<circle cx="${startX}" cy="${ly(0, li)}" r="2.3" fill="#24160a"/><circle cx="${startX}" cy="${ly(rows - 1, li)}" r="2.8" fill="#24160a" stroke="#f2c14e" stroke-width="1"/>`;
-  o += `<text x="${startX}" y="${top + (rows - 1) * (rowH + rowGap) - 4}" font-size="7" fill="#f2c14e" text-anchor="middle">${T}</text>`;
-  o += `<text x="${startX}" y="${top - 4}" font-size="7" fill="#e9d8bd" text-anchor="middle">0</text>`;
-  if (g.meteor) { const [mx] = pos(g.meteor, 0), mr = Math.floor((g.meteor - 1) / 30), cy = top + mr * (rowH + rowGap) + rowH / 2; o += `<ellipse cx="${mx}" cy="${cy}" rx="9" ry="${rowH / 2 + 4}" fill="none" stroke="#ff8c1a" stroke-width="2" stroke-dasharray="3 2"/>`; }
+  for (let li = 0; li < n; li++) o += `<circle cx="${startX}" cy="${ly(0, li)}" r="3" fill="#1d1107"/><circle cx="${endX}" cy="${ly(rows - 1, li)}" r="3.4" fill="#1d1107" stroke="#f2c14e" stroke-width="1.2"/>`;
+  o += `<text x="${endX}" y="${top + (rows - 1) * (rowH + rowGap) - 4}" font-size="8.5" font-weight="700" fill="#f2c14e" text-anchor="middle">${T}</text>`;
+  o += `<text x="${startX}" y="${top - 4}" font-size="8.5" font-weight="600" fill="#f0e2c8" text-anchor="middle">0</text>`;
+  if (g.meteor) { const [mx] = pos(g.meteor, 0), mr = Math.floor((g.meteor - 1) / PER), cy = top + mr * (rowH + rowGap) + rowH / 2; o += `<ellipse cx="${mx}" cy="${cy}" rx="9" ry="${rowH / 2 + 4}" fill="none" stroke="#ff8c1a" stroke-width="2" stroke-dasharray="3 2"/>`; }
   g.players.forEach((p, li) => {
     const [bx, by] = pos(p.prev, li), [fx, fy] = pos(p.score, li);
-    if (p.prev !== p.score) o += `<circle cx="${bx}" cy="${by}" r="3.6" fill="${PCOL[li]}" opacity=".5"/>`;
-    o += `<circle cx="${fx}" cy="${fy}" r="4.3" fill="${PCOL[li]}" stroke="#fff" stroke-width="1.2"/>`;
+    // The holes just pegged glow in the player's colour.
+    if (p.score > p.prev && p.score - p.prev <= 60) for (let h = p.prev + 1; h < Math.min(p.score, T); h++) { const [x, y] = pos(h, li); o += `<circle cx="${x}" cy="${y}" r="1.7" fill="${PCOL[li]}" opacity=".75"/>`; }
+    if (p.prev !== p.score) o += `<circle cx="${bx}" cy="${by}" r="4.4" fill="${PCOL[li]}" opacity=".5" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>`;
+    o += `<g data-fl="p${li}"><circle cx="${fx}" cy="${fy + 1}" r="5.4" fill="rgba(0,0,0,.35)"/><circle cx="${fx}" cy="${fy}" r="5.2" fill="${PCOL[li]}" stroke="#fff" stroke-width="1.3"/><circle cx="${fx - 1.6}" cy="${fy - 1.7}" r="1.5" fill="#fff" opacity=".65"/></g>`;
   });
-  return `<svg viewBox="0 0 640 ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Pegging board. ${g.players.map((p) => esc(p.name) + ' ' + p.score).join(', ')}">${o}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Pegging board. ${g.players.map((p) => esc(p.name) + ' ' + p.score).join(', ')}">${o}</svg>`;
 }
 
 function rulesHtml(cfg) {
@@ -542,7 +591,7 @@ function tableHtml() {
   const key = g.handNo + ':' + g.phase;
   if (key !== selKey) { sel = {}; selKey = key; }
   const acting = (i) => g.pending.includes(i);
-  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${p.role ? `<span class="tag">${esc(p.role)}</span>` : ''}${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${g.hot === i ? '<span class="tag off">Hot seat</span>' : ''}${g.shop ? `<span class="tag">${g.shop.coins[i]} coins</span>` : ''}${g.shop && g.shop.perks[i].length ? `<div class="sub" style="white-space:normal;font-size:.75rem">${g.shop.perks[i].map((k) => esc(g.catalog.perks[k][0])).join(', ')}</div>` : ''}${g.levels && Object.values(g.levels[i]).some((v) => v) ? `<div class="sub" style="white-space:normal;font-size:.75rem">${Object.entries(g.levels[i]).filter(([, v]) => v).map(([k, v]) => `${k} Lv${v}`).join(', ')}</div>` : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num">${p.score}${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
+  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${p.role ? `<span class="tag">${esc(p.role)}</span>` : ''}${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${g.hot === i ? '<span class="tag off">Hot seat</span>' : ''}${g.shop ? `<span class="tag">${g.shop.coins[i]} coins</span>` : ''}${g.shop && g.shop.perks[i].length ? `<div class="sub" style="white-space:normal;font-size:.75rem">${g.shop.perks[i].map((k) => esc(g.catalog.perks[k][0])).join(', ')}</div>` : ''}${g.levels && Object.values(g.levels[i]).some((v) => v) ? `<div class="sub" style="white-space:normal;font-size:.75rem">${Object.entries(g.levels[i]).filter(([, v]) => v).map(([k, v]) => `${k} Lv${v}`).join(', ')}</div>` : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num"><span data-fl="s${i}" style="display:inline-block">${p.score}</span>${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
 
   let prompt = '', action = '';
   if (g.over) {
