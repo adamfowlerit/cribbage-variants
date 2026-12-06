@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Defeat Dummy Dealer</title>
+<style>
+  body { margin: 0; background: #12301f; color: #f3ead7; font: 16px/1.4 system-ui, sans-serif; }
+  main { max-width: 380px; margin: 0 auto; padding: 14px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  a { color: #ffd23f; }
+  .sub { color: #b9c9b6; font-size: 13px; }
+  .bar { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+  .grid { display: grid; grid-template-columns: repeat(4, 62px) 40px; gap: 6px; align-items: center; }
+  .card, .cell { width: 62px; height: 84px; border-radius: 8px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; }
+  .card { background: #fbf5e6; color: #111; border: 1px solid #c9bfa6; }
+  .card.red { color: #c62828; }
+  .cell { border: 2px dashed #3d6b50; background: #17402a; cursor: pointer; }
+  .cell:hover { border-color: #ffd23f; }
+  .num { text-align: center; font-weight: 700; color: #ffd23f; min-height: 22px; }
+  button { background: #ffd23f; color: #222; border: 0; border-radius: 8px; padding: 10px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+  .total { font-size: 20px; font-weight: 700; margin-top: 12px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; align-items: center; }
+  .card.pick { cursor: pointer; } .card.sel { outline: 3px solid #ffd23f; transform: translateY(-6px); }
+  .card.back { background: repeating-linear-gradient(45deg, #7a1f2b, #7a1f2b 6px, #8f2a37 6px, #8f2a37 12px); }
+  .card.sm { width: 46px; height: 62px; font-size: 16px; } button:disabled { opacity: .45; cursor: default; }
+  #log div, #kept { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Defeat Dummy Dealer</h1>
+  <div class="sub">You against a dummy that always deals and always owns the crib. It plays its row of four from left to right whenever the card fits. You always lead. <a href="/">Back to Cribbage Variants</a></div>
+  <div class="total" id="score"></div>
+  <div class="sub">Dummy</div><div class="cards" id="dummy"></div>
+  <div class="sub">Starter</div><div class="cards" id="starter"></div>
+  <div class="sub">Played</div><div class="cards" id="table" style="min-height:62px"></div>
+  <div class="total" id="msg"></div>
+  <div class="cards" id="hand"></div>
+  <button id="btn"></button>
+  <div id="log" class="sub"></div>
+</main>
+<script>
+const RANKS = 'A23456789TJQK', SUITS = 'SHDC', SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const rankOf = (c) => RANKS.indexOf(c[0]) + 1, valOf = (c) => Math.min(10, rankOf(c));
+// Standard cribbage show scoring for 4 cards plus a starter.
+function scoreHand(cards, starter) {
+  const all = cards.concat(starter);
+  let total = 0;
+  for (let m = 1; m < 32; m++) { let sum = 0; for (let i = 0; i < 5; i++) if (m & (1 << i)) sum += valOf(all[i]); if (sum === 15) total += 2; }
+  const rc = new Array(15).fill(0);
+  for (const c of all) rc[rankOf(c)]++;
+  for (let r = 1; r <= 13; r++) total += rc[r] * (rc[r] - 1);
+  for (let r = 1; r <= 13;) {
+    if (!rc[r]) { r++; continue; }
+    let len = 0, prod = 1;
+    while (r <= 13 && rc[r]) { len++; prod *= rc[r]; r++; }
+    if (len >= 3) total += len * prod;
+  }
+  if (cards.every((c) => c[1] === cards[0][1])) total += starter[1] === cards[0][1] ? 5 : 4;
+  if (cards.some((c) => c[0] === 'J' && c[1] === starter[1])) total += 1;
+  return total;
+}
+const el = (id) => document.getElementById(id);
+const cardHtml = (c, attrs, cls) => `<div class="card ${c[1] === 'H' || c[1] === 'D' ? 'red' : ''} ${cls || ''}" ${attrs || ''}>${c[0] === 'T' ? '10' : c[0]}${SYM[c[1]]}</div>`;
+const backHtml = () => '<div class="card back"></div>';
+function shuffled() { const d = []; for (const s of SUITS) for (const r of RANKS) d.push(r + s); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; }
+function pegPoints(seq) {
+  if (!seq.length) return 0;
+  let sum = 0; for (const c of seq) sum += valOf(c);
+  let points = sum === 15 || sum === 31 ? 2 : 0;
+  const last = seq[seq.length - 1][0];
+  let pairs = 0;
+  for (let i = seq.length - 1; i >= 0 && seq[i][0] === last; i--) pairs++;
+  points += pairs === 2 ? 2 : pairs === 3 ? 6 : pairs >= 4 ? 12 : 0;
+  for (let n = seq.length; n >= 3; n--) {
+    const rs = seq.slice(-n).map(rankOf);
+    if (new Set(rs).size === n && Math.max(...rs) - Math.min(...rs) === n - 1) { points += n; break; }
+  }
+  return points;
+}
+const TARGET = 121;
+let you = 0, dum = 0, deck, hand, kept, row, rowAll, crib, starter, phase, count, seq, lastBy, sel, lines, over, turn;
+const say = (t) => { lines.push(t); };
+function add(who, pts, why) {
+  if (!pts || over) return;
+  if (who === 'you') you += pts; else dum += pts;
+  say(`${who === 'you' ? 'You' : 'Dummy'} +${pts} (${why})`);
+  if (you >= TARGET || dum >= TARGET) { over = true; phase = 'over'; }
+}
+function deal() {
+  deck = shuffled(); rowAll = deck.splice(0, 4); row = rowAll.slice(); hand = deck.splice(0, 6); crib = deck.splice(0, 2);
+  kept = []; starter = null; turn = 'you'; phase = 'discard'; count = 0; seq = []; lastBy = null; sel = []; lines = []; render();
+}
+const fits = (c) => count + valOf(c) <= 31;
+function play(who, c) {
+  if (who === 'you') hand = hand.filter((x) => x !== c); else row.shift();
+  seq.push(c); count += valOf(c); lastBy = who;
+  add(who, pegPoints(seq), `plays ${c[0] === 'T' ? '10' : c[0]}${SYM[c[1]]}, count ${count}`);
+}
+// Runs the dummy's plays and the go until it is your turn with a card that fits, or the play is over.
+function settle() {
+  while (!over) {
+    const youCan = hand.some(fits), dumCan = row.length > 0 && fits(row[0]);
+    if (!youCan && !dumCan) {
+      if (seq.length && count !== 31) add(lastBy, 1, 'go');
+      count = 0; seq = []; lastBy = null;
+      if (!hand.length && !row.length) { if (!over) show(); return; }
+      turn = hand.length ? 'you' : 'dummy';
+    } else if (turn === 'you') { if (youCan) return; turn = 'dummy'; }
+    else { if (dumCan) play('dummy', row[0]); turn = 'you'; }
+  }
+}
+function show() {
+  phase = 'show';
+  add('you', scoreHand(kept, starter), 'your hand');
+  add('dummy', scoreHand(rowAll, starter), "dummy's hand");
+  add('dummy', scoreHand(crib, starter), "dummy's crib");
+  if (!over) phase = 'show';
+}
+function render() {
+  const open = phase !== 'discard';
+  el('score').textContent = `You ${you}  ·  Dummy ${dum}  ·  to ${TARGET}`;
+  el('dummy').innerHTML = (phase === 'show' || phase === 'over' ? rowAll : row).map((c) => (open ? cardHtml(c, '', 'sm') : backHtml())).join('') || '<span class="sub">No cards left</span>';
+  el('starter').innerHTML = starter ? cardHtml(starter, '', 'sm') : backHtml();
+  el('table').innerHTML = seq.map((c) => cardHtml(c, '', 'sm')).join('') + (phase === 'play' ? `<span class="sub">Count ${count}</span>` : '');
+  const showing = phase === 'show' || phase === 'over';
+  el('hand').innerHTML = (showing ? kept : hand).map((c) => cardHtml(c, showing ? '' : `data-c="${c}"`, (showing ? '' : 'pick') + (sel.includes(c) ? ' sel' : ''))).join('');
+  el('msg').textContent = phase === 'over' ? (you >= TARGET ? 'You win!' : 'The dummy wins.') : phase === 'discard' ? `Pick 2 cards for the dummy's crib (${sel.length}/2).` : phase === 'play' ? 'Your turn: play a card that keeps the count at 31 or under.' : 'Hands counted.';
+  el('btn').textContent = phase === 'over' ? 'New game' : phase === 'discard' ? 'Discard' : phase === 'play' ? 'Play a card' : 'Next deal';
+  el('btn').disabled = phase === 'play' || (phase === 'discard' && sel.length !== 2);
+  el('log').innerHTML = lines.slice(-9).map((t) => `<div>${t}</div>`).join('') + (showing ? `<div class="sub">Crib</div><div class="cards">${crib.map((c) => cardHtml(c, '', 'sm')).join('')}</div>` : '');
+}
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'btn') {
+    if (phase === 'over') { you = 0; dum = 0; over = false; deal(); }
+    else if (phase === 'show') deal();
+    else if (phase === 'discard' && sel.length === 2) {
+      crib = crib.concat(sel); hand = hand.filter((c) => !sel.includes(c)); kept = hand.slice(); sel = [];
+      starter = deck.pop(); phase = 'play';
+      if (starter[0] === 'J') add('dummy', 2, 'jack starter');
+      render();
+    }
+    return;
+  }
+  const t = e.target.closest('[data-c]');
+  if (!t) return;
+  const c = t.dataset.c;
+  if (phase === 'discard') { const i = sel.indexOf(c); if (i < 0) { if (sel.length < 2) sel.push(c); } else sel.splice(i, 1); }
+  else if (phase === 'play' && fits(c)) { play('you', c); turn = 'dummy'; settle(); }
+  render();
+});
+over = false; deal();
+</script>
+</body>
+</html>

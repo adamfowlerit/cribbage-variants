@@ -39,10 +39,10 @@ export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'sprin
   // Variants other people have published (pagat.com, Wikipedia, cribbage-online.net, cribbagecorner.com)
   'tossfives', 'seveneights', 'nineteen', 'back10', 'nullpoint', 'threeruns', 'noregrets', 'blackhole',
   'rubberband', 'stinkhole', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts',
-  'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut'];
+  'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib'];
 export const MODE_KEYS = ['standard', 'nine', 'five', 'seven', 'shotgun'];
 export const TARGETS = [31, 61, 121, 181, 241];
-export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts', 'noregrets', 'twocuts', 'threecut', 'pickcrib', 'speedo']; // not in nine-card
+export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts', 'noregrets', 'twocuts', 'threecut', 'pickcrib', 'speedo', 'speedcrib', 'drawcrib']; // not in nine-card
 export const inHole = (v) => v > 0 && (v % 30 >= 26 || v % 30 === 0); // Black Hole Cribbage: 26-30, 56-60, ...
 function forcedRanks(m) { const f = []; if (m.tossfives) f.push(5); if (m.seveneights) f.push(7, 8); return f; }
 // Toss Fives / Sevens and Eights: those cards must go to the crib, as many as the discard allows.
@@ -307,6 +307,9 @@ function startHand(s) {
   if (((md === 'standard' || md === 'five') && n === 3) || (md === 'seven' && n === 2)) s.crib.push(s.deck.shift());
   // Mystery Card: one extra face-down card each, unseen until the show, where it joins the hand.
   for (const p of s.players) p.mystery = s.cfg.mods.mystery ? s.deck.shift() : null;
+  // Speed Crib: a second, 4-card hand each that is never played and scores like a crib at the show.
+  const spd = s.cfg.mods.speedcrib && !nine && s.deck.length >= 4 * n + 12; // skipped when the deck is too thin
+  for (const p of s.players) p.speed = spd ? s.deck.splice(0, 4) : null;
   s.limit = nine ? 51 : 31;
   if (s.cfg.mods.goalposts && !nine) {
     s.limit = [21, 31, 41][rnd(3)];
@@ -341,7 +344,7 @@ function cutStarter(s) {
 }
 
 // The steps before discarding, in order. Each is skipped unless its variant is on.
-const PRE = ['rps', 'auction', 'draft', 'pass', 'discard'];
+const PRE = ['rps', 'auction', 'draft', 'pass', 'draw', 'discard'];
 function nextPre(s, after) {
   const m = s.cfg.mods;
   for (let i = after ? PRE.indexOf(after) + 1 : 0; i < PRE.length; i++) {
@@ -350,6 +353,7 @@ function nextPre(s, after) {
     if (ph === 'auction' && m.auction) { s.phase = 'auction'; s.bids = {}; return; }
     if (ph === 'draft' && m.draft) { s.phase = 'draft'; return; }
     if (ph === 'pass' && m.pass) { s.phase = 'pass'; return; }
+    if (ph === 'draw' && m.drawcrib) { s.phase = 'draw'; s.drawn = {}; return; }
     if (ph === 'discard') { s.phase = 'discard'; preDiscard(s); return; }
   }
 }
@@ -369,6 +373,21 @@ function preDiscard(s) {
     s.crib.push(...take); s.cribFrom.push({ p: q, cards: take });
     log(s, `Pick Your Crib: ${take.length} cards are pulled unseen from ${pone.name}'s hand into the crib.`);
   }
+}
+// Draw Cribbage: before the crib is made, swap any of your cards (keeping at least one) for new ones.
+export function applyDraw(s, pi, cards) {
+  if (s.phase !== 'draw') return 'Not the draw.';
+  const p = s.players[pi];
+  if (!p || pi in s.drawn) return 'Already drawn.';
+  cards = Array.isArray(cards) ? cards : [];
+  if (new Set(cards).size !== cards.length || cards.some((c) => !p.hand.includes(c) || c === p.blind)) return 'Invalid cards.';
+  if (cards.length >= p.hand.length) return 'Keep at least one card.';
+  if (cards.length > Math.max(0, s.deck.length - 6)) return 'Not enough cards left to draw that many.';
+  p.hand = p.hand.filter((c) => !cards.includes(c)).concat(s.deck.splice(0, cards.length));
+  s.drawn[pi] = cards.length;
+  log(s, `${p.name} draws ${cards.length || 'no'} card${cards.length === 1 ? '' : 's'}.`);
+  if (s.players.every((x, i) => i in s.drawn)) nextPre(s, 'draw');
+  return null;
 }
 export function voters(s) { return [(s.dealer + 1) % s.players.length, s.dealer]; }
 // Three Cut: the non-dealer and the dealer vote on the starter. Two no votes turn the next card; the third stands.
@@ -1184,6 +1203,7 @@ function baseScores(s, hideMystery) {
     const my = (s.players[p].bonus || []).concat(myst).concat(c2); // whacked cards are known; the mystery card is not
     const hc0 = s.players[p].kept.concat((s.players[p].bonus || []).concat(myst)), hc = hc0.concat(c2);
     res[p] = sc(hc, false, s.cutPick && s.cutPick[p], my.length);
+    if (s.players[p].speed) { const sp = sc(s.players[p].speed, true); if (sp.total) { res[p].parts.push(['Speed crib', sp.total]); res[p].total += sp.total; } res[p].speed = s.players[p].speed; }
     res[p].cards = hc0; res[p].mystery = myst[0] || null; res[p].bonus = (s.players[p].bonus || []).slice();
     extra(res[p], hc, false, p);
     const k = s.poison ? hc0.filter((c) => rankOf(c) === s.poison).length : 0;
@@ -1372,6 +1392,7 @@ export function pendingPlayers(s) {
   if (s.phase === 'wheel') return all.filter((i) => !(i in s.wheel));
   if (s.phase === 'pass') return all.filter((i) => !s.players[i].passCard);
   if (s.phase === 'discard') { const pend = all.filter((i) => !s.players[i].discarded); return speedoOn(s) && pend.length === 2 ? [1 - s.dealer] : pend; }
+  if (s.phase === 'draw') return all.filter((i) => !(i in s.drawn));
   if (s.phase === 'vote') return s.vote ? voters(s).filter((i) => !(i in s.vote.votes)) : [];
   if (s.phase === 'pick') return [s.dealer];
   if (s.phase === 'peg') return [s.peg.turn];
@@ -1392,6 +1413,7 @@ export function viewFor(s, pi) {
     phase: s.phase, handNo: s.handNo, dealer: s.dealer, limit: s.limit, cfg: s.cfg, me: pi,
     players: s.players.map((p, i) => ({ name: p.name, bot: p.bot, score: p.score, prev: p.prev || 0, cards: p.hand.length,
       role: s.cfg.mods.teams && s.players.length === 4 ? (i % 2 ? 'Team 2' : 'Team 1') : s.captain != null && s.cfg.mods.captain ? (i === s.captain ? `Captain, to ${goalOf(s, i)}` : 'Crew') : '' })),
+    needDraw: s.phase === 'draw' && !!me && !(pi in s.drawn), speed: me ? me.speed || null : null,
     vote: s.phase === 'vote' && s.vote ? { round: s.vote.round, need: pi >= 0 && voters(s).includes(pi) && !(pi in s.vote.votes) } : null,
     pending: pendingPlayers(s),
     hand: me ? me.hand.map(hide) : [],

@@ -232,6 +232,8 @@ const MODS = [
   ['teams', 'Teams', '4 players. Partners sit opposite and share one score.'],
   ['captain', 'Captain’s Cribbage', '3 players. One player, chosen at random, is the captain and wins at half the target. The other two share one score and must reach the full target.'],
   ['threecut', 'Three Cut', 'The dealer and the player to their left vote on the starter. If both say no, the next card is turned and voted on. A third card always stands.', true],
+  ['speedcrib', 'Speed Crib', 'Everyone is dealt a second pile of 4 cards, the speed crib. It is never played. At the show it scores with the starter like a crib and is added to your hand.', true],
+  ['drawcrib', 'Draw Cribbage', 'Before the crib is made, each player may swap any of their cards for new ones from the deck, keeping at least one.', true],
   ['mystery', 'Mystery Card', 'Everyone is dealt one extra card face down. Nobody sees it, and it is not played. At the show it is turned over and counted as part of your hand.'],
   ['poison', 'Poison Rank', 'Each hand one rank is poison. Every card of that rank in your hand at the show costs 3. Poison cards in the crib cost nothing.'],
 ];
@@ -452,7 +454,7 @@ function homeHtml() {
   <div class="panel"><h2>Your name</h2><input type="text" id="name" maxlength="16" value="${esc(myName)}" placeholder="Name" style="width:100%"></div>
   <div class="panel"><h2>New table</h2><button data-a="create">Create a table</button></div>
   <div class="panel"><h2>Join a table</h2><div class="row"><input type="text" id="joincode" maxlength="4" placeholder="CODE" value="${esc(pre)}" style="width:7em;text-transform:uppercase;letter-spacing:.2em"><button data-a="join">Join</button></div></div>
-  <div class="panel"><h2>Solo</h2><p class="sub">Cribbage Squares: place 16 cards in a 4 by 4 grid and score every row and column as a hand.</p><a href="/squares.html"><button class="ghost">Play Cribbage Squares</button></a></div>
+  <div class="panel"><h2>Solo</h2><p class="sub">Three one-player games: Cribbage Squares, Cribbage Solitaire and Defeat Dummy Dealer.</p><a href="/squares.html"><button class="ghost">Play Cribbage Squares</button></a> <a href="/solitaire.html"><button class="ghost">Cribbage Solitaire</button></a> <a href="/dummy.html"><button class="ghost">Defeat Dummy Dealer</button></a></div>
   <div id="conn"></div>`;
 }
 
@@ -549,6 +551,12 @@ function tableHtml() {
       prompt = 'Rock, paper, scissors! You score 2 for each player you beat.';
       action = '<button data-a="rps" data-v="r">Rock</button> <button data-a="rps" data-v="p">Paper</button> <button data-a="rps" data-v="s">Scissors</button>';
     } else prompt = 'Waiting for the other players to throw.';
+  } else if (g.phase === 'draw') {
+    if (g.needDraw) {
+      const chosen = Object.keys(sel).length;
+      prompt = 'Draw Cribbage: tap any cards to swap for new ones. Keep at least one.';
+      action = `<button data-a="draw" ${chosen < g.hand.length ? '' : 'disabled'}>${chosen ? `Swap ${chosen}` : 'Keep all'}</button>`;
+    } else prompt = 'Waiting for the other players to draw.';
   } else if (g.phase === 'pass') {
     if (g.needPass) {
       const chosen = Object.keys(sel).length;
@@ -616,6 +624,7 @@ function tableHtml() {
     const myTurn = g.phase === 'peg' && g.peg.turn === me;
     hand = `<div class="panel"><div class="row"><span class="sub grow">Your hand</span><button class="ghost small" data-a="sort" aria-pressed="${sortHand}">${sortHand ? 'Sorted by rank ✓' : 'Sort by rank'}</button></div><div class="cards" style="padding-top:12px">${handOrder(g.hand).map((c) => {
       if (c === '??' && g.phase !== 'peg') return cardHtml(c, '', '', 'disabled');
+      if (g.phase === 'draw' && g.needDraw) return cardHtml(c, sel[c] ? 'sel' : '', sel[c] ? '<span class="bd">SWAP</span>' : '', 'data-a="seldraw"');
       if (g.phase === 'pass' && g.needPass) return cardHtml(c, sel[c] ? 'sel' : '', sel[c] ? '<span class="bd">PASS</span>' : '', 'data-a="selpass"');
       if (g.phase === 'discard' && g.need) return cardHtml(c, sel[c] ? 'sel' : '', sel[c] ? `<span class="bd">${sel[c] === 'crib' ? 'CRIB' : 'SIDE'}</span>` : '', 'data-a="sel"');
       if (myTurn && swapMode) return c === '??' ? cardHtml(c, 'dim', '', 'disabled') : cardHtml(c, 'can', '<span class="bd">SWAP</span>', 'data-a="swapcard"');
@@ -625,6 +634,7 @@ function tableHtml() {
   }
 
   if (g.draftRow) hand = `<div class="panel"><div class="sub">Draft row</div><div class="cards" style="padding-top:8px">${g.draftRow.map((c) => (g.draftTurn === me ? cardHtml(c, 'can', '', 'data-a="draft"') : cardHtml(c, '', '', 'disabled'))).join('')}</div></div>` + hand;
+  if (g.speed && g.speed.length && g.phase !== 'show' && !g.over) hand += `<div class="panel"><div class="sub">Your speed crib. It scores with the starter at the show.</div><div class="cards" style="padding-top:8px">${g.speed.map((c) => cardHtml(c, 'sm', '', 'disabled')).join('')}</div></div>`;
   if (g.wheelAsk) hand = `<div class="panel"><div class="sub">Your hand and the starter</div><div class="cards" style="padding-top:8px">${g.wheelAsk.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(g.wheelAsk.starter, '', '', 'disabled')}</div><div class="parts" style="padding-top:8px">${g.wheelAsk.parts.length ? g.wheelAsk.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}</div></div>`;
   if (g.cut) hand = `<div class="panel"><div class="sub">Your hand</div><div class="cards" style="padding-top:8px">${g.cut.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}</div>
     <div class="sub" style="padding-top:12px">Tap a starter to choose it</div><div class="row" style="align-items:flex-start;gap:18px;padding-top:8px">${g.cut.options.map((o) => `<div style="max-width:220px">${cardHtml(o.starter, 'can', '', 'data-a="cut"')}<div class="tot" style="padding-top:6px">${o.total} point${o.total === 1 ? '' : 's'}</div><div class="parts">${o.parts.length ? o.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}</div></div>`).join('')}</div></div>`;
@@ -710,6 +720,8 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'vote') send({ t: 'vote', yes: el.dataset.y === '1' });
   else if (a === 'randmods') { const el2 = document.getElementById('randn'); randN = Math.max(0, Math.min(MODS.length, parseInt(el2 && el2.value, 10) || 0)); randomMods(randN); }
   else if (a === 'gamble') send({ t: 'gamble', yes: el.dataset.y === '1' });
+  else if (a === 'seldraw') { const c = el.dataset.c; if (sel[c]) delete sel[c]; else sel[c] = 'draw'; render(); }
+  else if (a === 'draw') send({ t: 'draw', cards: Object.keys(sel) });
   else if (a === 'selpass') { const c = el.dataset.c, was = sel[c]; sel = {}; if (!was) sel[c] = 'pass'; render(); }
   else if (a === 'pass') send({ t: 'pass', card: Object.keys(sel)[0] });
   else if (a === 'pick') send({ t: 'pick', card: el.dataset.c });

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cribbage Solitaire</title>
+<style>
+  body { margin: 0; background: #12301f; color: #f3ead7; font: 16px/1.4 system-ui, sans-serif; }
+  main { max-width: 380px; margin: 0 auto; padding: 14px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  a { color: #ffd23f; }
+  .sub { color: #b9c9b6; font-size: 13px; }
+  .bar { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+  .grid { display: grid; grid-template-columns: repeat(4, 62px) 40px; gap: 6px; align-items: center; }
+  .card, .cell { width: 62px; height: 84px; border-radius: 8px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; }
+  .card { background: #fbf5e6; color: #111; border: 1px solid #c9bfa6; }
+  .card.red { color: #c62828; }
+  .cell { border: 2px dashed #3d6b50; background: #17402a; cursor: pointer; }
+  .cell:hover { border-color: #ffd23f; }
+  .num { text-align: center; font-weight: 700; color: #ffd23f; min-height: 22px; }
+  button { background: #ffd23f; color: #222; border: 0; border-radius: 8px; padding: 10px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+  .total { font-size: 20px; font-weight: 700; margin-top: 12px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; align-items: center; }
+  .card.pick { cursor: pointer; } .card.sel { outline: 3px solid #ffd23f; transform: translateY(-6px); }
+  .card.back { background: repeating-linear-gradient(45deg, #7a1f2b, #7a1f2b 6px, #8f2a37 6px, #8f2a37 12px); }
+  .card.sm { width: 46px; height: 62px; font-size: 16px; } button:disabled { opacity: .45; cursor: default; }
+  #log div, #kept { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cribbage Solitaire</h1>
+  <div class="sub">No pegging. Twice over, take six cards and lay two away to the crib. Then a starter is turned and both hands and the crib are scored. <a href="/">Back to Cribbage Variants</a></div>
+  <div class="total" id="msg"></div>
+  <div class="cards" id="hand"></div>
+  <button id="btn"></button>
+  <div id="kept"></div>
+  <div class="sub" id="best"></div>
+</main>
+<script>
+const RANKS = 'A23456789TJQK', SUITS = 'SHDC', SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const rankOf = (c) => RANKS.indexOf(c[0]) + 1, valOf = (c) => Math.min(10, rankOf(c));
+// Standard cribbage show scoring for 4 cards plus a starter.
+function scoreHand(cards, starter) {
+  const all = cards.concat(starter);
+  let total = 0;
+  for (let m = 1; m < 32; m++) { let sum = 0; for (let i = 0; i < 5; i++) if (m & (1 << i)) sum += valOf(all[i]); if (sum === 15) total += 2; }
+  const rc = new Array(15).fill(0);
+  for (const c of all) rc[rankOf(c)]++;
+  for (let r = 1; r <= 13; r++) total += rc[r] * (rc[r] - 1);
+  for (let r = 1; r <= 13;) {
+    if (!rc[r]) { r++; continue; }
+    let len = 0, prod = 1;
+    while (r <= 13 && rc[r]) { len++; prod *= rc[r]; r++; }
+    if (len >= 3) total += len * prod;
+  }
+  if (cards.every((c) => c[1] === cards[0][1])) total += starter[1] === cards[0][1] ? 5 : 4;
+  if (cards.some((c) => c[0] === 'J' && c[1] === starter[1])) total += 1;
+  return total;
+}
+const el = (id) => document.getElementById(id);
+const cardHtml = (c, attrs, cls) => `<div class="card ${c[1] === 'H' || c[1] === 'D' ? 'red' : ''} ${cls || ''}" ${attrs || ''}>${c[0] === 'T' ? '10' : c[0]}${SYM[c[1]]}</div>`;
+const backHtml = () => '<div class="card back"></div>';
+function shuffled() { const d = []; for (const s of SUITS) for (const r of RANKS) d.push(r + s); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; }
+let deck = [], hand = [], sel = [], h1 = [], h2 = [], crib = [], st = null, phase = 0, best = 0;
+try { best = +localStorage.getItem('solitaireBest') || 0; } catch (e) {}
+function newGame() { deck = shuffled(); hand = deck.splice(0, 6); sel = []; h1 = []; h2 = []; crib = []; st = null; phase = 0; render(); }
+function row(title, cards, sc) { return `<div class="sub">${title}${sc == null ? '' : ': ' + sc}</div><div class="cards">${cards.map((c) => cardHtml(c, '', 'sm')).join('')}</div>`; }
+function render() {
+  el('hand').innerHTML = hand.map((c) => cardHtml(c, `data-c="${c}"`, 'pick' + (sel.includes(c) ? ' sel' : ''))).join('');
+  let k = '';
+  if (phase > 1) {
+    const a = scoreHand(h1, st), b = scoreHand(h2, st), c = scoreHand(crib, st);
+    k = row('Starter', [st]) + row('Hand 1', h1, a) + row('Hand 2', h2, b) + row('Crib', crib, c);
+    el('msg').textContent = `Total ${a + b + c}.`;
+  } else el('msg').textContent = `Hand ${h1.length ? 2 : 1} of 2: pick 2 cards for the crib (${sel.length}/2).`;
+  el('kept').innerHTML = k;
+  el('btn').textContent = phase > 1 ? 'New game' : 'Discard to crib';
+  el('btn').disabled = phase <= 1 && sel.length !== 2;
+  el('best').textContent = 'Best: ' + best;
+}
+function discard() {
+  crib = crib.concat(sel);
+  const rem = hand.filter((c) => !sel.includes(c));
+  sel = [];
+  if (crib.length < 4) { h1 = rem; hand = deck.splice(0, 6); }
+  else {
+    h2 = rem; hand = []; st = deck.pop(); phase = 2;
+    const t = scoreHand(h1, st) + scoreHand(h2, st) + scoreHand(crib, st);
+    if (t > best) { best = t; try { localStorage.setItem('solitaireBest', best); } catch (e) {} }
+  }
+  render();
+}
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'btn') { if (phase > 1) newGame(); else if (sel.length === 2) discard(); return; }
+  const t = e.target.closest('[data-c]');
+  if (!t || phase > 1) return;
+  const c = t.dataset.c, i = sel.indexOf(c);
+  if (i < 0) { if (sel.length < 2) sel.push(c); } else sel.splice(i, 1);
+  render();
+});
+newGame();
+</script>
+</body>
+</html>

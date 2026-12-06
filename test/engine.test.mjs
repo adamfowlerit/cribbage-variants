@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { applyVote, pendingPlayers, applyBuy, PERKS, BOSSES, ENHANCE, applyToken, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, WHEEL, spinSlot, slotPayout, SLOT_LINES, applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
+import { applyDraw, applyVote, pendingPlayers, applyBuy, PERKS, BOSSES, ENHANCE, applyToken, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, WHEEL, spinSlot, slotPayout, SLOT_LINES, applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
 import { newRoom, handle, settle, botStep, needsBot, stateFor } from '../src/room.js';
 
 const std = { crib: false, fivePlus: false, trump: false, poker: false };
@@ -565,7 +565,7 @@ for (const n of [2, 3, 4]) {
   assert.equal(bossHands, 3); assert.equal(Object.keys(BOSSES).length, 6); assert.equal(Object.keys(ENHANCE).length, 4);
 }
 // Removed variants cannot be switched on any more
-{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 71); }
+{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 73); }
 // ---- Eight Decks ----
 {
   const d = mkDeck(true, 8); assert.equal(d.length, 418); assert.equal(new Set(d).size, 418); assert.equal(d.filter((c) => c.startsWith('5H')).length, 8);
@@ -626,5 +626,13 @@ for (const n of [2, 3, 4]) {
   applyVote(g, V[0], false); applyVote(g, V[1], false); assert.equal(g.phase, 'vote'); assert.notEqual(g.starter, first);
   applyVote(g, V[0], false); applyVote(g, V[1], false); assert.notEqual(g.phase, 'vote'); assert.equal(g.vote, null);
   g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { threecut: true } }), setupSeats(2)); both(g); const st = g.starter; applyVote(g, 0, true); applyVote(g, 1, false); assert.equal(g.starter, st); assert.notEqual(g.phase, 'vote');
+}
+{ // Speed Crib and Draw Cribbage
+  let g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { drawcrib: true, speedcrib: true } }), setupSeats(2));
+  assert.equal(g.phase, 'draw'); assert.equal(g.players[0].speed.length, 4);
+  const h = g.players[0].hand.slice(); assert.equal(typeof applyDraw(g, 0, h), 'string'); assert.equal(applyDraw(g, 0, h.slice(0, 3)), null);
+  assert.equal(g.players[0].hand.length, 6); assert.equal(g.players[0].hand.filter((c) => h.slice(0, 3).includes(c)).length, 0); assert.equal(applyDraw(g, 1, []), null); assert.equal(g.phase, 'discard');
+  const x = pegGame({ speedcrib: true }, ['KS QD 8C 6H', '5H 5D TC JC']); x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS']; x.players[0].speed = ['5S', '5C', 'JD', 'TH']; x.players[1].speed = ['2D', '4S', '8H', 'KC']; applyPlay(x, 0, 'AS');
+  const h0 = x.show.hands.find((q) => q.p === 0); assert.equal(h0.total, core(['5S', '5C', 'JD', 'TH'], '2C', { crib: true }).total); assert.ok(h0.total >= 10);
 }
 console.log('all tests passed');
