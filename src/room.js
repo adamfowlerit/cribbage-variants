@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
+import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -21,7 +21,7 @@ function cleanName(n) {
 }
 
 // Returns an error string for the sender, or null.
-const GAME_ACTIONS = ['vote', 'draw', 'discard', 'pick', 'play', 'pass', 'go', 'gamble', 'cut', 'rps', 'snap', 'bid', 'draft', 'wheel'];
+const GAME_ACTIONS = ['vote', 'draw', 'gift', 'discard', 'pick', 'play', 'pass', 'go', 'gamble', 'cut', 'rps', 'snap', 'bid', 'draft', 'wheel'];
 export function handle(room, pid, msg, connected) {
   const err = handleInner(room, pid, msg, connected);
   // A successful game action may make the gopher appear, or run down its time.
@@ -74,7 +74,7 @@ function handleInner(room, pid, msg, connected) {
       return null;
     case 'discard':
       if (!g || i < 0) return 'You are not in this game.';
-      return applyDiscard(g, i, msg.crib, msg.side);
+      return applyDiscard(g, i, msg.crib, msg.side, msg.sides);
     case 'pass':
       if (!g || i < 0) return 'You are not in this game.';
       return applyPass(g, i, msg.card);
@@ -117,6 +117,9 @@ function handleInner(room, pid, msg, connected) {
     case 'draw':
       if (!g || i < 0) return 'You are not in this game.';
       return applyDraw(g, i, msg.cards);
+    case 'gift':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyGift(g, i, msg.card);
     case 'vote':
       if (!g || i < 0) return 'You are not in this game.';
       return applyVote(g, i, msg.yes);
@@ -194,11 +197,12 @@ export function botStep(room) {
     else if (phase === 'wheel') applyWheel(g, i, botWheel(g, i));
     else if (phase === 'rps') applyRps(g, i, 'rps'[Math.floor(Math.random() * 3)]);
     else if (phase === 'pass') applyPass(g, i, botPass(g, i));
-    else if (phase === 'discard') { const d = botDiscard(g, i); applyDiscard(g, i, d.crib, d.side); }
+    else if (phase === 'discard') { const d = botDiscard(g, i); applyDiscard(g, i, d.crib, d.side, d.sides); }
     else if (phase === 'pick') applyPick(g, i, botPick(g, i));
     else if (phase === 'gamble') applyGamble(g, i, botGamble(g, i));
     else if (phase === 'cut') applyCut(g, i, botCut(g, i));
     else if (phase === 'draw') applyDraw(g, i, []);
+    else if (phase === 'gift') { const h = g.players[i].hand.filter((c) => c !== g.players[i].blind); applyGift(g, i, h[Math.floor(Math.random() * h.length)]); }
     else if (phase === 'vote') applyVote(g, i, Math.random() < 0.7);
     else if (phase === 'peg') { const c = botPlay(g, i); if (c) applyPlay(g, i, c); else applyGo(g, i); }
   }

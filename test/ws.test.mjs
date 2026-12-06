@@ -23,7 +23,7 @@ async function game(cfg, label) {
     // hidden information: a view never contains another player's cards during play
     assert.ok(!('deck' in g) && !('crib' in g));
     if (g.phase !== 'pick' || g.me !== g.dealer) assert.equal(g.side, null);
-    const key = g.handNo + g.phase + (g.vote ? 'v' + g.vote.round + g.vote.need : '') + (g.needDraw ? 'w' : '') + (g.peg ? g.peg.table.length + ':' + g.peg.count + ':' + g.peg.turn : '') + g.ready.length + (g.need ? 'n' : '') + (g.needPass ? 'p' : '') + (g.gamble ? 'g' : '') + (g.cut ? 'c' : '') + (g.needRps ? 'r' : '') + (g.needBid ? 'b' : '') + (g.draftTurn >= 0 ? 'd' + g.draftTurn + ':' + g.draftRow.length : '') + (g.wheelAsk ? 'w' : '') + (g.canGo ? 'go' : '');
+    const key = g.handNo + g.phase + (g.needGift ? 'G' : '') + (g.vote ? 'v' + g.vote.round + g.vote.need : '') + (g.needDraw ? 'w' : '') + (g.peg ? g.peg.table.length + ':' + g.peg.count + ':' + g.peg.turn : '') + g.ready.length + (g.need ? 'n' : '') + (g.needPass ? 'p' : '') + (g.gamble ? 'g' : '') + (g.cut ? 'c' : '') + (g.needRps ? 'r' : '') + (g.needBid ? 'b' : '') + (g.draftTurn >= 0 ? 'd' + g.draftTurn + ':' + g.draftRow.length : '') + (g.wheelAsk ? 'w' : '') + (g.canGo ? 'go' : '');
     const open = g.hand.filter((x) => x !== '??');
     // Reaction extras are tracked on their own, so they never cause a card to be sent twice.
     if (g.critter && !g.critter.tapped && c.caught !== g.critter.id) { c.caught = g.critter.id; send(c, { t: 'catch', id: g.critter.id }); }
@@ -36,11 +36,12 @@ async function game(cfg, label) {
     else if (g.phase === 'wheel' && g.wheelAsk) send(c, { t: 'wheel', yes: true });
     else if (g.phase === 'rps' && g.needRps) send(c, { t: 'rps', v: 'rps'[g.handNo % 3] });
     else if (g.phase === 'vote' && g.vote && g.vote.need && c.voted !== g.handNo + ':' + g.vote.round) { c.voted = g.handNo + ':' + g.vote.round; c.last = null; send(c, { t: 'vote', yes: g.handNo % 2 === 0 }); }
+    else if (g.phase === 'gift' && g.needGift) send(c, { t: 'gift', card: open[0] });
     else if (g.phase === 'draw' && g.needDraw) send(c, { t: 'draw', cards: c === a ? open.slice(0, 2) : [] });
     else if (g.phase === 'pass' && g.needPass) send(c, { t: 'pass', card: open[0] });
     else if (g.phase === 'cut' && g.cut) send(c, { t: 'cut', card: g.cut.options[g.handNo % 2].starter });
     else if (g.phase === 'gamble' && g.gamble) send(c, { t: 'gamble', yes: g.gamble.total < 4 });
-    else if (g.phase === 'discard' && g.need) send(c, { t: 'discard', crib: open.slice(0, g.need.crib), side: g.need.side ? open[g.need.crib] : undefined });
+    else if (g.phase === 'discard' && g.need) send(c, { t: 'discard', crib: open.slice(0, g.need.crib), side: g.need.side ? open[g.need.crib] : undefined, sides: open.slice(g.need.crib, g.need.crib + g.need.side) });
     else if (g.phase === 'pick' && g.side) send(c, { t: 'pick', card: g.side[0] });
     else if (g.phase === 'peg' && g.peg.turn === g.me && g.tokens && g.tokens.again && c === a) { c.last = null; send(c, { t: 'token', kind: 'again' }); }
     else if (g.phase === 'peg' && g.peg.turn === g.me && g.tokens && g.tokens.swap && c === b && g.hand.filter((x) => x !== '??').length) { c.last = null; send(c, { t: 'token', kind: 'swap', card: g.hand.filter((x) => x !== '??')[0] }); }
@@ -78,6 +79,7 @@ await game({ mode: 'standard', target: 61, mods: { shop: true, enhance: true, le
 await game({ mode: 'standard', target: 61, mods: { nineteen: true, back10: true, nullpoint: true, threeruns: true, noregrets: true, blackhole: true, rubberband: true, stinkhole: true, rockcrib: true, gopoints: true, oneeyed: true, twocuts: true } }, 'standard + published variants');
 await game({ mode: 'standard', target: 61, mods: { thirtyone: true, contemplation: true, captain: true, threecut: true } }, 'standard + cribbage 31, contemplation, captain, three cut');
 await game({ mode: 'standard', target: 61, mods: { speedcrib: true, drawcrib: true } }, 'standard + speed crib, draw cribbage');
+await game({ mode: 'standard', target: 61, mods: { superspeed: true } }, 'standard + super speed crib');
 await game({ mode: 'five', target: 61, mods: {} }, 'five-card');
 await game({ mode: 'seven', target: 61, mods: {} }, 'seven-card');
 await game({ mode: 'shotgun', target: 31, mods: {} }, 'shotgun');

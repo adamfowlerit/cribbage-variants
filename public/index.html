@@ -234,6 +234,8 @@ const MODS = [
   ['threecut', 'Three Cut', 'The dealer and the player to their left vote on the starter. If both say no, the next card is turned and voted on. A third card always stands.', true],
   ['speedcrib', 'Speed Crib', 'Everyone is dealt a second pile of 4 cards, the speed crib. It is never played. At the show it scores with the starter like a crib and is added to your hand.', true],
   ['drawcrib', 'Draw Cribbage', 'Before the crib is made, each player may swap any of their cards for new ones from the deck, keeping at least one.', true],
+  ['superspeed', 'Super Speed Crib', 'Standard mode. 10 cards each. Split them into a 4-card playing hand, a 4-card speed crib of your own that scores at the show, and 2 cards for the crib.', true],
+  ['choosecut', 'Choose a Cut Card', '2 players. After the discard, each player gives the other one card. That card is the starter for the hand of the player who receives it. The deck starter still counts for the crib and the play.', true],
   ['mystery', 'Mystery Card', 'Everyone is dealt one extra card face down. Nobody sees it, and it is not played. At the show it is turned over and counted as part of your hand.'],
   ['poison', 'Poison Rank', 'Each hand one rank is poison. Every card of that rank in your hand at the show costs 3. Poison cards in the crib cost nothing.'],
 ];
@@ -454,7 +456,7 @@ function homeHtml() {
   <div class="panel"><h2>Your name</h2><input type="text" id="name" maxlength="16" value="${esc(myName)}" placeholder="Name" style="width:100%"></div>
   <div class="panel"><h2>New table</h2><button data-a="create">Create a table</button></div>
   <div class="panel"><h2>Join a table</h2><div class="row"><input type="text" id="joincode" maxlength="4" placeholder="CODE" value="${esc(pre)}" style="width:7em;text-transform:uppercase;letter-spacing:.2em"><button data-a="join">Join</button></div></div>
-  <div class="panel"><h2>Solo</h2><p class="sub">Three one-player games: Cribbage Squares, Cribbage Solitaire and Defeat Dummy Dealer.</p><a href="/squares.html"><button class="ghost">Play Cribbage Squares</button></a> <a href="/solitaire.html"><button class="ghost">Cribbage Solitaire</button></a> <a href="/dummy.html"><button class="ghost">Defeat Dummy Dealer</button></a></div>
+  <div class="panel"><h2>Side games</h2><p class="sub">Side games on one screen: Cribbage Squares, Cribbage Solitaire, Defeat Dummy Dealer, Table Top Cribbage against the computer, and Cribbeach for two.</p><a href="/squares.html"><button class="ghost">Play Cribbage Squares</button></a> <a href="/solitaire.html"><button class="ghost">Cribbage Solitaire</button></a> <a href="/dummy.html"><button class="ghost">Defeat Dummy Dealer</button></a> <a href="/tabletop.html"><button class="ghost">Table Top Cribbage</button></a> <a href="/cribbeach.html"><button class="ghost">Cribbeach (2 players)</button></a></div>
   <div id="conn"></div>`;
 }
 
@@ -551,6 +553,11 @@ function tableHtml() {
       prompt = 'Rock, paper, scissors! You score 2 for each player you beat.';
       action = '<button data-a="rps" data-v="r">Rock</button> <button data-a="rps" data-v="p">Paper</button> <button data-a="rps" data-v="s">Scissors</button>';
     } else prompt = 'Waiting for the other players to throw.';
+  } else if (g.phase === 'gift') {
+    if (g.needGift) {
+      prompt = `Choose a Cut Card: pick 1 card to give ${esc(g.players[1 - me].name)} as their starter.`;
+      action = `<button data-a="gift" ${Object.keys(sel).length === 1 ? '' : 'disabled'}>Give</button>`;
+    } else prompt = 'Waiting for the other player to give a card.';
   } else if (g.phase === 'draw') {
     if (g.needDraw) {
       const chosen = Object.keys(sel).length;
@@ -578,7 +585,7 @@ function tableHtml() {
   } else if (g.phase === 'discard') {
     if (g.need) {
       const cr = Object.values(sel).filter((v) => v === 'crib').length, sd = Object.values(sel).filter((v) => v === 'side').length;
-      prompt = g.need.side ? `Tap once for the crib (${cr}/${g.need.crib}), twice for the side card (${sd}/1).` : `Choose ${g.need.crib} card${g.need.crib > 1 ? 's' : ''} for ${g.cfg.mods.roulette ? 'the crib. Its owner is drawn at the show' : ((g.cribOwner >= 0 ? g.cribOwner : g.dealer) === me ? 'your' : esc(g.players[g.cribOwner >= 0 ? g.cribOwner : g.dealer].name) + '’s') + ' crib'}.`;
+      prompt = g.need.speed ? `Tap cards: the first ${g.need.crib} go to the crib (${cr}/${g.need.crib}), the next ${g.need.side} to your speed crib (${sd}/${g.need.side}). The rest is your playing hand.` : g.need.side ? `Tap once for the crib (${cr}/${g.need.crib}), twice for the side card (${sd}/1).` : `Choose ${g.need.crib} card${g.need.crib > 1 ? 's' : ''} for ${g.cfg.mods.roulette ? 'the crib. Its owner is drawn at the show' : ((g.cribOwner >= 0 ? g.cribOwner : g.dealer) === me ? 'your' : esc(g.players[g.cribOwner >= 0 ? g.cribOwner : g.dealer].name) + '’s') + ' crib'}.`;
       action = `<button data-a="discard" ${cr === g.need.crib && sd === g.need.side ? '' : 'disabled'}>Discard</button>`;
     } else prompt = 'Waiting for the other players to discard.';
   } else if (g.phase === 'auction') {
@@ -611,7 +618,7 @@ function tableHtml() {
   }
 
   const starters = [g.starter, g.starter2, g.cut2].filter(Boolean);
-  const mid = `<div><div class="sub">Starter</div><div class="cards">${starters.length ? starters.map((c) => cardHtml(c, '', '', 'disabled')).join('') : '<span class="card back"></span>'}</div>${g.blackout ? '<div class="sub">Hidden: Blackout</div>' : ''}
+  const mid = `<div><div class="sub">Starter</div><div class="cards">${starters.length ? starters.map((c) => cardHtml(c, '', '', 'disabled')).join('') : '<span class="card back"></span>'}</div>${g.blackout ? '<div class="sub">Hidden: Blackout</div>' : ''}${g.gift ? `<div class="sub" style="margin-top:8px">Your own starter</div><div class="cards">${cardHtml(g.gift, 'sm', '', 'disabled')}</div>` : ''}
       <div class="sub" style="margin-top:10px">Crib (${g.cribCount})${g.cribOwner >= 0 ? ' · ' + esc(g.players[g.cribOwner].name) + ' won it' : ''}${g.phase === 'pick' || g.sideCount && g.phase === 'discard' ? ` · Side (${g.sideCount})` : ''}</div>
       <div class="cards">${g.openCrib ? g.openCrib.map((x) => x.cards.map((c) => cardHtml(c, 'sm', `<span class="who">${esc(g.players[x.p].name)}</span>`, 'disabled')).join('')).join('') + backHtml(g.cribCount - g.openCrib.reduce((a, x) => a + x.cards.length, 0)) : backHtml(g.cribCount)}</div></div>
     <div>${g.peg && g.phase === 'peg' ? `<div class="row"><div><div class="sub">Count</div><div class="count">${g.cfg.mods.countdown ? g.limit - g.peg.count : g.peg.count}<span class="sub"> ${g.cfg.mods.countdown ? 'down to 0' : '/ ' + g.limit}</span></div></div>${g.cfg.mods.royal && n > 2 ? `<span class="tag">Order ${g.peg.dir > 0 ? '→' : '←'}</span>` : ''}</div>
@@ -624,9 +631,10 @@ function tableHtml() {
     const myTurn = g.phase === 'peg' && g.peg.turn === me;
     hand = `<div class="panel"><div class="row"><span class="sub grow">Your hand</span><button class="ghost small" data-a="sort" aria-pressed="${sortHand}">${sortHand ? 'Sorted by rank ✓' : 'Sort by rank'}</button></div><div class="cards" style="padding-top:12px">${handOrder(g.hand).map((c) => {
       if (c === '??' && g.phase !== 'peg') return cardHtml(c, '', '', 'disabled');
+      if (g.phase === 'gift' && g.needGift) return cardHtml(c, sel[c] ? 'sel' : '', sel[c] ? '<span class="bd">GIVE</span>' : '', 'data-a="selpass"');
       if (g.phase === 'draw' && g.needDraw) return cardHtml(c, sel[c] ? 'sel' : '', sel[c] ? '<span class="bd">SWAP</span>' : '', 'data-a="seldraw"');
       if (g.phase === 'pass' && g.needPass) return cardHtml(c, sel[c] ? 'sel' : '', sel[c] ? '<span class="bd">PASS</span>' : '', 'data-a="selpass"');
-      if (g.phase === 'discard' && g.need) return cardHtml(c, sel[c] ? 'sel' : '', sel[c] ? `<span class="bd">${sel[c] === 'crib' ? 'CRIB' : 'SIDE'}</span>` : '', 'data-a="sel"');
+      if (g.phase === 'discard' && g.need) return cardHtml(c, sel[c] ? 'sel' : '', sel[c] ? `<span class="bd">${sel[c] === 'crib' ? 'CRIB' : g.need.speed ? 'SPEED' : 'SIDE'}</span>` : '', 'data-a="sel"');
       if (myTurn && swapMode) return c === '??' ? cardHtml(c, 'dim', '', 'disabled') : cardHtml(c, 'can', '<span class="bd">SWAP</span>', 'data-a="swapcard"');
       if (myTurn) return g.playable.includes(c) || g.bustable.includes(c) ? cardHtml(c, 'can', g.bustable.includes(c) ? '<span class="bd">BUST</span>' : '', 'data-a="play"') : cardHtml(c, 'dim', '', 'disabled');
       return cardHtml(c, '', '', 'disabled');
@@ -668,12 +676,12 @@ function tableHtml() {
 // Apply the change locally straight away, so a second quick change builds on it instead of on stale options.
 let randN = 5;
 // Pairs that cannot both be on (the server switches one off), so the random pick avoids them.
-const CLASH = [['steal', 'roulette'], ['steal', 'auction'], ['steal', 'nineteen'], ['steal', 'back10'], ['steal', 'nullpoint'], ['steal', 'rockcrib'], ['auction', 'roulette'], ['lowball', 'rubberband'], ['twocuts', 'doublecut'], ['pickcrib', 'speedo']];
+const CLASH = [['steal', 'roulette'], ['steal', 'auction'], ['steal', 'nineteen'], ['steal', 'back10'], ['steal', 'nullpoint'], ['steal', 'rockcrib'], ['auction', 'roulette'], ['lowball', 'rubberband'], ['twocuts', 'doublecut'], ['pickcrib', 'speedo'], ['superspeed', 'speedcrib'], ['superspeed', 'pickcrib'], ['superspeed', 'speedo']];
 function randomMods(count) {
   const cfg = S.cfg, seats = S.seats.length, on = [];
   const noCrib = ['steal', 'auction', 'roulette', 'open', 'tossfives', 'seveneights', 'rockcrib', 'pickcrib', 'speedo'];
   const pool = MODS.filter(([k, , , stdOnly]) => !(stdOnly && cfg.mode === 'nine') && !(cfg.mode === 'shotgun' && noCrib.includes(k))
-    && !(k === 'teams' && seats !== 4) && !(k === 'captain' && seats !== 3) && !((k === 'pickcrib' || k === 'speedo') && seats !== 2)).map((x) => x[0]);
+    && !(k === 'teams' && seats !== 4) && !(k === 'captain' && seats !== 3) && !((k === 'pickcrib' || k === 'speedo' || k === 'choosecut') && seats !== 2) && !(k === 'superspeed' && cfg.mode !== 'standard') && !(k === 'choosecut' && (cfg.mode === 'five' || cfg.mode === 'shotgun'))).map((x) => x[0]);
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   for (const k of pool) { if (on.length >= count) break; if (!CLASH.some(([a, b]) => (a === k && on.includes(b)) || (b === k && on.includes(a)))) on.push(k); }
   pushCfg((c) => { for (const [k] of MODS) c.mods[k] = on.includes(k); });
@@ -720,6 +728,7 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'vote') send({ t: 'vote', yes: el.dataset.y === '1' });
   else if (a === 'randmods') { const el2 = document.getElementById('randn'); randN = Math.max(0, Math.min(MODS.length, parseInt(el2 && el2.value, 10) || 0)); randomMods(randN); }
   else if (a === 'gamble') send({ t: 'gamble', yes: el.dataset.y === '1' });
+  else if (a === 'gift') send({ t: 'gift', card: Object.keys(sel)[0] });
   else if (a === 'seldraw') { const c = el.dataset.c; if (sel[c]) delete sel[c]; else sel[c] = 'draw'; render(); }
   else if (a === 'draw') send({ t: 'draw', cards: Object.keys(sel) });
   else if (a === 'selpass') { const c = el.dataset.c, was = sel[c]; sel = {}; if (!was) sel[c] = 'pass'; render(); }
@@ -734,7 +743,7 @@ document.addEventListener('click', async (ev) => {
     render();
   } else if (a === 'discard') {
     const crib = Object.keys(sel).filter((c) => sel[c] === 'crib'), side = Object.keys(sel).find((c) => sel[c] === 'side');
-    send({ t: 'discard', crib, side });
+    send({ t: 'discard', crib, side, sides: Object.keys(sel).filter((c) => sel[c] === 'side') });
   }
 });
 document.addEventListener('change', (ev) => {

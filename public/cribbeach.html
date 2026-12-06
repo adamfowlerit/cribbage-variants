@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cribbeach</title>
+<style>
+  body { margin: 0; background: #12301f; color: #f3ead7; font: 16px/1.4 system-ui, sans-serif; }
+  main { max-width: 380px; margin: 0 auto; padding: 14px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  a { color: #ffd23f; }
+  .sub { color: #b9c9b6; font-size: 13px; }
+  .bar { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+  .grid { display: grid; grid-template-columns: repeat(4, 62px) 40px; gap: 6px; align-items: center; }
+  .card, .cell { width: 62px; height: 84px; border-radius: 8px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; }
+  .card { background: #fbf5e6; color: #111; border: 1px solid #c9bfa6; }
+  .card.red { color: #c62828; }
+  .cell { border: 2px dashed #3d6b50; background: #17402a; cursor: pointer; }
+  .cell:hover { border-color: #ffd23f; }
+  .num { text-align: center; font-weight: 700; color: #ffd23f; min-height: 22px; }
+  button { background: #ffd23f; color: #222; border: 0; border-radius: 8px; padding: 10px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+  .total { font-size: 20px; font-weight: 700; margin-top: 12px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; align-items: center; }
+  .card.pick { cursor: pointer; } .card.sel { outline: 3px solid #ffd23f; transform: translateY(-6px); }
+  .card.back { background: repeating-linear-gradient(45deg, #7a1f2b, #7a1f2b 6px, #8f2a37 6px, #8f2a37 12px); }
+  .card.sm { width: 46px; height: 62px; font-size: 16px; } button:disabled { opacity: .45; cursor: default; }
+  #log div, #kept { margin: 4px 0; }
+  .lay { display: flex; margin: 8px 0; min-height: 62px; align-items: center; } .lay .card { margin-right: -24px; justify-content: flex-start; padding-left: 3px; font-size: 13px; align-items: flex-start; } .lay .card:last-child { margin-right: 0; justify-content: center; align-items: center; font-size: 16px; outline: 2px solid #ffd23f; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cribbeach</h1>
+  <div class="sub">For two players sharing one screen. All 52 cards lie face up in four overlapping rows. On your turn take four cards, one at a time, from the open end of any rows, then pick any open end card as your starter and score the hand. The starter stays on the table. The last four cards of a round get a random starter from the discards. First to 121. <a href="/">Back to Cribbage Variants</a></div>
+  <div class="total" id="score"></div>
+  <div id="rows"></div>
+  <div class="sub">Taken this turn</div><div class="cards" id="taken" style="min-height:62px"></div>
+  <div class="total" id="msg" style="font-size:16px"></div>
+  <button id="btn"></button>
+</main>
+<script>
+
+const RANKS = 'A23456789TJQK', SUITS = 'SHDC', SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const rankOf = (c) => RANKS.indexOf(c[0]) + 1, valOf = (c) => Math.min(10, rankOf(c));
+// Standard cribbage show scoring for 4 cards plus a starter.
+function scoreHand(cards, starter) {
+  const all = cards.concat(starter);
+  let total = 0;
+  for (let m = 1; m < 32; m++) { let sum = 0; for (let i = 0; i < 5; i++) if (m & (1 << i)) sum += valOf(all[i]); if (sum === 15) total += 2; }
+  const rc = new Array(15).fill(0);
+  for (const c of all) rc[rankOf(c)]++;
+  for (let r = 1; r <= 13; r++) total += rc[r] * (rc[r] - 1);
+  for (let r = 1; r <= 13;) {
+    if (!rc[r]) { r++; continue; }
+    let len = 0, prod = 1;
+    while (r <= 13 && rc[r]) { len++; prod *= rc[r]; r++; }
+    if (len >= 3) total += len * prod;
+  }
+  if (cards.every((c) => c[1] === cards[0][1])) total += starter[1] === cards[0][1] ? 5 : 4;
+  if (cards.some((c) => c[0] === 'J' && c[1] === starter[1])) total += 1;
+  return total;
+}
+const el = (id) => document.getElementById(id);
+const cardHtml = (c, attrs, cls) => `<div class="card ${c[1] === 'H' || c[1] === 'D' ? 'red' : ''} ${cls || ''}" ${attrs || ''}>${c[0] === 'T' ? '10' : c[0]}${SYM[c[1]]}</div>`;
+const backHtml = () => '<div class="card back"></div>';
+function shuffled() { const d = []; for (const s of SUITS) for (const r of RANKS) d.push(r + s); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; }
+const TARGET = 121, NAMES = ['Player 1', 'Player 2'];
+let scores = [0, 0], first = 0, turn, rows, taken, discards, msg, over = false;
+const left = () => rows.reduce((a, r) => a + r.length, 0);
+function deal() { const d = shuffled(); rows = [0, 1, 2, 3].map((i) => d.slice(i * 13, i * 13 + 13)); taken = []; discards = []; turn = first; msg = ''; render(); }
+function score(starter) {
+  const pts = scoreHand(taken, starter);
+  scores[turn] += pts; msg = `${NAMES[turn]} scored ${pts} with starter ${starter[0] === 'T' ? '10' : starter[0]}${SYM[starter[1]]}.`;
+  discards.push(...taken); taken = [];
+  if (scores[turn] >= TARGET) { over = true; msg += ` ${NAMES[turn]} wins!`; }
+  else if (!left()) { first = 1 - first; msg += ' Round over.'; }
+  else turn = 1 - turn;
+}
+function render() {
+  const pick = taken.length < 4, roundDone = !left() && !taken.length;
+  el('score').textContent = `${NAMES[0]} ${scores[0]}  ·  ${NAMES[1]} ${scores[1]}  ·  to ${TARGET}`;
+  el('rows').innerHTML = rows.map((r, ri) => `<div class="lay">${r.map((c, i) => cardHtml(c, i === r.length - 1 && !over ? `data-r="${ri}"` : '', 'sm' + (i === r.length - 1 && !over ? ' pick' : ''))).join('') || '<span class="sub">empty</span>'}</div>`).join('');
+  el('taken').innerHTML = taken.map((c) => cardHtml(c, '', 'sm')).join('');
+  el('msg').textContent = over || roundDone ? msg : `${msg} ${NAMES[turn]}: ${pick ? `take a card from the end of any row (${taken.length}/4).` : 'now tap an end card to use as your starter. It stays on the table.'}`;
+  el('btn').style.display = over || roundDone ? '' : 'none'; el('btn').textContent = over ? 'New game' : 'Next round';
+}
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'btn') { if (over) { scores = [0, 0]; first = 0; over = false; } deal(); return; }
+  const t = e.target.closest('[data-r]');
+  if (!t || over) return;
+  const r = rows[+t.dataset.r];
+  if (taken.length < 4) {
+    taken.push(r.pop());
+    // Last four cards of the round: the starter is drawn at random from the discards.
+    if (taken.length === 4 && !left()) score(discards[Math.floor(Math.random() * discards.length)]);
+  } else score(r[r.length - 1]);
+  render();
+});
+deal();
+</script>
+</body>
+</html>

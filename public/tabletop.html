@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table Top Cribbage</title>
+<style>
+  body { margin: 0; background: #12301f; color: #f3ead7; font: 16px/1.4 system-ui, sans-serif; }
+  main { max-width: 380px; margin: 0 auto; padding: 14px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  a { color: #ffd23f; }
+  .sub { color: #b9c9b6; font-size: 13px; }
+  .bar { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+  .grid { display: grid; grid-template-columns: repeat(4, 62px) 40px; gap: 6px; align-items: center; }
+  .card, .cell { width: 62px; height: 84px; border-radius: 8px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; }
+  .card { background: #fbf5e6; color: #111; border: 1px solid #c9bfa6; }
+  .card.red { color: #c62828; }
+  .cell { border: 2px dashed #3d6b50; background: #17402a; cursor: pointer; }
+  .cell:hover { border-color: #ffd23f; }
+  .num { text-align: center; font-weight: 700; color: #ffd23f; min-height: 22px; }
+  button { background: #ffd23f; color: #222; border: 0; border-radius: 8px; padding: 10px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+  .total { font-size: 20px; font-weight: 700; margin-top: 12px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; align-items: center; }
+  .card.pick { cursor: pointer; } .card.sel { outline: 3px solid #ffd23f; transform: translateY(-6px); }
+  .card.back { background: repeating-linear-gradient(45deg, #7a1f2b, #7a1f2b 6px, #8f2a37 6px, #8f2a37 12px); }
+  .card.sm { width: 46px; height: 62px; font-size: 16px; } button:disabled { opacity: .45; cursor: default; }
+  #log div, #kept { margin: 4px 0; }
+  .grid5 { display: grid; grid-template-columns: repeat(5, 50px) 34px; gap: 5px; align-items: center; }
+  .cell.sm, .grid5 .card { width: 50px; height: 66px; font-size: 17px; }
+  .card.mid { outline: 2px solid #ffd23f; } .card.last { outline: 2px solid #4fb3ff; } .num.them { color: #4fb3ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Table Top Cribbage</h1>
+  <div class="sub">A 5 by 5 grid with a starter in the centre. You and the computer take turns placing the top card of your own pile on any empty square. Your rows and its columns score as cribbage hands: fifteens, pairs, runs and five-card flushes. Yellow numbers are your rows, blue are its columns. This version has no crib. <a href="/">Back to Cribbage Variants</a></div>
+  <div class="total" id="score"></div>
+  <div class="bar"><div><div class="sub">Your card</div><div id="next" style="min-height:84px"></div></div><div style="flex:1"></div><button id="btn"></button></div>
+  <div class="grid5" id="grid"></div>
+  <div class="total" id="msg"></div>
+</main>
+<script>
+
+const RANKS = 'A23456789TJQK', SUITS = 'SHDC', SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const rankOf = (c) => RANKS.indexOf(c[0]) + 1, valOf = (c) => Math.min(10, rankOf(c));
+// Standard cribbage show scoring for 4 cards plus a starter.
+function scoreHand(cards, starter) {
+  const all = cards.concat(starter);
+  let total = 0;
+  for (let m = 1; m < 32; m++) { let sum = 0; for (let i = 0; i < 5; i++) if (m & (1 << i)) sum += valOf(all[i]); if (sum === 15) total += 2; }
+  const rc = new Array(15).fill(0);
+  for (const c of all) rc[rankOf(c)]++;
+  for (let r = 1; r <= 13; r++) total += rc[r] * (rc[r] - 1);
+  for (let r = 1; r <= 13;) {
+    if (!rc[r]) { r++; continue; }
+    let len = 0, prod = 1;
+    while (r <= 13 && rc[r]) { len++; prod *= rc[r]; r++; }
+    if (len >= 3) total += len * prod;
+  }
+  if (cards.every((c) => c[1] === cards[0][1])) total += starter[1] === cards[0][1] ? 5 : 4;
+  if (cards.some((c) => c[0] === 'J' && c[1] === starter[1])) total += 1;
+  return total;
+}
+const el = (id) => document.getElementById(id);
+const cardHtml = (c, attrs, cls) => `<div class="card ${c[1] === 'H' || c[1] === 'D' ? 'red' : ''} ${cls || ''}" ${attrs || ''}>${c[0] === 'T' ? '10' : c[0]}${SYM[c[1]]}</div>`;
+const backHtml = () => '<div class="card back"></div>';
+function shuffled() { const d = []; for (const s of SUITS) for (const r of RANKS) d.push(r + s); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; }
+// Points for a line of up to 5 cards: fifteens, pairs, runs, and 5 for a five-card flush.
+function lineScore(cards) {
+  const n = cards.length; let total = 0;
+  for (let m = 1; m < (1 << n); m++) { let sum = 0; for (let i = 0; i < n; i++) if (m & (1 << i)) sum += valOf(cards[i]); if (sum === 15) total += 2; }
+  const rc = new Array(15).fill(0);
+  for (const c of cards) rc[rankOf(c)]++;
+  for (let r = 1; r <= 13; r++) total += rc[r] * (rc[r] - 1);
+  for (let r = 1; r <= 13;) { if (!rc[r]) { r++; continue; } let len = 0, prod = 1; while (r <= 13 && rc[r]) { len++; prod *= rc[r]; r++; } if (len >= 3) total += len * prod; }
+  if (n === 5 && cards.every((c) => c[1] === cards[0][1])) total += 5;
+  return total;
+}
+// Computer move, drafted by the local model: best gain for its column minus the gain it hands your row.
+function botMove(grid, card) {
+  const colCards = (i) => { const c = i % 5, r = []; for (let j = c; j < 25; j += 5) if (grid[j]) r.push(grid[j]); return r; };
+  const rowCards = (i) => { const s = ((i / 5) | 0) * 5, r = []; for (let j = s; j < s + 5; j++) if (grid[j]) r.push(grid[j]); return r; };
+  let bestVal = -Infinity, best = [];
+  for (let i = 0; i < 25; i++) {
+    if (grid[i]) continue;
+    const cs = colCards(i), rs = rowCards(i);
+    const v = (lineScore(cs.concat(card)) - lineScore(cs)) - (lineScore(rs.concat(card)) - lineScore(rs));
+    if (v > bestVal) { bestVal = v; best = [i]; } else if (v === bestVal) best.push(i);
+  }
+  return best[(Math.random() * best.length) | 0];
+}
+const TARGET = 121;
+let you = 0, bot = 0, round = 0, grid, mine, theirs, done, lastBot;
+const rowOf = (r) => [0, 1, 2, 3, 4].map((c) => grid[r * 5 + c]).filter(Boolean), colOf = (c) => [0, 1, 2, 3, 4].map((r) => grid[r * 5 + c]).filter(Boolean);
+function botTurn() { if (!theirs.length) return; lastBot = botMove(grid, theirs[theirs.length - 1]); grid[lastBot] = theirs.pop(); }
+function deal() {
+  const d = shuffled(); grid = new Array(25).fill(null); grid[12] = d.pop(); mine = d.splice(0, 12); theirs = d.splice(0, 12); done = false; lastBot = -1; round++;
+  if (round % 2 === 0) botTurn(); // the lead alternates
+  render();
+}
+function finish() {
+  done = true;
+  for (let i = 0; i < 5; i++) { you += lineScore(rowOf(i)); bot += lineScore(colOf(i)); }
+}
+function render() {
+  let h = '';
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) { const i = r * 5 + c, x = grid[i]; h += x ? cardHtml(x, '', 'sm' + (i === 12 ? ' mid' : i === lastBot ? ' last' : '')) : `<div class="cell sm" data-i="${i}"></div>`; }
+    h += `<div class="num">${lineScore(rowOf(r))}</div>`;
+  }
+  for (let c = 0; c < 5; c++) h += `<div class="num them">${lineScore(colOf(c))}</div>`;
+  el('grid').innerHTML = h + '<div></div>';
+  el('next').innerHTML = mine.length ? cardHtml(mine[mine.length - 1]) : '';
+  const over = you >= TARGET || bot >= TARGET;
+  el('score').textContent = `You (rows) ${you}  ·  Computer (columns) ${bot}  ·  to ${TARGET}`;
+  el('msg').textContent = !done ? `Place your card on any empty square. ${mine.length} left.` : over ? (you === bot ? 'A tie.' : you > bot ? 'You win!' : 'The computer wins.') : 'Round scored.';
+  el('btn').textContent = over && done ? 'New game' : 'Next round'; el('btn').style.display = done ? '' : 'none';
+}
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'btn') { if (you >= TARGET || bot >= TARGET) { you = 0; bot = 0; round = 0; } deal(); return; }
+  const t = e.target.closest('[data-i]');
+  if (!t || done || !mine.length) return;
+  grid[+t.dataset.i] = mine.pop(); lastBot = -1;
+  botTurn();
+  if (!mine.length && theirs.length) botTurn();
+  if (grid.every(Boolean)) finish();
+  render();
+});
+deal();
+</script>
+</body>
+</html>

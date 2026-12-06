@@ -39,10 +39,10 @@ export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'sprin
   // Variants other people have published (pagat.com, Wikipedia, cribbage-online.net, cribbagecorner.com)
   'tossfives', 'seveneights', 'nineteen', 'back10', 'nullpoint', 'threeruns', 'noregrets', 'blackhole',
   'rubberband', 'stinkhole', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts',
-  'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib'];
+  'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib', 'superspeed', 'choosecut'];
 export const MODE_KEYS = ['standard', 'nine', 'five', 'seven', 'shotgun'];
 export const TARGETS = [31, 61, 121, 181, 241];
-export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts', 'noregrets', 'twocuts', 'threecut', 'pickcrib', 'speedo', 'speedcrib', 'drawcrib']; // not in nine-card
+export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts', 'noregrets', 'twocuts', 'threecut', 'pickcrib', 'speedo', 'speedcrib', 'drawcrib', 'superspeed', 'choosecut']; // not in nine-card
 export const inHole = (v) => v > 0 && (v % 30 >= 26 || v % 30 === 0); // Black Hole Cribbage: 26-30, 56-60, ...
 function forcedRanks(m) { const f = []; if (m.tossfives) f.push(5); if (m.seveneights) f.push(7, 8); return f; }
 // Toss Fives / Sevens and Eights: those cards must go to the crib, as many as the discard allows.
@@ -71,6 +71,9 @@ export function cleanCfg(c) {
   // Shotgun has no crib, so nothing that needs one.
   if (d.mode === 'shotgun') for (const k of ['steal', 'auction', 'roulette', 'open', 'tossfives', 'seveneights', 'rockcrib', 'pickcrib', 'speedo']) d.mods[k] = false;
   if (d.mods.pickcrib) d.mods.speedo = false;
+  if (d.mode !== 'standard') d.mods.superspeed = false;
+  if (d.mods.superspeed) for (const k of ['speedcrib', 'pickcrib', 'speedo']) d.mods[k] = false;
+  if (d.mode === 'five' || d.mode === 'shotgun') d.mods.choosecut = false;
   return d;
 }
 
@@ -265,10 +268,12 @@ export function discardNeed(s, pi) {
   const md = s.cfg.mode;
   if (md === 'nine') return { crib: 2, side: 1 };
   if (md === 'shotgun') return { crib: 0, side: 0 };
+  if (s.cfg.mods.superspeed) return { crib: 2, side: 4, speed: true }; // Super Speed Crib: 2 to the crib, 4 to your own speed crib
   const base = md === 'seven' || s.players.length === 2 ? 2 : 1;
   // Speedo: the non-dealer hands their discards to the dealer, who then lays away the whole crib.
   return { crib: speedoOn(s) && pi === s.dealer ? base * 2 : base, side: 0 };
 }
+function ccOn(s) { return !!s.cfg.mods.choosecut && s.players.length === 2; }
 function speedoOn(s) { return !!s.cfg.mods.speedo && s.players.length === 2; }
 // Partners who share a score with this player: Teams (4 players) or the crew in Captain's Cribbage (3 players).
 function mates(s, pi) {
@@ -282,11 +287,11 @@ function fiveStop(s) { if (s.cfg.mode === 'five') for (const p of s.players) p.h
 
 function startHand(s) {
   const n = s.players.length, md = s.cfg.mode, nine = md === 'nine';
-  s.handNo++; s.vote = null; s.cutDone = false;
+  s.handNo++; s.vote = null; s.cutDone = false; s.gift = null; s.giftPick = null;
   s.deck = shuffle(mkDeck(s.cfg.mods.jokers, s.cfg.mods.eightdecks ? 8 : 1));
   s.crib = []; s.cribFrom = []; s.side = [];
   s.starter = null; s.starter2 = null; s.cut2 = null; s.show = null; s.ready = []; s.peg = null;
-  const per = (nine ? 9 : md === 'seven' ? 7 : md === 'shotgun' ? 4 : md === 'five' ? 5 : n === 2 ? 6 : 5) - (s.cfg.mods.draft ? 1 : 0);
+  const per = (nine ? 9 : md === 'seven' ? 7 : md === 'shotgun' ? 4 : md === 'five' ? 5 : s.cfg.mods.superspeed ? 10 : n === 2 ? 6 : 5) - (s.cfg.mods.draft ? 1 : 0);
   for (const p of s.players) {
     p.hand = s.deck.splice(0, per); p.kept = []; p.discarded = false; p.passCard = null; p.bonus = [];
     p.blind = s.cfg.mods.blind ? p.hand[rnd(p.hand.length)] : null;
@@ -304,11 +309,11 @@ function startHand(s) {
   s.boss = s.cfg.mods.boss && s.handNo % 3 === 0 ? Object.keys(BOSSES)[rnd(6)] : null;
   s.shop = null;
   s.poison = s.cfg.mods.poison ? 1 + rnd(13) : 0;
-  if (((md === 'standard' || md === 'five') && n === 3) || (md === 'seven' && n === 2)) s.crib.push(s.deck.shift());
+  if (((md === 'standard' || md === 'five') && n === 3 && !s.cfg.mods.superspeed) || (md === 'seven' && n === 2)) s.crib.push(s.deck.shift());
   // Mystery Card: one extra face-down card each, unseen until the show, where it joins the hand.
   for (const p of s.players) p.mystery = s.cfg.mods.mystery ? s.deck.shift() : null;
   // Speed Crib: a second, 4-card hand each that is never played and scores like a crib at the show.
-  const spd = s.cfg.mods.speedcrib && !nine && s.deck.length >= 4 * n + 12; // skipped when the deck is too thin
+  const spd = s.cfg.mods.speedcrib && !s.cfg.mods.superspeed && !nine && s.deck.length >= 4 * n + 12; // skipped when the deck is too thin
   for (const p of s.players) p.speed = spd ? s.deck.splice(0, 4) : null;
   s.limit = nine ? 51 : 31;
   if (s.cfg.mods.goalposts && !nine) {
@@ -387,6 +392,29 @@ export function applyDraw(s, pi, cards) {
   s.drawn[pi] = cards.length;
   log(s, `${p.name} draws ${cards.length || 'no'} card${cards.length === 1 ? '' : 's'}.`);
   if (s.players.every((x, i) => i in s.drawn)) nextPre(s, 'draw');
+  return null;
+}
+function toCut(s) {
+  if (!s.starter && s.cfg.mods.threecut) {
+    s.starter = s.deck.shift(); s.vote = { round: 1, votes: {} }; s.phase = 'vote';
+    log(s, 'Three Cut: vote on the starter.');
+    return;
+  }
+  cutStarter(s);
+  if (!s.over) startPeg(s);
+}
+// Choose a Cut Card: each of two players gives the other one card, which becomes that player's own starter.
+export function applyGift(s, pi, card) {
+  if (s.phase !== 'gift') return 'Not the time to give a card.';
+  const p = s.players[pi];
+  if (!p || pi in s.giftPick) return 'Already given.';
+  if (!p.hand.includes(card) || card === p.blind) return 'Invalid card.';
+  s.giftPick[pi] = card;
+  if (!(0 in s.giftPick) || !(1 in s.giftPick)) return null;
+  s.players.forEach((x, i) => { x.hand = x.hand.filter((c) => c !== s.giftPick[i]); });
+  s.gift = { 0: s.giftPick[1], 1: s.giftPick[0] };
+  log(s, 'The given cards are turned over. Each hand counts with the card it was given. The deck starter still counts for the crib.');
+  toCut(s);
   return null;
 }
 export function voters(s) { return [(s.dealer + 1) % s.players.length, s.dealer]; }
@@ -713,14 +741,16 @@ function heels(s, card) {
   else addScore(s, s.dealer, one ? 3 : 2, one ? 'one-eyed jack starter' : 'his heels');
 }
 
-export function applyDiscard(s, pi, crib, side) {
+export function applyDiscard(s, pi, crib, side, sides) {
   if (s.phase !== 'discard') return 'Not the discard phase.';
   const p = s.players[pi];
   if (!p || p.discarded) return 'Already discarded.';
   const need = discardNeed(s, pi), give = speedoOn(s) && pi !== s.dealer;
   if (speedoOn(s) && pi === s.dealer && !s.players[1 - pi].discarded) return 'Wait for your opponent to hand you their cards.';
   crib = Array.isArray(crib) ? crib : [];
-  const all = crib.concat(need.side ? [side] : []);
+  const sp = need.speed ? (Array.isArray(sides) ? sides : []) : null;
+  if (sp && sp.length !== need.side) return `Choose ${need.side} cards for your speed crib.`;
+  const all = crib.concat(sp || (need.side ? [side] : []));
   if (crib.length !== need.crib) return `Choose ${need.crib} card(s) for the crib.`;
   if (new Set(all).size !== all.length || all.some((c) => !p.hand.includes(c) || c === p.blind)) return 'Invalid cards.';
   if (!give && !tossOk(s, pi, crib)) return `Your ${forcedRanks(s.cfg.mods).join('s, ')}s must go to the crib.`;
@@ -728,7 +758,7 @@ export function applyDiscard(s, pi, crib, side) {
   p.discarded = true;
   if (give) { s.players[s.dealer].hand.push(...crib); log(s, `Speedo: ${p.name} hands ${crib.length} cards to the dealer.`); }
   else { s.crib.push(...crib); s.cribFrom.push({ p: pi, cards: crib }); }
-  if (need.side) s.side.push(side);
+  if (sp) p.speed = sp; else if (need.side) s.side.push(side);
   if (s.players.every((x) => x.discarded)) {
     if (s.event === 'musical') {
       const n = s.players.length, hs = s.players.map((x) => x.hand), bs = s.players.map((x) => x.blind);
@@ -741,13 +771,8 @@ export function applyDiscard(s, pi, crib, side) {
       s.phase = 'pick';
       log(s, `${s.players[s.dealer].name} picks the starter from the side cards.`);
     } else {
-      if (!s.starter && s.cfg.mods.threecut) {
-        s.starter = s.deck.shift(); s.vote = { round: 1, votes: {} }; s.phase = 'vote';
-        log(s, 'Three Cut: vote on the starter.');
-        return null;
-      }
-      cutStarter(s);
-      if (!s.over) startPeg(s);
+      if (ccOn(s)) { s.phase = 'gift'; s.giftPick = {}; log(s, 'Choose a Cut Card: each player gives the other one card as their starter.'); return null; }
+      toCut(s);
     }
   }
   return null;
@@ -1202,7 +1227,7 @@ function baseScores(s, hideMystery) {
     const myst = !hideMystery && s.players[p].mystery ? [s.players[p].mystery] : [];
     const my = (s.players[p].bonus || []).concat(myst).concat(c2); // whacked cards are known; the mystery card is not
     const hc0 = s.players[p].kept.concat((s.players[p].bonus || []).concat(myst)), hc = hc0.concat(c2);
-    res[p] = sc(hc, false, s.cutPick && s.cutPick[p], my.length);
+    res[p] = sc(hc, false, (s.cutPick && s.cutPick[p]) || (s.gift && s.gift[p]), my.length);
     if (s.players[p].speed) { const sp = sc(s.players[p].speed, true); if (sp.total) { res[p].parts.push(['Speed crib', sp.total]); res[p].total += sp.total; } res[p].speed = s.players[p].speed; }
     res[p].cards = hc0; res[p].mystery = myst[0] || null; res[p].bonus = (s.players[p].bonus || []).slice();
     extra(res[p], hc, false, p);
@@ -1392,6 +1417,7 @@ export function pendingPlayers(s) {
   if (s.phase === 'wheel') return all.filter((i) => !(i in s.wheel));
   if (s.phase === 'pass') return all.filter((i) => !s.players[i].passCard);
   if (s.phase === 'discard') { const pend = all.filter((i) => !s.players[i].discarded); return speedoOn(s) && pend.length === 2 ? [1 - s.dealer] : pend; }
+  if (s.phase === 'gift') return all.filter((i) => !(i in s.giftPick));
   if (s.phase === 'draw') return all.filter((i) => !(i in s.drawn));
   if (s.phase === 'vote') return s.vote ? voters(s).filter((i) => !(i in s.vote.votes)) : [];
   if (s.phase === 'pick') return [s.dealer];
@@ -1413,6 +1439,7 @@ export function viewFor(s, pi) {
     phase: s.phase, handNo: s.handNo, dealer: s.dealer, limit: s.limit, cfg: s.cfg, me: pi,
     players: s.players.map((p, i) => ({ name: p.name, bot: p.bot, score: p.score, prev: p.prev || 0, cards: p.hand.length,
       role: s.cfg.mods.teams && s.players.length === 4 ? (i % 2 ? 'Team 2' : 'Team 1') : s.captain != null && s.cfg.mods.captain ? (i === s.captain ? `Captain, to ${goalOf(s, i)}` : 'Crew') : '' })),
+    needGift: s.phase === 'gift' && !!me && !(pi in s.giftPick), gift: s.gift && pi >= 0 ? s.gift[pi] || null : null,
     needDraw: s.phase === 'draw' && !!me && !(pi in s.drawn), speed: me ? me.speed || null : null,
     vote: s.phase === 'vote' && s.vote ? { round: s.vote.round, need: pi >= 0 && voters(s).includes(pi) && !(pi in s.vote.votes) } : null,
     pending: pendingPlayers(s),
@@ -1485,6 +1512,21 @@ export function botDiscard(s, pi) {
   const sign = (s.cfg.mods.roulette ? 0 : pi === (s.cribOwner != null ? s.cribOwner : s.dealer) ? 1 : -1) * (s.cfg.mods.rockcrib ? -1 : 1);
   const o = { crib: false, fivePlus: nine, trump: false, poker: s.cfg.mods.poker };
   const out = need.crib + need.side;
+  if (need.speed) {
+    // Super Speed Crib: forced crib cards first, then the best playing hand, then the best speed crib from what is left.
+    const f = forcedRanks(s.cfg.mods), open = p.hand.filter((c) => c !== p.blind);
+    const crib = open.filter((c) => !isJoker(c) && f.includes(rankOf(c))).slice(0, 2);
+    let bk = null;
+    for (const k of combos(p.hand.filter((c) => !crib.includes(c)), 4)) {
+      if (p.blind && !k.includes(p.blind)) continue;
+      const v = keepValue(k, o, s.poison) + rnd(100) / 1000;
+      if (!bk || v > bk.v) bk = { v, k };
+    }
+    const rest = open.filter((c) => !crib.includes(c) && !bk.k.includes(c));
+    let bs = null;
+    for (const q of combos(rest, 4)) { const v = scoreShow(q, null, { crib: true }).total + rnd(100) / 1000; if (!bs || v > bs.v) bs = { v, q }; }
+    return { crib: crib.concat(rest.filter((c) => !bs.q.includes(c))), side: undefined, sides: bs.q };
+  }
   let best = null;
   for (const d of combos(p.hand.filter((c) => c !== p.blind), out)) {
     const kept = p.hand.filter((c) => !d.includes(c));
