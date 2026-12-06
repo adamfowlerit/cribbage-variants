@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
+import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -21,7 +21,7 @@ function cleanName(n) {
 }
 
 // Returns an error string for the sender, or null.
-const GAME_ACTIONS = ['discard', 'pick', 'play', 'pass', 'go', 'gamble', 'cut', 'rps', 'snap', 'bid', 'draft', 'wheel'];
+const GAME_ACTIONS = ['vote', 'discard', 'pick', 'play', 'pass', 'go', 'gamble', 'cut', 'rps', 'snap', 'bid', 'draft', 'wheel'];
 export function handle(room, pid, msg, connected) {
   const err = handleInner(room, pid, msg, connected);
   // A successful game action may make the gopher appear, or run down its time.
@@ -114,6 +114,9 @@ function handleInner(room, pid, msg, connected) {
     case 'cut':
       if (!g || i < 0) return 'You are not in this game.';
       return applyCut(g, i, msg.card);
+    case 'vote':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyVote(g, i, msg.yes);
     case 'gamble':
       if (!g || i < 0) return 'You are not in this game.';
       return applyGamble(g, i, msg.yes);
@@ -192,6 +195,7 @@ export function botStep(room) {
     else if (phase === 'pick') applyPick(g, i, botPick(g, i));
     else if (phase === 'gamble') applyGamble(g, i, botGamble(g, i));
     else if (phase === 'cut') applyCut(g, i, botCut(g, i));
+    else if (phase === 'vote') applyVote(g, i, Math.random() < 0.7);
     else if (phase === 'peg') { const c = botPlay(g, i); if (c) applyPlay(g, i, c); else applyGo(g, i); }
   }
   tickCritter(g);

@@ -158,6 +158,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const MODES = {
   standard: ['Standard', '2 players: 6 cards each, 2 to the crib. 3 or 4 players: 5 cards each, 1 to the crib (with 3 players one card is dealt to the crib). The count goes to 31.'],
   nine: ['Nine-card', '9 cards each. Discard 3: 2 to the crib and 1 to the side. The dealer picks the starter from the side cards (with 2 players a third side card is added from the deck). The count goes to 51, with 2 points at 15, 31 and 51. A flush needs 5 or more cards of one suit (1 point each, plus 1 if the starter matches).'],
+  five: ['Five-card (the old game)', '5 cards each. 2 players: 2 each to the crib, so hands are 3 cards, a 3-card flush counts, and the non-dealer starts with 3 points. The count is played to 31 once only, then the hands are counted. Usually played to 61.'],
+  seven: ['Seven-card', '7 cards each, 2 to the crib, so hands are 5 cards plus the starter. With 2 players one extra card is dealt to the crib. Usually played to 181.'],
+  shotgun: ['Shotgun', '4 cards each and no crib. Cut, play, count. Usually played to 31.'],
 };
 const MODS = [
   ['steal', 'Crib Steal', 'A non-dealer whose hand scores 0 steals the crib, or loses 19 if the crib is 0. If the dealer’s hand scores 0 the crib counts double, and any other zero hand loses double. If the dealer’s own crib is 0 they flip the top card: red adds its rank, black subtracts it. If the dealer’s hand and crib are both 0 the game ends and the best non-dealer wins. Scores cannot go below 0.', true],
@@ -222,6 +225,13 @@ const MODS = [
   ['gopoints', 'Go Points', 'Once another player has said go, every card you play before the count resets pegs 1.'],
   ['oneeyed', 'One-Eyed Jacks', 'A one-eyed jack (spades or hearts) cut as the starter is worth 3 to the dealer instead of 2.'],
   ['twocuts', 'Two Cut Cards', 'Two starters are cut and both count for every hand and the crib. Turns off Double Cut.', true],
+  ['thirtyone', 'Cribbage 31', 'Hitting 31 in play pegs 5. A hand or crib whose cards and starter add up to 31 scores 5. A five-card flush scores 20. Playing a jack straight after a card of its suit pegs 1. A crib that scores 0 moves its owner back 5.'],
+  ['contemplation', 'Contemplation', 'In play, if your card, the card another player just played and the starter share a suit, peg 3. If those three make a run, peg 3. A hand or crib holding all four suits scores 4. A crib that scores 0 is worth 4.'],
+  ['pickcrib', 'Pick Your Crib', '2 players. Only the dealer chooses crib cards. The non-dealer’s crib cards are pulled from their hand at random.', true],
+  ['speedo', 'Speedo', '2 players. The non-dealer hands their discards to the dealer, who then sees them all and lays away the whole crib.', true],
+  ['teams', 'Teams', '4 players. Partners sit opposite and share one score.'],
+  ['captain', 'Captain’s Cribbage', '3 players. One player, chosen at random, is the captain and wins at half the target. The other two share one score and must reach the full target.'],
+  ['threecut', 'Three Cut', 'The dealer and the player to their left vote on the starter. If both say no, the next card is turned and voted on. A third card always stands.', true],
   ['mystery', 'Mystery Card', 'Everyone is dealt one extra card face down. Nobody sees it, and it is not played. At the show it is turned over and counted as part of your hand.'],
   ['poison', 'Poison Rank', 'Each hand one rank is poison. Every card of that rank in your hand at the show costs 3. Poison cards in the crib cost nothing.'],
 ];
@@ -442,6 +452,7 @@ function homeHtml() {
   <div class="panel"><h2>Your name</h2><input type="text" id="name" maxlength="16" value="${esc(myName)}" placeholder="Name" style="width:100%"></div>
   <div class="panel"><h2>New table</h2><button data-a="create">Create a table</button></div>
   <div class="panel"><h2>Join a table</h2><div class="row"><input type="text" id="joincode" maxlength="4" placeholder="CODE" value="${esc(pre)}" style="width:7em;text-transform:uppercase;letter-spacing:.2em"><button data-a="join">Join</button></div></div>
+  <div class="panel"><h2>Solo</h2><p class="sub">Cribbage Squares: place 16 cards in a 4 by 4 grid and score every row and column as a hand.</p><a href="/squares.html"><button class="ghost">Play Cribbage Squares</button></a></div>
   <div id="conn"></div>`;
 }
 
@@ -450,14 +461,14 @@ function lobbyHtml() {
   const seats = S.seats.map((x, i) => `<div class="seat"><span class="grow">${esc(x.name)}</span>${x.you ? '<span class="tag gold">You</span>' : ''}${x.bot ? '<span class="tag">Bot</span>' : ''}${!x.on ? '<span class="tag off">Offline</span>' : ''}${host && !x.you ? `<button class="ghost small" data-a="remove" data-i="${i}">Remove</button>` : ''}</div>`).join('');
   const dis = host ? '' : 'disabled';
   const modes = Object.entries(MODES).map(([k, v]) => `<label class="opt"><input type="radio" name="mode" value="${k}" ${cfg.mode === k ? 'checked' : ''} ${dis}><span><b>${v[0]}</b><span class="sub">${v[1]}</span></span></label>`).join('');
-  const mods = MODS.map(([k, n, d, stdOnly]) => { const off = (stdOnly && nine) || (k === 'roulette' && (cfg.mods.steal || cfg.mods.auction)) || (k === 'auction' && cfg.mods.steal); return `<label class="opt ${off ? 'disabled' : ''}"><input type="checkbox" data-mod="${k}" ${cfg.mods[k] ? 'checked' : ''} ${dis} ${off ? 'disabled' : ''}><span><b>${n}${stdOnly ? ' <span class="tag">Standard only</span>' : ''}</b><span class="sub">${d}</span></span></label>`; }).join('');
+  const mods = MODS.map(([k, n, d, stdOnly]) => { const off = (stdOnly && nine) || (k === 'roulette' && (cfg.mods.steal || cfg.mods.auction)) || (k === 'auction' && cfg.mods.steal); return `<label class="opt ${off ? 'disabled' : ''}"><input type="checkbox" data-mod="${k}" ${cfg.mods[k] ? 'checked' : ''} ${dis} ${off ? 'disabled' : ''}><span><b>${n}${stdOnly ? ' <span class="tag">Not in Nine-card</span>' : ''}</b><span class="sub">${d}</span></span></label>`; }).join('');
   return `<div class="row"><h1 class="grow">Cribbage Variants</h1><button class="ghost small" data-a="leave">Leave</button></div>
   <div class="panel"><div class="row"><div class="grow"><div class="sub">Table code</div><div class="code">${esc(S.code)}</div></div><button class="ghost" data-a="copy">Copy invite link</button></div></div>
   <div class="panel"><h2>Seats (${S.seats.length} of 4)</h2>${seats}
     ${host ? `<div class="row" style="margin-top:8px"><button class="ghost" data-a="addbot" ${S.seats.length >= 4 ? 'disabled' : ''}>Add a bot</button><span class="grow"></span><button data-a="start" ${S.seats.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p class="sub">Waiting for the host to start the game.</p>'}</div>
   <div class="panel"><h2>Game</h2>${modes}
-    <div class="opt"><span class="grow"><b>Play to</b></span><select id="target" ${dis}>${[61, 121, 241].map((t) => `<option ${cfg.target === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
-  <div class="panel"><h2>Variants</h2>${host ? '' : '<p class="sub">Only the host can change these.</p>'}${mods}</div><div id="conn"></div>`;
+    <div class="opt"><span class="grow"><b>Play to</b></span><select id="target" ${dis}>${[31, 61, 121, 181, 241].map((t) => `<option ${cfg.target === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+  <div class="panel"><h2>Variants</h2>${host ? `<div class="opt"><span class="grow"><b>Random variants</b><span class="sub">Switches every variant off, then turns on this many at random. ${Object.values(cfg.mods).filter(Boolean).length} on now.</span></span><input type="number" id="randn" min="0" max="${MODS.length}" value="${randN}" style="width:4.5em"> <button class="ghost small" data-a="randmods">Pick</button></div>` : '<p class="sub">Only the host can change these.</p>'}${mods}</div><div id="conn"></div>`;
 }
 
 // Points needed to land on the next spring (multiple of 11) and pit (multiple of 13, unless it is also a spring).
@@ -526,7 +537,7 @@ function tableHtml() {
   const key = g.handNo + ':' + g.phase;
   if (key !== selKey) { sel = {}; selKey = key; }
   const acting = (i) => g.pending.includes(i);
-  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${g.hot === i ? '<span class="tag off">Hot seat</span>' : ''}${g.shop ? `<span class="tag">${g.shop.coins[i]} coins</span>` : ''}${g.shop && g.shop.perks[i].length ? `<div class="sub" style="white-space:normal;font-size:.75rem">${g.shop.perks[i].map((k) => esc(g.catalog.perks[k][0])).join(', ')}</div>` : ''}${g.levels && Object.values(g.levels[i]).some((v) => v) ? `<div class="sub" style="white-space:normal;font-size:.75rem">${Object.entries(g.levels[i]).filter(([, v]) => v).map(([k, v]) => `${k} Lv${v}`).join(', ')}</div>` : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num">${p.score}${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
+  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${p.role ? `<span class="tag">${esc(p.role)}</span>` : ''}${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${g.hot === i ? '<span class="tag off">Hot seat</span>' : ''}${g.shop ? `<span class="tag">${g.shop.coins[i]} coins</span>` : ''}${g.shop && g.shop.perks[i].length ? `<div class="sub" style="white-space:normal;font-size:.75rem">${g.shop.perks[i].map((k) => esc(g.catalog.perks[k][0])).join(', ')}</div>` : ''}${g.levels && Object.values(g.levels[i]).some((v) => v) ? `<div class="sub" style="white-space:normal;font-size:.75rem">${Object.entries(g.levels[i]).filter(([, v]) => v).map(([k, v]) => `${k} Lv${v}`).join(', ')}</div>` : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num">${p.score}${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
 
   let prompt = '', action = '';
   if (g.over) {
@@ -544,6 +555,11 @@ function tableHtml() {
       prompt = `Choose 1 card to pass to ${esc(g.players[(me + 1) % n].name)}.`;
       action = `<button data-a="pass" ${chosen === 1 ? '' : 'disabled'}>Pass</button>`;
     } else prompt = 'Waiting for the other players to pass a card.';
+  } else if (g.phase === 'vote') {
+    if (g.vote && g.vote.need) {
+      prompt = `Three Cut: keep this starter? Card ${g.vote.round} of 3. It is replaced only if both voters say no.`;
+      action = '<button data-a="vote" data-y="1">Keep</button> <button class="ghost" data-a="vote" data-y="0">Reject</button>';
+    } else prompt = 'Waiting for the votes on the starter.';
   } else if (g.phase === 'cut') {
     prompt = g.cut ? 'Choose which starter counts for your hand.' : 'Waiting for the other players to choose their starter.';
   } else if (g.phase === 'gamble') {
@@ -640,6 +656,18 @@ function tableHtml() {
 }
 
 // Apply the change locally straight away, so a second quick change builds on it instead of on stale options.
+let randN = 5;
+// Pairs that cannot both be on (the server switches one off), so the random pick avoids them.
+const CLASH = [['steal', 'roulette'], ['steal', 'auction'], ['steal', 'nineteen'], ['steal', 'back10'], ['steal', 'nullpoint'], ['steal', 'rockcrib'], ['auction', 'roulette'], ['lowball', 'rubberband'], ['twocuts', 'doublecut'], ['pickcrib', 'speedo']];
+function randomMods(count) {
+  const cfg = S.cfg, seats = S.seats.length, on = [];
+  const noCrib = ['steal', 'auction', 'roulette', 'open', 'tossfives', 'seveneights', 'rockcrib', 'pickcrib', 'speedo'];
+  const pool = MODS.filter(([k, , , stdOnly]) => !(stdOnly && cfg.mode === 'nine') && !(cfg.mode === 'shotgun' && noCrib.includes(k))
+    && !(k === 'teams' && seats !== 4) && !(k === 'captain' && seats !== 3) && !((k === 'pickcrib' || k === 'speedo') && seats !== 2)).map((x) => x[0]);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  for (const k of pool) { if (on.length >= count) break; if (!CLASH.some(([a, b]) => (a === k && on.includes(b)) || (b === k && on.includes(a)))) on.push(k); }
+  pushCfg((c) => { for (const [k] of MODS) c.mods[k] = on.includes(k); });
+}
 function pushCfg(mut) { const cfg = JSON.parse(JSON.stringify(S.cfg)); mut(cfg); S.cfg = cfg; send({ t: 'config', cfg }); }
 
 document.addEventListener('click', async (ev) => {
@@ -679,6 +707,8 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'snap') send({ t: 'snap' });
   else if (a === 'cut') send({ t: 'cut', card: el.dataset.c });
   else if (a === 'sort') { sortHand = !sortHand; store.set('crib.sort', sortHand ? '1' : '0'); render(); }
+  else if (a === 'vote') send({ t: 'vote', yes: el.dataset.y === '1' });
+  else if (a === 'randmods') { const el2 = document.getElementById('randn'); randN = Math.max(0, Math.min(MODS.length, parseInt(el2 && el2.value, 10) || 0)); randomMods(randN); }
   else if (a === 'gamble') send({ t: 'gamble', yes: el.dataset.y === '1' });
   else if (a === 'selpass') { const c = el.dataset.c, was = sel[c]; sel = {}; if (!was) sel[c] = 'pass'; render(); }
   else if (a === 'pass') send({ t: 'pass', card: Object.keys(sel)[0] });
@@ -698,7 +728,7 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('change', (ev) => {
   const el = ev.target;
   if (!S || S.game) return;
-  if (el.name === 'mode') pushCfg((c) => { c.mode = el.value; c.target = el.value === 'nine' ? 241 : 121; });
+  if (el.name === 'mode') pushCfg((c) => { c.mode = el.value; c.target = { nine: 241, five: 61, seven: 181, shotgun: 31 }[el.value] || 121; });
   else if (el.id === 'target') pushCfg((c) => { c.target = +el.value; });
   else if (el.dataset.mod) pushCfg((c) => { c.mods[el.dataset.mod] = el.checked; if (c.mods.steal) { c.mods.roulette = false; c.mods.auction = false; } if (c.mods.auction) c.mods.roulette = false; });
 });

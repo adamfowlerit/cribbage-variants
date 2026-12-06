@@ -35,6 +35,7 @@ async function game(cfg, label) {
     else if (g.phase === 'draft' && g.draftTurn === g.me) send(c, { t: 'draft', card: g.draftRow[0] });
     else if (g.phase === 'wheel' && g.wheelAsk) send(c, { t: 'wheel', yes: true });
     else if (g.phase === 'rps' && g.needRps) send(c, { t: 'rps', v: 'rps'[g.handNo % 3] });
+    else if (g.phase === 'vote' && g.vote && g.vote.need && c.voted !== g.handNo + ':' + g.vote.round) { c.voted = g.handNo + ':' + g.vote.round; c.last = null; send(c, { t: 'vote', yes: g.handNo % 2 === 0 }); }
     else if (g.phase === 'pass' && g.needPass) send(c, { t: 'pass', card: open[0] });
     else if (g.phase === 'cut' && g.cut) send(c, { t: 'cut', card: g.cut.options[g.handNo % 2].starter });
     else if (g.phase === 'gamble' && g.gamble) send(c, { t: 'gamble', yes: g.gamble.total < 4 });
@@ -74,5 +75,9 @@ await game({ mode: 'nine', target: 121, mods: { draft: true, wheel: true, whack:
 await game({ mode: 'standard', target: 61, mods: { tokens: true, bust: true } }, 'standard + power tokens');
 await game({ mode: 'standard', target: 61, mods: { shop: true, enhance: true, levels: true, boss: true } }, 'standard + perk shop, enhanced cards, levels, bosses');
 await game({ mode: 'standard', target: 61, mods: { nineteen: true, back10: true, nullpoint: true, threeruns: true, noregrets: true, blackhole: true, rubberband: true, stinkhole: true, rockcrib: true, gopoints: true, oneeyed: true, twocuts: true } }, 'standard + published variants');
+await game({ mode: 'standard', target: 61, mods: { thirtyone: true, contemplation: true, captain: true, threecut: true } }, 'standard + cribbage 31, contemplation, captain, three cut');
+await game({ mode: 'five', target: 61, mods: {} }, 'five-card');
+await game({ mode: 'seven', target: 61, mods: {} }, 'seven-card');
+await game({ mode: 'shotgun', target: 31, mods: {} }, 'shotgun');
 console.log('ws tests passed');
 process.exit(0);
