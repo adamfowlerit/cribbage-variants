@@ -39,10 +39,10 @@ export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'sprin
   // Variants other people have published (pagat.com, Wikipedia, cribbage-online.net, cribbagecorner.com)
   'tossfives', 'seveneights', 'nineteen', 'back10', 'nullpoint', 'threeruns', 'noregrets', 'blackhole',
   'rubberband', 'stinkhole', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts',
-  'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib', 'superspeed', 'choosecut', 'jokerzero'];
+  'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib', 'drawcrib2', 'superspeed', 'choosecut', 'jokerzero'];
 export const MODE_KEYS = ['standard', 'nine', 'five', 'seven', 'shotgun'];
 export const TARGETS = [31, 61, 121, 181, 241];
-export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts', 'noregrets', 'twocuts', 'threecut', 'pickcrib', 'speedo', 'speedcrib', 'drawcrib', 'superspeed', 'choosecut']; // not in nine-card
+export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts', 'noregrets', 'twocuts', 'threecut', 'pickcrib', 'speedo', 'speedcrib', 'drawcrib', 'drawcrib2', 'superspeed', 'choosecut']; // not in nine-card
 export const inHole = (v) => v > 0 && (v % 30 >= 26 || v % 30 === 0); // Black Hole Cribbage: 26-30, 56-60, ...
 function forcedRanks(m) { const f = []; if (m.tossfives) f.push(5); if (m.seveneights) f.push(7, 8); return f; }
 // Toss Fives / Sevens and Eights: those cards must go to the crib, as many as the discard allows.
@@ -359,7 +359,7 @@ function nextPre(s, after) {
     if (ph === 'auction' && m.auction) { s.phase = 'auction'; s.bids = {}; return; }
     if (ph === 'draft' && m.draft) { s.phase = 'draft'; return; }
     if (ph === 'pass' && m.pass) { s.phase = 'pass'; return; }
-    if (ph === 'draw' && m.drawcrib) { s.phase = 'draw'; s.drawn = {}; return; }
+    if (ph === 'draw' && (m.drawcrib || m.drawcrib2)) { s.phase = 'draw'; s.drawn = {}; s.drawRound = 1; return; }
     if (ph === 'discard') { s.phase = 'discard'; preDiscard(s); return; }
   }
 }
@@ -392,7 +392,9 @@ export function applyDraw(s, pi, cards) {
   p.hand = p.hand.filter((c) => !cards.includes(c)).concat(s.deck.splice(0, cards.length));
   s.drawn[pi] = cards.length;
   log(s, `${p.name} draws ${cards.length || 'no'} card${cards.length === 1 ? '' : 's'}.`);
-  if (s.players.every((x, i) => i in s.drawn)) nextPre(s, 'draw');
+  if (s.players.every((x, i) => i in s.drawn)) {
+    if (s.cfg.mods.drawcrib2 && s.drawRound < 2) { s.drawRound = 2; s.drawn = {}; log(s, 'Second draw.'); } else nextPre(s, 'draw');
+  }
   return null;
 }
 function toCut(s) {
@@ -1025,7 +1027,7 @@ export function applyGo(s, pi) {
   return null;
 }
 
-function resetSeq(s) { s.peg.count = 0; s.peg.seq = []; s.peg.passed = []; }
+function resetSeq(s) { if (s.peg.seq.length) s.peg.prev = s.peg.seq.slice(); s.peg.count = 0; s.peg.seq = []; s.peg.passed = []; }
 
 function advance(s, from, skip) {
   const n = s.players.length, pg = s.peg;
@@ -1443,7 +1445,7 @@ export function viewFor(s, pi) {
     players: s.players.map((p, i) => ({ name: p.name, bot: p.bot, score: p.score, prev: p.prev || 0, cards: p.hand.length,
       role: s.cfg.mods.teams && s.players.length === 4 ? (i % 2 ? 'Team 2' : 'Team 1') : s.captain != null && s.cfg.mods.captain ? (i === s.captain ? `Captain, to ${goalOf(s, i)}` : 'Crew') : '' })),
     needGift: s.phase === 'gift' && !!me && !(pi in s.giftPick), gift: s.gift && pi >= 0 ? s.gift[pi] || null : null,
-    needDraw: s.phase === 'draw' && !!me && !(pi in s.drawn), speed: me ? me.speed || null : null,
+    needDraw: s.phase === 'draw' && !!me && !(pi in s.drawn), drawRound: s.phase === 'draw' ? s.drawRound || 1 : 0, speed: me ? me.speed || null : null,
     vote: s.phase === 'vote' && s.vote ? { round: s.vote.round, need: pi >= 0 && voters(s).includes(pi) && !(pi in s.vote.votes) } : null,
     pending: pendingPlayers(s),
     hand: me ? me.hand.map(hide) : [],
@@ -1455,7 +1457,7 @@ export function viewFor(s, pi) {
     mystery: !!(me && me.mystery),
     side: s.phase === 'pick' && pi === s.dealer ? s.side : null,
     sideCount: s.side.length,
-    peg: s.peg ? { count: s.peg.count, seq: s.peg.seq.map((e) => ({ p: e.p, card: e.card, as: isJoker(e.card) ? e.rank || 0 : undefined })), table: s.peg.table, turn: s.peg.turn, dir: s.peg.dir, bomb: s.peg.bomb } : null,
+    peg: s.peg ? { count: s.peg.count, seq: s.peg.seq.map((e) => ({ p: e.p, card: e.card, as: isJoker(e.card) ? e.rank || 0 : undefined })), prev: s.peg.prev && !s.peg.seq.length ? s.peg.prev.map((e) => ({ p: e.p, card: e.card, as: isJoker(e.card) ? e.rank || 0 : undefined })) : null, table: s.peg.table, turn: s.peg.turn, dir: s.peg.dir, bomb: s.peg.bomb } : null,
     playable: playable.map(hide),
     canGo: canBust,
     bustable: canBust ? me.hand.filter((c) => c !== me.blind) : [],

@@ -250,6 +250,7 @@ const MODS = [
   ['captain', 'Captain’s Cribbage', '3 players. One player, chosen at random, is the captain and wins at half the target. The other two share one score and must reach the full target.'],
   ['threecut', 'Three Cut', 'The dealer and the player to their left vote on the starter. If both say no, the next card is turned and voted on. A third card always stands.', true],
   ['speedcrib', 'Speed Crib', 'Everyone is dealt a second pile of 4 cards, the speed crib. It is never played. At the show it scores with the starter like a crib and is added to your hand.', true],
+  ['drawcrib2', 'Double Draw Cribbage', 'Like Draw Cribbage, but every player gets two swap rounds before the crib is made. In each round you may swap any cards, keeping at least one. Cannot be combined with Draw Cribbage.', true],
   ['drawcrib', 'Draw Cribbage', 'Before the crib is made, each player may swap any of their cards for new ones from the deck, keeping at least one.', true],
   ['superspeed', 'Super Speed Crib', 'Standard mode. 10 cards each. Split them into a 4-card playing hand, a 4-card speed crib of your own that scores at the show, and 2 cards for the crib.', true],
   ['choosecut', 'Choose a Cut Card', '2 players. After the discard, each player gives the other one card. That card is the starter for the hand of the player who receives it. The deck starter still counts for the crib and the play.', true],
@@ -303,6 +304,10 @@ function sndUi() {
   sync();
 }
 sndUi();
+// Browsers keep audio locked until the page has had a tap, click or key press. Unlock on the first one, wherever it lands.
+['pointerdown', 'keydown', 'touchstart'].forEach((ev) => addEventListener(ev, () => {
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch {}
+}, { capture: true }));
 
 let pid = store.get('crib.pid');
 if (!pid) { pid = (crypto.randomUUID ? crypto.randomUUID() : 'p-' + Math.random().toString(36).slice(2) + Date.now().toString(36)); store.set('crib.pid', pid); }
@@ -659,7 +664,7 @@ function tableHtml() {
   } else if (g.phase === 'draw') {
     if (g.needDraw) {
       const chosen = Object.keys(sel).length;
-      prompt = 'Draw Cribbage: tap any cards to swap for new ones. Keep at least one.';
+      prompt = (g.cfg.mods.drawcrib2 ? `Double Draw Cribbage, round ${g.drawRound} of 2: ` : 'Draw Cribbage: ') + 'tap any cards to swap for new ones. Keep at least one.';
       action = `<button data-a="draw" ${chosen < g.hand.length ? '' : 'disabled'}>${chosen ? `Swap ${chosen}` : 'Keep all'}</button>`;
     } else prompt = 'Waiting for the other players to draw.';
   } else if (g.phase === 'pass') {
@@ -720,7 +725,7 @@ function tableHtml() {
       <div class="sub" style="margin-top:10px">Crib (${g.cribCount})${g.cribOwner >= 0 ? ' · ' + esc(g.players[g.cribOwner].name) + ' won it' : ''}${g.phase === 'pick' || g.sideCount && g.phase === 'discard' ? ` · Side (${g.sideCount})` : ''}</div>
       <div class="cards">${g.openCrib ? g.openCrib.map((x) => x.cards.map((c) => cardHtml(c, 'sm', `<span class="who">${esc(g.players[x.p].name)}</span>`, 'disabled')).join('')).join('') + backHtml(g.cribCount - g.openCrib.reduce((a, x) => a + x.cards.length, 0)) : backHtml(g.cribCount)}</div></div>
     <div>${g.peg && g.phase === 'peg' ? `<div class="row"><div><div class="sub">Count</div><div class="count">${g.cfg.mods.countdown ? g.limit - g.peg.count : g.peg.count}<span class="sub"> ${g.cfg.mods.countdown ? 'down to 0' : '/ ' + g.limit}</span></div></div>${g.cfg.mods.royal && n > 2 ? `<span class="tag">Order ${g.peg.dir > 0 ? '→' : '←'}</span>` : ''}</div>
-      <div class="cards" style="margin-top:10px;min-height:70px;padding-bottom:10px">${g.peg.seq.map((e) => cardHtml(e.card, 'sm', `<span class="who">${esc(g.players[e.p].name)}</span>${e.as !== undefined ? `<span class="bd">= ${e.as ? ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'][e.as] : '0'}</span>` : ''}`, 'disabled')).join('')}</div>` : ''}
+      ${!g.peg.seq.length && g.peg.prev ? '<div class="sub" style="margin-top:8px">Last count, now cleared. Final card: ' + esc(g.players[g.peg.prev[g.peg.prev.length - 1].p].name) + '</div>' : ''}<div class="cards" style="margin-top:10px;min-height:70px;padding-bottom:10px">${(g.peg.seq.length ? g.peg.seq : g.peg.prev || []).map((e) => cardHtml(e.card, g.peg.seq.length ? 'sm' : 'sm dim', `<span class="who">${esc(g.players[e.p].name)}</span>${e.as !== undefined ? `<span class="bd">= ${e.as ? ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'][e.as] : '0'}</span>` : ''}`, 'disabled')).join('')}</div>` : ''}
       ${g.side ? `<div class="sub">Side cards</div><div class="cards">${g.side.map((c) => cardHtml(c, 'can', '', 'data-a="pick"')).join('')}</div>` : ''}
       <div class="sub" style="margin-top:6px">${g.players.map((p, i) => (i === me ? '' : `${esc(p.name)}: ${p.cards} card${p.cards === 1 ? '' : 's'}`)).filter(Boolean).join(' · ')}</div></div>`;
 
@@ -774,7 +779,7 @@ function tableHtml() {
 // Apply the change locally straight away, so a second quick change builds on it instead of on stale options.
 let randN = 5;
 // Pairs that cannot both be on (the server switches one off), so the random pick avoids them.
-const CLASH = [['steal', 'roulette'], ['steal', 'auction'], ['steal', 'nineteen'], ['steal', 'back10'], ['steal', 'nullpoint'], ['steal', 'rockcrib'], ['auction', 'roulette'], ['lowball', 'rubberband'], ['twocuts', 'doublecut'], ['pickcrib', 'speedo'], ['superspeed', 'speedcrib'], ['superspeed', 'pickcrib'], ['superspeed', 'speedo'], ['jokerzero', 'jokers']];
+const CLASH = [['drawcrib', 'drawcrib2'], ['steal', 'roulette'], ['steal', 'auction'], ['steal', 'nineteen'], ['steal', 'back10'], ['steal', 'nullpoint'], ['steal', 'rockcrib'], ['auction', 'roulette'], ['lowball', 'rubberband'], ['twocuts', 'doublecut'], ['pickcrib', 'speedo'], ['superspeed', 'speedcrib'], ['superspeed', 'pickcrib'], ['superspeed', 'speedo'], ['jokerzero', 'jokers']];
 function randomMods(count) {
   const cfg = S.cfg, seats = S.seats.length, on = [];
   const noCrib = ['steal', 'auction', 'roulette', 'open', 'tossfives', 'seveneights', 'rockcrib', 'pickcrib', 'speedo'];

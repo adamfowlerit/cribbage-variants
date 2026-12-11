@@ -79,6 +79,7 @@ await game({ mode: 'standard', target: 61, mods: { shop: true, enhance: true, le
 await game({ mode: 'standard', target: 61, mods: { nineteen: true, back10: true, nullpoint: true, threeruns: true, noregrets: true, blackhole: true, rubberband: true, stinkhole: true, rockcrib: true, gopoints: true, oneeyed: true, twocuts: true } }, 'standard + published variants');
 await game({ mode: 'standard', target: 61, mods: { thirtyone: true, contemplation: true, captain: true, threecut: true } }, 'standard + cribbage 31, contemplation, captain, three cut');
 await game({ mode: 'standard', target: 61, mods: { speedcrib: true, drawcrib: true } }, 'standard + speed crib, draw cribbage');
+await game({ mode: 'standard', target: 61, mods: { drawcrib2: true } }, 'standard + double draw cribbage');
 await game({ mode: 'standard', target: 61, mods: { superspeed: true } }, 'standard + super speed crib');
 await game({ mode: 'standard', target: 61, mods: { jokerzero: true } }, 'standard + zero jokers');
 await game({ mode: 'five', target: 61, mods: {} }, 'five-card');

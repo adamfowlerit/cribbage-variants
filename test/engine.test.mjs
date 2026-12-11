@@ -565,7 +565,7 @@ for (const n of [2, 3, 4]) {
   assert.equal(bossHands, 3); assert.equal(Object.keys(BOSSES).length, 6); assert.equal(Object.keys(ENHANCE).length, 4);
 }
 // Removed variants cannot be switched on any more
-{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 76); }
+{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 77); }
 // ---- Eight Decks ----
 {
   const d = mkDeck(true, 8); assert.equal(d.length, 418); assert.equal(new Set(d).size, 418); assert.equal(d.filter((c) => c.startsWith('5H')).length, 8);
@@ -634,6 +634,20 @@ for (const n of [2, 3, 4]) {
   assert.equal(g.players[0].hand.length, 6); assert.equal(g.players[0].hand.filter((c) => h.slice(0, 3).includes(c)).length, 0); assert.equal(applyDraw(g, 1, []), null); assert.equal(g.phase, 'discard');
   const x = pegGame({ speedcrib: true }, ['KS QD 8C 6H', '5H 5D TC JC']); x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS']; x.players[0].speed = ['5S', '5C', 'JD', 'TH']; x.players[1].speed = ['2D', '4S', '8H', 'KC']; applyPlay(x, 0, 'AS');
   const h0 = x.show.hands.find((q) => q.p === 0); assert.equal(h0.total, core(['5S', '5C', 'JD', 'TH'], '2C', { crib: true }).total); assert.ok(h0.total >= 10);
+}
+{ // The last count stays visible after everyone says go
+  const g = pegGame({}, ['KS JC', 'QD TH']);
+  applyPlay(g, 0, 'KS'); applyPlay(g, 1, 'QD'); assert.equal(viewFor(g, 0).peg.prev, null);
+  applyPlay(g, 0, 'JC'); // 30: nobody else can play, so the count is cleared
+  const v = viewFor(g, 0).peg;
+  assert.equal(v.seq.length, 0); assert.ok(v.prev && v.prev.length === 3 && v.prev[2].card === 'JC');
+}
+{ // Double Draw Cribbage: two swap rounds
+  let g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { drawcrib2: true } }), setupSeats(2));
+  assert.equal(g.phase, 'draw'); assert.equal(viewFor(g, 0).drawRound, 1);
+  applyDraw(g, 0, g.players[0].hand.slice(0, 2)); assert.equal(g.phase, 'draw'); assert.equal(applyDraw(g, 0, []), 'Already drawn.');
+  applyDraw(g, 1, []); assert.equal(g.phase, 'draw'); assert.equal(viewFor(g, 0).drawRound, 2); assert.equal(viewFor(g, 0).needDraw, true);
+  applyDraw(g, 0, g.players[0].hand.slice(0, 3)); assert.equal(g.phase, 'draw'); applyDraw(g, 1, g.players[1].hand.slice(0, 1)); assert.equal(g.phase, 'discard'); assert.equal(g.players[0].hand.length, 6);
 }
 { // Super Speed Crib and Choose a Cut Card
   let g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { superspeed: true, speedcrib: true } }), setupSeats(3));
