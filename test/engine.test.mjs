@@ -565,7 +565,7 @@ for (const n of [2, 3, 4]) {
   assert.equal(bossHands, 3); assert.equal(Object.keys(BOSSES).length, 6); assert.equal(Object.keys(ENHANCE).length, 4);
 }
 // Removed variants cannot be switched on any more
-{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 82); }
+{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 87); }
 // ---- Eight Decks ----
 {
   const d = mkDeck(true, 8); assert.equal(d.length, 418); assert.equal(new Set(d).size, 418); assert.equal(d.filter((c) => c.startsWith('5H')).length, 8);
@@ -669,6 +669,24 @@ for (const n of [2, 3, 4]) {
   const hi = t0[0] > t0[1] ? 0 : 1, lo = 1 - hi;
   assert.equal(d.players[hi].score - 20 - t0[hi] - (hi === d.dealer ? d.show.crib.total : 0) >= 0, true);
   assert.ok(d.show.crib.notes.some((x) => x.startsWith('Hand Duel')), JSON.stringify(d.show.crib.notes));
+}
+{ // Tornado: after every fourth hand the scores move one seat
+  const g = pegGame({ tornado: true }, ['3S', '2H', '4D']); g.players.forEach((p, i) => (p.score = 10 * (i + 1))); g.phase = 'show'; g.handNo = 4;
+  nextHand(g); assert.deepEqual(g.players.map((p) => p.score), [30, 10, 20]);
+  const h = pegGame({ tornado: true }, ['3S', '2H', '4D']); h.players.forEach((p, i) => (p.score = 10 * (i + 1))); h.phase = 'show'; h.handNo = 3;
+  nextHand(h); assert.deepEqual(h.players.map((p) => p.score), [10, 20, 30]);
+  assert.equal(cleanCfg({ mode: 'standard', target: 121, mods: { tornado: true, teams: true } }).mods.tornado, false);
+}
+{ // Cursed card, Winner's Pot and Poltergeist
+  const run = (mods, k0, k1) => { const g = pegGame(mods, ['3S', '2H']); g.starter = '9S'; g.cursed = '7C'; g.pot = 0; g.players[0].kept = k0.split(' '); g.players[1].kept = k1.split(' '); applyPlay(g, 0, '3S'); applyPlay(g, 1, '2H'); return g; };
+  const c = run({ cursed: true }, '7C 8D KS QH', '2D 4S 6C JH'); assert.ok(c.show.crib.notes.some((x) => x.includes('cursed 7C')));
+  const q = run({ pot: true }, 'KS QD JC 9H', '2D 4S 6C QH'); assert.ok(q.show.crib.notes.some((x) => x.startsWith("Winner's Pot")), JSON.stringify(q.show.crib.notes));
+  for (let k = 0; k < 40; k++) {
+    const room = newRoom('T'); room.seats = setupSeats(3).map((x, i) => ({ ...x, id: 'b' + i })); room.cfg = cleanCfg({ mode: 'standard', target: 121, mods: { polter: true } });
+    room.game = newGame(room.cfg, room.seats); const g = room.game; let guard = 0;
+    while (g.phase !== 'peg' && ++guard < 500) botStep(room);
+    assert.ok(g.phase === 'peg' && g.players.every((p) => p.hand.length === 4 && p.kept.length === 4)); assert.equal(new Set(g.players.flatMap((p) => p.hand)).size, 12);
+  }
 }
 { // The last count stays visible after everyone says go
   const g = pegGame({}, ['KS JC', 'QD TH']);

@@ -262,6 +262,11 @@ const MODS = [
   ['handduel', 'Hand Duel', 'After each deal, the highest hand takes 2 points from the lowest. A tie for highest or lowest changes nothing.'],
   ['hotsuit', 'Hot Suit', 'A random suit is hot each hand, shown once pegging starts. Every hot-suit card you play scores 1.'],
   ['gotax', 'Go Tax', 'Saying go costs you 1 point (never below 0), but the point for the last card in a count is 2 instead of 1. Replaces Go Points.'],
+  ['cursed', 'Cursed Card', 'One card is cursed each hand and shown in the top bar. Whoever keeps it in their hand loses 6 at the show. If it ends up in the crib, the crib owner pays.'],
+  ['quake', 'Earthquake', 'After any card is played in pegging there is a 1 in 8 chance the count lurches by 1 to 3 up or down. Plan around it.'],
+  ['tornado', 'Tornado', 'After every fourth hand a tornado hits and every score moves one seat to the next player. Not in Teams or Captain.'],
+  ['polter', 'Poltergeist', 'When pegging starts, everyone passes one random card from their hand to the player on their left. Your counted hand stays as you kept it.'],
+  ['pot', "Winner's Pot", 'Every hand everyone antes 1 point into a pot. The single best hand takes the whole pot. A tie for best rolls the pot over to the next hand.'],
 ];
 MODS.sort((a, b) => a[1].localeCompare(b[1], 'en', { sensitivity: 'base' })); // list shown A to Z
 const RANKS = ['', 'Aces', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', 'Jacks', 'Queens', 'Kings'];
@@ -770,7 +775,7 @@ function tableHtml() {
       ${g.show.crib.notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
   }
 
-  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}${g.hotSuit ? ' · Hot suit: ' + SUIT[g.hotSuit] : ''}${g.magic ? ' · Magic number: ' + (g.cfg.mods.countdown ? g.limit - g.magic : g.magic) : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
+  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}${g.cursed ? ' · Cursed: ' + (g.cursed[0] === 'T' ? '10' : g.cursed[0]) + SUIT[g.cursed[1]] : ''}${g.cfg.mods.pot ? ' · Pot: ' + g.pot : ''}${g.hotSuit ? ' · Hot suit: ' + SUIT[g.hotSuit] : ''}${g.magic ? ' · Magic number: ' + (g.cfg.mods.countdown ? g.limit - g.magic : g.magic) : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
   <div id="conn"></div>
   <div class="panel scores">${scores}</div>
   <div class="panel mid">${mid}</div>

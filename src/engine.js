@@ -38,7 +38,7 @@ export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'sprin
   'shop', 'enhance', 'levels', 'boss', 'eightdecks',
   // Variants other people have published (pagat.com, Wikipedia, cribbage-online.net, cribbagecorner.com)
   'tossfives', 'seveneights', 'nineteen', 'back10', 'nullpoint', 'threeruns', 'noregrets', 'blackhole',
-  'rubberband', 'stinkhole', 'stairs', 'oddseven', 'handduel', 'hotsuit', 'gotax', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts',
+  'rubberband', 'stinkhole', 'stairs', 'oddseven', 'handduel', 'hotsuit', 'gotax', 'cursed', 'quake', 'tornado', 'polter', 'pot', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts',
   'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib', 'drawcrib2', 'superspeed', 'choosecut', 'jokerzero'];
 export const MODE_KEYS = ['standard', 'nine', 'five', 'seven', 'shotgun'];
 export const TARGETS = [31, 61, 121, 181, 241];
@@ -67,6 +67,7 @@ export function cleanCfg(c) {
   if (d.mods.auction) d.mods.roulette = false;
   if (d.mods.steal) for (const k of ['nineteen', 'back10', 'nullpoint', 'rockcrib']) d.mods[k] = false; // Crib Steal has its own zero rules
   if (d.mods.lowball) d.mods.rubberband = false;
+  if (d.mods.teams || d.mods.captain) d.mods.tornado = false; // partners share one score
   if (d.mods.gotax) d.mods.gopoints = false; // both change what a go is worth
   if (d.mods.twocuts) d.mods.doublecut = false;
   // Shotgun has no crib, so nothing that needs one.
@@ -329,6 +330,8 @@ function startHand(s) {
   if (s.poison) log(s, `Poison Rank: ${RANK_NAMES[s.poison]}s cost 3 each in your hand at the show.`);
   s.snap = false; s.rps = null; s.rpsShown = null; s.event = null; s.magic = 0; s.eventUsed = false;
   if (s.cfg.mods.chaos) { rollEvent(s); if (s.over) return; }
+  s.cursed = null;
+  if (s.cfg.mods.cursed) { s.cursed = REAL[rnd(REAL.length)]; log(s, `Cursed Card: the ${s.cursed} costs 6 to whoever keeps it in their hand or crib.`); }
   if (s.cfg.mods.magic) {
     const c = [];
     for (let v = 4; v <= s.limit - 2; v++) if (v !== 15 && v !== 31) c.push(v);
@@ -795,6 +798,14 @@ export function applyPick(s, pi, card) {
 
 function startPeg(s) {
   for (const p of s.players) p.kept = p.hand.slice();
+  if (s.cfg.mods.polter && s.players.length > 1) {
+    // Poltergeist: everyone passes one random card from their pegging hand to the player on their left. Hands for scoring stay as kept.
+    const n0 = s.players.length, give = s.players.map((p) => { const ok = p.hand.filter((c) => c !== p.blind); return ok.length ? ok[rnd(ok.length)] : null; });
+    give.forEach((c, i) => { if (c) s.players[i].hand = s.players[i].hand.filter((x) => x !== c); });
+    give.forEach((c, i) => { if (c) s.players[(i + 1) % n0].hand.push(c); });
+    log(s, 'Poltergeist: everyone passes one random card to the player on their left before pegging.');
+    pushFx(s, 'ghost', 'Poltergeist', 'A random card in each hand has moved to the next player. Check your hand.');
+  }
   const n = s.players.length, back = s.event === 'backwards' && n > 2;
   const first = (s.dealer + (back ? n - 1 : 1)) % n;
   s.peg = { count: 0, seq: [], table: [], turn: first, dir: back ? -1 : 1, passed: [], bomb: s.cfg.mods.bomb ? first : -1 };
@@ -966,6 +977,10 @@ export function applyPlay(s, pi, card) {
   if (m.royal && !isJoker(card)) {
     if (rankOf(card) === 13) skip = true;
     if (rankOf(card) === 12 && s.players.length > 2) { pg.dir = -pg.dir; log(s, `Queen: play order reverses.`); }
+  }
+  if (m.quake && pg.count > 0 && pg.count < s.limit && rnd(8) === 0) {
+    const d = (rnd(2) ? 1 : -1) * (1 + rnd(3)), nc = Math.max(0, Math.min(s.limit - 1, pg.count + d));
+    if (nc !== pg.count) { log(s, `Earthquake! The count lurches from ${pg.count} to ${nc}.`); pg.count = nc; }
   }
   if (pg.count === s.limit) {
     if (pg.bomb >= 0) { addScore(s, pg.bomb, -3, 'time bomb'); if (s.over) return null; }
@@ -1359,6 +1374,20 @@ function doShow(s) {
       if (s.over) return;
     }
   }
+  if (m.cursed && s.cursed) {
+    const base = s.cursed.slice(0, 2), has = (cs) => cs.some((c) => !isJoker(c) && c.slice(0, 2) === base);
+    for (const p of order) if (has(s.players[p].kept)) { notes.push(`${name(p)} is holding the cursed ${s.cursed}: -6.`); addScore(s, p, -Math.min(6, s.players[p].score), 'cursed card'); if (s.over) return; }
+    if (s.cfg.mode !== 'shotgun' && has(s.crib)) { notes.push(`The cursed ${s.cursed} is in the crib: ${name(owner)} loses 6.`); addScore(s, owner, -Math.min(6, s.players[owner].score), 'cursed card in the crib'); if (s.over) return; }
+  }
+  if (m.pot) {
+    s.pot = s.pot || 0;
+    for (const p of order) if (s.players[p].score > 0) { addScore(s, p, -1, 'ante to the pot'); s.pot++; }
+    const tot = order.map((p) => res[p].total), hi = Math.max(...tot), his = order.filter((p) => res[p].total === hi);
+    if (hi > 0 && his.length === 1 && s.pot > 0) {
+      notes.push(`Winner's Pot: ${name(his[0])} takes ${s.pot}.`); const won = s.pot; s.pot = 0;
+      addScore(s, his[0], won, "winner's pot"); if (s.over) return;
+    } else notes.push(`Winner's Pot: no single best hand, the pot (${s.pot}) rolls over.`);
+  }
   for (const p of steals) {
     const others = order.filter((q) => q !== p), max = Math.max(...others.map((q) => s.players[q].score));
     const v = others.find((q) => s.players[q].score === max), take = Math.min(5, s.players[v].score);
@@ -1423,6 +1452,12 @@ function doShow(s) {
 
 export function nextHand(s) {
   if (s.phase !== 'show' || s.over) return;
+  if (s.cfg.mods.tornado && s.handNo % 4 === 0 && s.players.length > 1) {
+    const sc = s.players.map((x) => x.score), pv = s.players.map((x) => x.prev), n = s.players.length;
+    s.players.forEach((x, i) => { x.score = sc[(i + n - 1) % n]; x.prev = pv[(i + n - 1) % n]; });
+    log(s, 'Tornado! Every score moves to the next player: ' + s.players.map((x) => `${x.name} ${x.score}`).join(', ') + '.');
+    pushFx(s, 'tornado', 'Tornado!', 'Every score moves one seat to the left: ' + s.players.map((x) => `${x.name} ${x.score}`).join(', ') + '.');
+  }
   s.dealer = (s.dealer + 1) % s.players.length;
   startHand(s);
 }
@@ -1486,7 +1521,7 @@ export function viewFor(s, pi) {
     playable: playable.map(hide),
     canGo: canBust,
     bustable: canBust ? me.hand.filter((c) => c !== me.blind) : [],
-    poison: s.poison, magic: s.magic || 0, hotSuit: s.phase === 'peg' ? s.hotSuit || null : null, snap: !!s.snap && s.phase === 'peg',
+    poison: s.poison, magic: s.magic || 0, cursed: s.cursed || null, pot: s.cfg.mods.pot ? s.pot || 0 : 0, hotSuit: s.phase === 'peg' ? s.hotSuit || null : null, snap: !!s.snap && s.phase === 'peg',
     boss: s.boss ? { name: BOSSES[s.boss][0], text: BOSSES[s.boss][1] } : null,
     catalog: { perks: s.cfg.mods.shop ? PERKS : null, bosses: s.cfg.mods.boss ? BOSSES : null, enhance: s.cfg.mods.enhance ? ENHANCE : null, maxPerks: MAX_PERKS },
     enh: visibleEnh(s, pi, showing),
