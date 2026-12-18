@@ -736,6 +736,14 @@ for (const n of [2, 3, 4]) {
   assert.ok(h0.parts.some((x) => x[0] === 'Speed crib' && x[1] === want)); assert.ok(h0.total >= want);
   assert.equal(g.show.hands.find((x) => x.p === 1).parts.some((x) => x[0] === 'Speed crib'), true);
 }
+{ // A win in pegging still shows the hands and crib for reference
+  const g = pegGame({}, ['KS 5H', '7D 2C']); g.cfg.target = 121; g.starter = '9S'; g.players[0].score = 120;
+  g.players[0].kept = '5S 5D KS 5H'.split(' '); g.players[1].kept = '7D 2C 8H 4S'.split(' ');
+  g.peg.count = 10; g.peg.seq = [{ p: 1, card: 'KC' }]; g.peg.table = [{ p: 1, card: 'KC' }]; g.peg.turn = 0;
+  applyPlay(g, 0, '5H'); assert.ok(g.over, 'game over'); assert.equal(g.phase, 'over');
+  assert.ok(g.show && g.show.reference && g.show.hands.length === 2 && g.show.crib.cards.length === 4);
+  assert.equal(viewFor(g, 0).show.reference, true); assert.equal(g.players[0].score, 122);
+}
 { // The last count stays visible after everyone says go
   const g = pegGame({}, ['KS JC', 'QD TH']);
   applyPlay(g, 0, 'KS'); applyPlay(g, 1, 'QD'); assert.equal(viewFor(g, 0).peg.prev, null);

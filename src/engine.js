@@ -783,6 +783,7 @@ function addScore(s, pi, pts, why) {
   const mt = mates(s, pi);
   for (const q of mt) { s.players[q].prev = p.prev; s.players[q].score = ns; }
   if (ns >= goalOf(s, pi)) {
+    const wasPeg = s.phase === 'peg';
     s.over = true; s.phase = 'over';
     if (s.cfg.mods.lowball) {
       const min = Math.min(...s.players.map((x) => x.score));
@@ -796,7 +797,20 @@ function addScore(s, pi, pts, why) {
       s.winners = [pi].concat(mt).sort();
       log(s, `${s.winners.map((q) => s.players[q].name).join(' and ')} win${mt.length ? '' : 's'}!`);
     }
+    if (wasPeg) referenceShow(s);
   }
+}
+
+// When pegging ends the game, still work out every hand and the crib so the players can see them. No points are added.
+function referenceShow(s) {
+  try {
+    const { order, res, cr } = baseScores(s);
+    s.show = {
+      hands: order.map((p) => ({ p, ...res[p] })),
+      crib: { cards: s.crib.slice(), ...cr, notes: ['The game ended during pegging, so none of these points were scored. Shown for reference.'], flip: null, owner: s.cribOwner != null ? s.cribOwner : s.dealer },
+      reference: true,
+    };
+  } catch (err) { s.show = null; }
 }
 
 function heels(s, card) {
