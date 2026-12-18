@@ -392,7 +392,7 @@ for (const n of [2, 3, 4]) {
   const g = pegGame({ chaos: true }, ['7S 2D 2H 3C', '7H 9H AD AC']); g.event = 'doublepeg';
   applyPlay(g, 0, '7S'); applyPlay(g, 1, '7H'); assert.equal(g.players[1].score, 24);
   const sh = (ev, kept) => { const x = pegGame({ chaos: true }, [kept, '2H 4D 6D 8H']); x.event = ev; x.starter = 'TC'; x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS']; applyPlay(x, 0, 'AS'); return x.show.hands.find((q) => q.p === 0); };
-  assert.equal((sh('bonus', 'KS 5S 2C 4C').parts.find((q) => q[0] === 'Bonus round') || [])[1], 3);
+  assert.equal((sh('halftime', 'KS 5S 2C 4C').parts.find((q) => q[0] === 'Halftime') || [])[1] < 0, true);
   assert.equal((sh('taxman', 'KS QS JC 4C').parts.find((q) => q[0] === 'Tax Man') || [])[1], -3);
   const m = newGame(cleanCfg({ mode: 'standard', target: 121, mods: {} }), setupSeats(3)); m.event = 'musical';
   const before = m.players.map((p) => p.hand.slice());
@@ -401,8 +401,28 @@ for (const n of [2, 3, 4]) {
   m.players.forEach((p, i) => { const from = (i + 2) % 3; assert.deepEqual(p.kept.slice().sort(), before[from].filter((c) => !disc[from].crib.includes(c)).sort()); });
   // every event can start a hand without breaking it
   const seenEv = new Set();
-  for (let k = 0; k < 2000; k++) { const c = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { chaos: true } }), setupSeats(3)); c.players[0].score = 40; c.players[1].score = 20; c.players[2].score = 30; c.phase = 'show'; nextHand(c); assert.ok(c.event); seenEv.add(c.event); if (['robin', 'freaky', 'calm', 'bonus'].includes(c.event)) assert.equal(c.players.reduce((a, p) => a + p.score, 0), 90); }
-  assert.equal(seenEv.size, 17);
+  for (let k = 0; k < 2000; k++) { const c = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { chaos: true } }), setupSeats(3)); c.players[0].score = 40; c.players[1].score = 20; c.players[2].score = 30; c.phase = 'show'; nextHand(c); assert.ok(c.event); seenEv.add(c.event); { const sc = c.players.map((p) => p.score), d = sc.map((v, i) => v - [40, 20, 30][i]), tot = sc.reduce((x, y) => x + y, 0);
+    if (c.event === 'taxday') assert.deepEqual(d, [-2, -2, -2]);
+    if (c.event === 'lottery') assert.ok(d.every((x) => x >= 0 && x <= 4));
+    if (c.event === 'levy') assert.deepEqual(d, [-2, 0, 0]);
+    if (c.event === 'boost') assert.deepEqual(d, [0, 4, 0]);
+    if (c.event === 'coinflip') assert.ok(d.filter((x) => x !== 0).length === 1 && d.some((x) => x === 6 || x === -3));
+    if (c.event === 'sharing') assert.equal(tot, 90);
+    if (c.event === 'shuffleboard') assert.deepEqual(sc.slice().sort((x, y) => x - y), [20, 30, 40]); } if (['robin', 'freaky', 'calm', 'sharing', 'shuffleboard'].includes(c.event)) assert.equal(c.players.reduce((a, p) => a + p.score, 0), 90); }
+  assert.equal(seenEv.size, 33); assert.ok(!seenEv.has('bonus'));
+}
+{ // New chaos events
+  const peg = (ev, hands, plays) => { const g = pegGame({ chaos: true }, hands); g.event = ev; for (const [i, c] of plays) applyPlay(g, i, c); return g; };
+  assert.equal(peg('evensteven', ['4S 9D', '8H 3C'], [[0, '4S']]).players[0].score, 21);
+  assert.equal(peg('facecards', ['KS 9D', '8H 3C'], [[0, 'KS']]).players[0].score, 21);
+  assert.equal(peg('lowroller', ['AS 9D', '8H 3C'], [[0, 'AS']]).players[0].score, 22);
+  assert.equal(peg('redalert', ['4H 9D', '8H 3C'], [[0, '4H']]).players[0].score, 21);
+  assert.equal(peg('blacktie', ['4S 9D', '8H 3C'], [[0, '4S']]).players[0].score, 21);
+  assert.equal(peg('jackattack', ['JS 9D', '8H 3C'], [[0, 'JS']]).players[0].score, 22);
+  assert.equal(peg('pairparty', ['5S 9D', '5H 3C'], [[0, '5S'], [1, '5H']]).players[1].score, 25);
+  assert.equal(peg('bigfinish', ['KS 8D 2H', 'QH 3C 4D'], [[0, 'KS'], [1, 'QH'], [0, '8D'], [1, '3C']]).players[1].score, 25);
+  const sh = (ev, kept) => { const x = pegGame({ chaos: true }, [kept, '2H 4D 6D 8H']); x.event = ev; x.starter = 'TC'; x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS']; applyPlay(x, 0, 'AS'); return x; };
+  const cc = sh('cribcrash', 'KS 5S 2C 4C'); assert.equal(cc.show.crib.total, 0);
 }
 // ---- more chaos events ----
 {

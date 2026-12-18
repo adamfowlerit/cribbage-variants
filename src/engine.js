@@ -503,7 +503,6 @@ export const EVENTS = {
   calm: ['Calm', 'Nothing unusual this hand.'],
   robin: ['Robin Hood', 'The leader gives 3 points to the player in last place.'],
   freaky: ['Freaky Friday', 'The players in first and last place swap scores.'],
-  bonus: ['Bonus Round', 'Every hand scores 3 extra at the show.'],
   doublepeg: ['Double Time', 'Points for cards played in pegging are doubled this hand.'],
   musical: ['Musical Hands', 'After the discards, every hand moves one seat to the left.'],
   taxman: ['Tax Man', 'At the show you pay 1 point for each King, Queen and Jack in your hand.'],
@@ -517,10 +516,28 @@ export const EVENTS = {
   luckydip: ['Lucky Dip', 'One random player finds 5 points.'],
   backwards: ['Backwards Day', 'Pegging runs the other way round the table this hand, starting on the dealer’s right.'],
   delight: ['Dealer’s Delight', 'The crib scores double this hand.'],
+  lottery: ['Lottery', 'Every player wins a random 0 to 4 points.'],
+  taxday: ['Tax Day', 'Every player pays 2 points.'],
+  levy: ['Leader’s Levy', 'The outright leader pays 2 points.'],
+  boost: ['Underdog Boost', 'The player in outright last place gets 4 points.'],
+  coinflip: ['Coin Flip', 'One random player flips a coin: heads wins 6, tails loses 3.'],
+  sharing: ['Sharing Is Caring', 'Everyone with a point gives 1 to the player on their left.'],
+  shuffleboard: ['Shuffleboard', 'All the scores are shuffled randomly between the players.'],
+  evensteven: ['Even Steven', 'Every even-ranked card played in pegging pegs 1.'],
+  facecards: ['Face Value', 'Every King, Queen and Jack played in pegging pegs 1.'],
+  lowroller: ['Low Roller', 'Every Ace and Two played in pegging pegs 2.'],
+  redalert: ['Red Alert', 'Every red card played in pegging pegs 1.'],
+  blacktie: ['Black Tie', 'Every black card played in pegging pegs 1.'],
+  bigfinish: ['Big Finish', 'Hitting the limit exactly in pegging pegs 3 extra.'],
+  halftime: ['Halftime', 'Every hand scores half (rounded up) at the show. The crib is normal.'],
+  cribcrash: ['Crib Crash', 'The crib scores nothing this hand.'],
+  jackattack: ['Jack Attack', 'Every Jack played in pegging pegs 2.'],
+  pairparty: ['Pair Party', 'Every pair or better made in pegging pegs 3 extra.'],
 };
-const EVENT_BAG = ['calm', 'robin', 'robin', 'freaky', 'bonus', 'bonus', 'doublepeg', 'doublepeg', 'musical', 'musical', 'taxman', 'taxman',
+const EVENT_BAG = ['calm', 'robin', 'robin', 'freaky', 'doublepeg', 'doublepeg', 'musical', 'musical', 'taxman', 'taxman',
   'jackpot', 'jackpot', 'highroller', 'highroller', 'mercy', 'mercy', 'fives', 'fives', 'blackout', 'blackout', 'shortfuse', 'shortfuse',
-  'earthquake', 'luckydip', 'luckydip', 'backwards', 'backwards', 'delight', 'delight'];
+  'earthquake', 'luckydip', 'luckydip', 'backwards', 'backwards', 'delight', 'delight',
+  'lottery', 'taxday', 'levy', 'boost', 'coinflip', 'sharing', 'shuffleboard', 'evensteven', 'facecards', 'lowroller', 'redalert', 'blacktie', 'bigfinish', 'halftime', 'cribcrash', 'jackattack', 'pairparty'];
 const RPS_NAMES = { r: 'Rock', p: 'Paper', s: 'Scissors' }, RPS_BEATS = { r: 's', p: 'r', s: 'p' };
 
 // Chaos Events: one random event per hand. Some act straight away, the rest change a rule for the hand.
@@ -530,6 +547,27 @@ function rollEvent(s) {
   if (s.event === 'shortfuse') s.limit = s.cfg.mode === 'nine' ? 41 : 21;
   if (s.event === 'luckydip') addScore(s, rnd(s.players.length), 5, 'lucky dip');
   if (s.event === 'earthquake') s.players.forEach((p, i) => { if (!s.over) addScore(s, i, rnd(7) - 3, 'earthquake'); });
+  pushToast(s, '🎲', `Chaos event: ${EVENTS[s.event][0]}. ${EVENTS[s.event][1]}`);
+  const ps = s.players, np = ps.length, shared = s.cfg.mods.teams || s.cfg.mods.captain;
+  if (s.event === 'lottery') ps.forEach((p, i) => { if (!s.over) addScore(s, i, rnd(5), 'lottery'); });
+  if (s.event === 'taxday') ps.forEach((p, i) => { if (!s.over) addScore(s, i, -2, 'tax day'); });
+  if (s.event === 'coinflip') { const i = rnd(np), heads = rnd(2) === 0; log(s, `Coin Flip: ${ps[i].name} gets ${heads ? 'heads' : 'tails'}.`); addScore(s, i, heads ? 6 : -3, 'coin flip'); }
+  if (s.event === 'sharing' && !shared) {
+    const paid = ps.map((p) => p.score > 0);
+    paid.forEach((y, i) => { if (y && !s.over) addScore(s, i, -1, 'sharing'); });
+    paid.forEach((y, i) => { if (y && !s.over) addScore(s, (i + 1) % np, 1, 'sharing'); });
+  }
+  if (s.event === 'shuffleboard' && !shared && np > 1) {
+    const sc = shuffle(ps.map((p) => p.score)), pv = ps.map((p) => p.prev);
+    ps.forEach((p, i) => { if (p.score !== sc[i]) p.prev = p.score; p.score = sc[i]; });
+    log(s, 'Shuffleboard: ' + ps.map((p) => `${p.name} ${p.score}`).join(', ') + '.');
+  }
+  if (s.event === 'levy' || s.event === 'boost') {
+    const sc0 = ps.map((p) => p.score), hi = Math.max(...sc0), lo = Math.min(...sc0), pick = s.event === 'levy' ? hi : lo;
+    const who = ps.map((p, i) => (p.score === pick ? i : -1)).filter((i) => i >= 0);
+    if (hi === lo || who.length !== 1) log(s, 'No outright leader or last place, so nothing happens.');
+    else addScore(s, who[0], s.event === 'levy' ? -2 : 4, s.event === 'levy' ? "leader's levy" : 'underdog boost');
+  }
   if (s.event !== 'robin' && s.event !== 'freaky') return;
   const sc = s.players.map((p) => p.score), max = Math.max(...sc), min = Math.min(...sc);
   const top = s.players.filter((p) => p.score === max), bot = s.players.filter((p) => p.score === min);
@@ -897,6 +935,16 @@ function pegPoints(s, e) {
   if (s.cfg.mods.hotsuit && s.hotSuit && !isJoker(e.card) && suitOf(e.card) === s.hotSuit) out.push(['hot suit', 1]);
   if (s.cfg.mods.sevens && !isJoker(e.card) && rankOf(e.card) === 7) out.push(['lucky seven', 1]);
   if (s.event === 'fives' && !isJoker(e.card) && rankOf(e.card) === 5) out.push(['fives alive', 2]);
+  if (!isJoker(e.card)) {
+    const rk = rankOf(e.card);
+    if (s.event === 'evensteven' && rk % 2 === 0) out.push(['even steven', 1]);
+    if (s.event === 'facecards' && rk >= 11) out.push(['face value', 1]);
+    if (s.event === 'lowroller' && rk <= 2) out.push(['low roller', 2]);
+    if (s.event === 'redalert' && isRed(e.card)) out.push(['red alert', 1]);
+    if (s.event === 'blacktie' && !isRed(e.card)) out.push(['black tie', 1]);
+    if (s.event === 'jackattack' && rk === 11) out.push(['jack attack', 2]);
+  }
+  if (s.event === 'bigfinish' && e.val > 0 && pg.count === s.limit) out.push(['big finish', 3]);
   if (hasPerk(s, e.p, 'limit') && e.val > 0 && pg.count === s.limit) out.push(['Bullseye', 2]);
   const en = s.enh && s.enh[e.card];
   if (en === 'gold') out.push(['gold card', 1]);
@@ -948,6 +996,7 @@ export function applyPlay(s, pi, card) {
     pg.streak[pi] = scored;
   }
   if (m.snap && pts.some((x) => /pair|of a kind/.test(x[0]))) s.snap = true;
+  if (s.event === 'pairparty' && pts.some((x) => /pair|of a kind/.test(x[0]))) pts.push(['pair party', 3]);
   if (s.event === 'jackpot' && !s.eventUsed && pts.some((x) => /pair|of a kind/.test(x[0]))) { pts.push(['jackpot', 5]); s.eventUsed = true; }
   if (m.gopoints && pg.passed.some((q) => q !== pi)) pts.push(['played after a go', 1]);
   if (s.boss === 'wall') pts.length = 0; // Boss: nothing pegs for cards played
@@ -1250,7 +1299,6 @@ function baseScores(s, hideMystery) {
       if (k) { r.parts.push(['Royal marriage', 2 * k]); r.total += 2 * k; }
     }
     { const q = m.blacklady && !crib ? cards.filter((c) => c.startsWith('QS')).length : 0; if (q) { r.parts.push(['Black Lady', -5 * q]); r.total -= 5 * q; } }
-    if (!crib && s.event === 'bonus') { r.parts.push(['Bonus round', 3]); r.total += 3; }
     if (!crib && s.event === 'taxman') { const k = real.filter((c) => rankOf(c) >= 11).length; if (k) { r.parts.push(['Tax Man', -k]); r.total -= k; } }
     const add = (label, v) => { if (v) { r.parts.push([label, v]); r.total += v; } };
     const part = (name) => r.parts.filter((x) => x[0] === name).reduce((a, x) => a + x[1], 0);
@@ -1341,6 +1389,8 @@ function doShow(s) {
     log(s, hotNote); pushToast(s, '🥔', 'Hot Hands! One card from every hand has jumped to the next player');
   }
   const { order, res, cr } = baseScores(s);
+  if (s.event === 'halftime') for (const p of order) { const half = Math.ceil(res[p].total / 2); if (half !== res[p].total) { res[p].parts.push(['Halftime', half - res[p].total]); res[p].total = half; } }
+  if (s.event === 'cribcrash' && cr.total) { cr.parts.push(['Crib Crash', -cr.total]); cr.total = 0; }
   for (const p of order) for (let k = 0; k < (glass[p] || 0); k++) { res[p].parts.push(['Glass card, doubled', res[p].total]); res[p].total *= 2; }
   let ptr = 0;
   const flipTop = () => { while (isJoker(s.deck[ptr])) ptr++; return s.deck[ptr++]; };
