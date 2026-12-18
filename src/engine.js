@@ -1306,7 +1306,7 @@ function baseScores(s, hideMystery) {
     const my = (s.players[p].bonus || []).concat(myst).concat(c2); // whacked cards are known; the mystery card is not
     const hc0 = s.players[p].kept.concat((s.players[p].bonus || []).concat(myst)), hc = hc0.concat(c2);
     res[p] = sc(hc, false, (s.cutPick && s.cutPick[p]) || (s.gift && s.gift[p]), my.length);
-    if (s.players[p].speed) { const sp = sc(s.players[p].speed, true); if (sp.total) { res[p].parts.push(['Speed crib', sp.total]); res[p].total += sp.total; } res[p].speed = s.players[p].speed; }
+    if (s.players[p].speed) { const sp = sc(s.players[p].speed, true); res[p].parts.push(['Speed crib', sp.total]); res[p].total += sp.total; res[p].speed = s.players[p].speed; res[p].speedScore = sp.total; }
     res[p].cards = hc0; res[p].mystery = myst[0] || null; res[p].bonus = (s.players[p].bonus || []).slice();
     extra(res[p], hc, false, p);
     const k = s.poison ? hc0.filter((c) => rankOf(c) === s.poison).length : 0;
