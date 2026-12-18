@@ -1655,6 +1655,8 @@ function legOffers(s, kinds) {
 }
 function legApply(s, pi, o) {
   const L = s.leg, p = s.players[pi];
+  // Picks made in the same hand can collide (a card torn or claimed by someone else first): the later pick is lost.
+  if (L.torn.includes(o.card) || (o.k === 'claim' && L.own[o.card])) { log(s, `${p.name}'s pick came too late: the ${cardName(o.card)} is already gone or taken.`); return; }
   if (o.k === 'tear') {
     const was = L.own[o.card];
     L.torn.push(o.card); delete L.stick[o.card]; delete L.own[o.card];
