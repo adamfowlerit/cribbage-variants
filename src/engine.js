@@ -516,12 +516,12 @@ export const EVENTS = {
   luckydip: ['Lucky Dip', 'One random player finds 5 points.'],
   backwards: ['Backwards Day', 'Pegging runs the other way round the table this hand, starting on the dealer’s right.'],
   delight: ['Dealer’s Delight', 'The crib scores double this hand.'],
-  lottery: ['Lottery', 'Every player wins a random 0 to 4 points.'],
-  taxday: ['Tax Day', 'Every player pays 2 points.'],
+  lottery: ['Lottery', 'Everyone draws a ticket from 1 to 6. The best ticket wins 5 points and the worst loses 2. Ties share it, and if every ticket matches nothing happens.'],
+  taxday: ['Tax Day', 'Everyone pays 1 point for every 10 they have, so the leader pays most.'],
   levy: ['Leader’s Levy', 'The outright leader pays 2 points.'],
   boost: ['Underdog Boost', 'The player in outright last place gets 4 points.'],
   coinflip: ['Coin Flip', 'One random player flips a coin: heads wins 6, tails loses 3.'],
-  sharing: ['Sharing Is Caring', 'Everyone with a point gives 1 to the player on their left.'],
+  sharing: ['Sharing Is Caring', 'The outright leader gives 1 point to every other player.'],
   shuffleboard: ['Shuffleboard', 'All the scores are shuffled randomly between the players.'],
   evensteven: ['Even Steven', 'Every even-ranked card played in pegging pegs 1.'],
   facecards: ['Face Value', 'Every King, Queen and Jack played in pegging pegs 1.'],
@@ -549,13 +549,24 @@ function rollEvent(s) {
   if (s.event === 'earthquake') s.players.forEach((p, i) => { if (!s.over) addScore(s, i, rnd(7) - 3, 'earthquake'); });
   pushToast(s, '🎲', `Chaos event: ${EVENTS[s.event][0]}. ${EVENTS[s.event][1]}`);
   const ps = s.players, np = ps.length, shared = s.cfg.mods.teams || s.cfg.mods.captain;
-  if (s.event === 'lottery') ps.forEach((p, i) => { if (!s.over) addScore(s, i, rnd(5), 'lottery'); });
-  if (s.event === 'taxday') ps.forEach((p, i) => { if (!s.over) addScore(s, i, -2, 'tax day'); });
+  if (s.event === 'lottery') {
+    const tk = ps.map(() => 1 + rnd(6)), hi = Math.max(...tk), lo = Math.min(...tk);
+    log(s, 'Lottery tickets: ' + ps.map((p, i) => `${p.name} ${tk[i]}`).join(', ') + '.');
+    if (hi === lo) log(s, 'Every ticket matches, so nothing happens.');
+    else ps.forEach((p, i) => { if (s.over) return; if (tk[i] === hi) addScore(s, i, 5, 'lottery win'); else if (tk[i] === lo) addScore(s, i, -2, 'lottery loss'); });
+  }
+  if (s.event === 'taxday') {
+    if (ps.every((p) => p.score < 10)) log(s, 'Nobody has 10 points yet, so no tax is due.');
+    else ps.forEach((p, i) => { const tax = Math.floor(p.score / 10); if (tax && !s.over) addScore(s, i, -tax, 'tax day'); });
+  }
   if (s.event === 'coinflip') { const i = rnd(np), heads = rnd(2) === 0; log(s, `Coin Flip: ${ps[i].name} gets ${heads ? 'heads' : 'tails'}.`); addScore(s, i, heads ? 6 : -3, 'coin flip'); }
   if (s.event === 'sharing' && !shared) {
-    const paid = ps.map((p) => p.score > 0);
-    paid.forEach((y, i) => { if (y && !s.over) addScore(s, i, -1, 'sharing'); });
-    paid.forEach((y, i) => { if (y && !s.over) addScore(s, (i + 1) % np, 1, 'sharing'); });
+    const hi = Math.max(...ps.map((p) => p.score)), lead = ps.map((p, i) => (p.score === hi ? i : -1)).filter((i) => i >= 0);
+    if (lead.length !== 1 || hi === 0) log(s, 'No outright leader with points to share, so nothing happens.');
+    else {
+      const L = lead[0], others = ps.map((p, i) => i).filter((i) => i !== L), give = Math.min(others.length, ps[L].score);
+      addScore(s, L, -give, 'sharing'); if (!s.over) others.slice(0, give).forEach((i) => { if (!s.over) addScore(s, i, 1, 'sharing'); });
+    }
   }
   if (s.event === 'shuffleboard' && !shared && np > 1) {
     const sc = shuffle(ps.map((p) => p.score)), pv = ps.map((p) => p.prev);
