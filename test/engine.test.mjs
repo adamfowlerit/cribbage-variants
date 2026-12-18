@@ -565,7 +565,7 @@ for (const n of [2, 3, 4]) {
   assert.equal(bossHands, 3); assert.equal(Object.keys(BOSSES).length, 6); assert.equal(Object.keys(ENHANCE).length, 4);
 }
 // Removed variants cannot be switched on any more
-{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 77); }
+{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 82); }
 // ---- Eight Decks ----
 {
   const d = mkDeck(true, 8); assert.equal(d.length, 418); assert.equal(new Set(d).size, 418); assert.equal(d.filter((c) => c.startsWith('5H')).length, 8);
@@ -634,6 +634,41 @@ for (const n of [2, 3, 4]) {
   assert.equal(g.players[0].hand.length, 6); assert.equal(g.players[0].hand.filter((c) => h.slice(0, 3).includes(c)).length, 0); assert.equal(applyDraw(g, 1, []), null); assert.equal(g.phase, 'discard');
   const x = pegGame({ speedcrib: true }, ['KS QD 8C 6H', '5H 5D TC JC']); x.players.forEach((p) => (p.hand = [])); x.players[0].hand = ['AS']; x.players[0].speed = ['5S', '5C', 'JD', 'TH']; x.players[1].speed = ['2D', '4S', '8H', 'KC']; applyPlay(x, 0, 'AS');
   const h0 = x.show.hands.find((q) => q.p === 0); assert.equal(h0.total, core(['5S', '5C', 'JD', 'TH'], '2C', { crib: true }).total); assert.ok(h0.total >= 10);
+}
+{ // Stairs: a neighbouring rank scores 1; ace is low only
+  const g = pegGame({ stairs: true }, ['6S KH', '7D AC']);
+  applyPlay(g, 0, '6S'); applyPlay(g, 1, '7D'); assert.equal(g.players[1].score, 21);
+  const h = pegGame({ stairs: true }, ['KS 2H', 'AD 5C']); applyPlay(h, 0, 'KS'); applyPlay(h, 1, 'AD'); assert.equal(h.players[1].score, 20);
+}
+{ // Hot Suit: cards of the hot suit score 1 when played
+  const g = pegGame({ hotsuit: true }, ['6S 9H', '2S 3D']); g.hotSuit = 'S';
+  applyPlay(g, 0, '6S'); assert.equal(g.players[0].score, 21); assert.equal(viewFor(g, 0).hotSuit, 'S');
+  applyPlay(g, 1, '3D'); assert.equal(g.players[1].score, 20);
+}
+{ // Go Tax: saying go costs 1 (never below 0) and the go point is 2
+  const g = pegGame({ gotax: true }, ['KS QD 9C', 'JH 8D 4S']); g.players[1].score = 5; g.players[0].score = 5;
+  applyPlay(g, 0, 'KS'); applyPlay(g, 1, 'JH'); applyPlay(g, 0, 'QD'); // 30
+  assert.equal(g.players[1].score, 4, 'go tax paid'); assert.equal(g.players[0].score, 9, 'run 3, minus 1 go tax, plus 2 for the last card');
+  assert.equal(cleanCfg({ mode: 'standard', target: 121, mods: { gotax: true, gopoints: true } }).mods.gopoints, false);
+}
+{ // Odds and Evens (hand only) and Hand Duel, driven through a real show
+  const show = (mods, k0, k1) => {
+    const g = pegGame(mods, ['3S', '2H']); g.starter = '9S';
+    g.players[0].kept = k0.split(' '); g.players[1].kept = k1.split(' ');
+    g.players[0].score = 20; g.players[1].score = 20;
+    applyPlay(g, 0, '3S'); applyPlay(g, 1, '2H');
+    return g;
+  };
+  const g = show({ oddseven: true }, '3S 5D 7C JH', '2D 4S 6C QH');
+  assert.equal(g.phase, 'show');
+  for (const h of g.show.hands) assert.ok(h.parts.some((x) => /^All (odd|even)$/.test(x[0]) && x[1] === 4), JSON.stringify(h.parts));
+  assert.ok(!g.show.crib.parts.some((x) => /^All /.test(x[0])));
+  const d = show({ handduel: true }, 'KS QD JC 9H', '2D 4S 6C QH');
+  const t0 = d.show.hands.map((h) => h.total);
+  assert.ok(t0[0] !== t0[1]);
+  const hi = t0[0] > t0[1] ? 0 : 1, lo = 1 - hi;
+  assert.equal(d.players[hi].score - 20 - t0[hi] - (hi === d.dealer ? d.show.crib.total : 0) >= 0, true);
+  assert.ok(d.show.crib.notes.some((x) => x.startsWith('Hand Duel')), JSON.stringify(d.show.crib.notes));
 }
 { // The last count stays visible after everyone says go
   const g = pegGame({}, ['KS JC', 'QD TH']);

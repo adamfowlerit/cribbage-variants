@@ -257,7 +257,13 @@ const MODS = [
   ['jokerzero', 'Zero Jokers', 'Two jokers join the deck and count as zero. They add nothing to the count, pair with each other, make runs of joker-ace-2, and double every fifteen they sit beside. They have no suit. Turns off Jokers Wild.'],
   ['mystery', 'Mystery Card', 'Everyone is dealt one extra card face down. Nobody sees it, and it is not played. At the show it is turned over and counted as part of your hand.'],
   ['poison', 'Poison Rank', 'Each hand one rank is poison. Every card of that rank in your hand at the show costs 3. Poison cards in the crib cost nothing.'],
+  ['stairs', 'Stairs', 'In pegging, a card one rank above or below the card just played scores 1, whatever the count. Ace is low only.'],
+  ['oddseven', 'Odds and Evens', 'Your hand scores +4 if all four kept cards are odd ranks or all are even (J counts as 11, Q 12, K 13). Not scored in the crib.'],
+  ['handduel', 'Hand Duel', 'After each deal, the highest hand takes 2 points from the lowest. A tie for highest or lowest changes nothing.'],
+  ['hotsuit', 'Hot Suit', 'A random suit is hot each hand, shown once pegging starts. Every hot-suit card you play scores 1.'],
+  ['gotax', 'Go Tax', 'Saying go costs you 1 point (never below 0), but the point for the last card in a count is 2 instead of 1. Replaces Go Points.'],
 ];
+MODS.sort((a, b) => a[1].localeCompare(b[1], 'en', { sensitivity: 'base' })); // list shown A to Z
 const RANKS = ['', 'Aces', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', 'Jacks', 'Queens', 'Kings'];
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const $ = (id) => document.getElementById(id);
@@ -562,7 +568,7 @@ function lobbyHtml() {
   const seats = S.seats.map((x, i) => `<div class="seat"><span class="grow">${esc(x.name)}</span>${x.you ? '<span class="tag gold">You</span>' : ''}${x.bot ? '<span class="tag">Bot</span>' : ''}${!x.on ? '<span class="tag off">Offline</span>' : ''}${host && !x.you ? `<button class="ghost small" data-a="remove" data-i="${i}">Remove</button>` : ''}</div>`).join('');
   const dis = host ? '' : 'disabled';
   const modes = Object.entries(MODES).map(([k, v]) => `<label class="opt"><input type="radio" name="mode" value="${k}" ${cfg.mode === k ? 'checked' : ''} ${dis}><span><b>${v[0]}</b><span class="sub">${v[1]}</span></span></label>`).join('');
-  const mods = MODS.map(([k, n, d, stdOnly]) => { const off = (stdOnly && nine) || (k === 'roulette' && (cfg.mods.steal || cfg.mods.auction)) || (k === 'auction' && cfg.mods.steal); return `<label class="opt ${off ? 'disabled' : ''}"><input type="checkbox" data-mod="${k}" ${cfg.mods[k] ? 'checked' : ''} ${dis} ${off ? 'disabled' : ''}><span><b>${n}${stdOnly ? ' <span class="tag">Not in Nine-card</span>' : ''}</b><span class="sub">${d}</span></span></label>`; }).join('');
+  const mods = MODS.map(([k, n, d, stdOnly]) => { const off = (stdOnly && nine) || (k === 'roulette' && (cfg.mods.steal || cfg.mods.auction)) || (k === 'auction' && cfg.mods.steal) || (k === 'gopoints' && cfg.mods.gotax); return `<label class="opt ${off ? 'disabled' : ''}"><input type="checkbox" data-mod="${k}" ${cfg.mods[k] ? 'checked' : ''} ${dis} ${off ? 'disabled' : ''}><span><b>${n}${stdOnly ? ' <span class="tag">Not in Nine-card</span>' : ''}</b><span class="sub">${d}</span></span></label>`; }).join('');
   return `<div class="row"><h1 class="grow">Cribbage Variants</h1><button class="ghost small" data-a="leave">Leave</button></div>
   <div class="panel"><div class="row"><div class="grow"><div class="sub">Table code</div><div class="code">${esc(S.code)}</div></div><button class="ghost" data-a="copy">Copy invite link</button></div></div>
   <div class="panel"><h2>Seats (${S.seats.length} of 4)</h2>${seats}
@@ -764,7 +770,7 @@ function tableHtml() {
       ${g.show.crib.notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
   }
 
-  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}${g.magic ? ' · Magic number: ' + (g.cfg.mods.countdown ? g.limit - g.magic : g.magic) : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
+  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}${g.hotSuit ? ' · Hot suit: ' + SUIT[g.hotSuit] : ''}${g.magic ? ' · Magic number: ' + (g.cfg.mods.countdown ? g.limit - g.magic : g.magic) : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
   <div id="conn"></div>
   <div class="panel scores">${scores}</div>
   <div class="panel mid">${mid}</div>
@@ -779,7 +785,7 @@ function tableHtml() {
 // Apply the change locally straight away, so a second quick change builds on it instead of on stale options.
 let randN = 5;
 // Pairs that cannot both be on (the server switches one off), so the random pick avoids them.
-const CLASH = [['drawcrib', 'drawcrib2'], ['steal', 'roulette'], ['steal', 'auction'], ['steal', 'nineteen'], ['steal', 'back10'], ['steal', 'nullpoint'], ['steal', 'rockcrib'], ['auction', 'roulette'], ['lowball', 'rubberband'], ['twocuts', 'doublecut'], ['pickcrib', 'speedo'], ['superspeed', 'speedcrib'], ['superspeed', 'pickcrib'], ['superspeed', 'speedo'], ['jokerzero', 'jokers']];
+const CLASH = [['drawcrib', 'drawcrib2'], ['gotax', 'gopoints'], ['steal', 'roulette'], ['steal', 'auction'], ['steal', 'nineteen'], ['steal', 'back10'], ['steal', 'nullpoint'], ['steal', 'rockcrib'], ['auction', 'roulette'], ['lowball', 'rubberband'], ['twocuts', 'doublecut'], ['pickcrib', 'speedo'], ['superspeed', 'speedcrib'], ['superspeed', 'pickcrib'], ['superspeed', 'speedo'], ['jokerzero', 'jokers']];
 function randomMods(count) {
   const cfg = S.cfg, seats = S.seats.length, on = [];
   const noCrib = ['steal', 'auction', 'roulette', 'open', 'tossfives', 'seveneights', 'rockcrib', 'pickcrib', 'speedo'];

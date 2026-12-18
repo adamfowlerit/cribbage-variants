@@ -38,7 +38,7 @@ export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'sprin
   'shop', 'enhance', 'levels', 'boss', 'eightdecks',
   // Variants other people have published (pagat.com, Wikipedia, cribbage-online.net, cribbagecorner.com)
   'tossfives', 'seveneights', 'nineteen', 'back10', 'nullpoint', 'threeruns', 'noregrets', 'blackhole',
-  'rubberband', 'stinkhole', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts',
+  'rubberband', 'stinkhole', 'stairs', 'oddseven', 'handduel', 'hotsuit', 'gotax', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts',
   'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib', 'drawcrib2', 'superspeed', 'choosecut', 'jokerzero'];
 export const MODE_KEYS = ['standard', 'nine', 'five', 'seven', 'shotgun'];
 export const TARGETS = [31, 61, 121, 181, 241];
@@ -67,6 +67,7 @@ export function cleanCfg(c) {
   if (d.mods.auction) d.mods.roulette = false;
   if (d.mods.steal) for (const k of ['nineteen', 'back10', 'nullpoint', 'rockcrib']) d.mods[k] = false; // Crib Steal has its own zero rules
   if (d.mods.lowball) d.mods.rubberband = false;
+  if (d.mods.gotax) d.mods.gopoints = false; // both change what a go is worth
   if (d.mods.twocuts) d.mods.doublecut = false;
   // Shotgun has no crib, so nothing that needs one.
   if (d.mode === 'shotgun') for (const k of ['steal', 'auction', 'roulette', 'open', 'tossfives', 'seveneights', 'rockcrib', 'pickcrib', 'speedo']) d.mods[k] = false;
@@ -798,6 +799,8 @@ function startPeg(s) {
   const first = (s.dealer + (back ? n - 1 : 1)) % n;
   s.peg = { count: 0, seq: [], table: [], turn: first, dir: back ? -1 : 1, passed: [], bomb: s.cfg.mods.bomb ? first : -1 };
   s.phase = 'peg';
+  s.hotSuit = null;
+  if (s.cfg.mods.hotsuit) { s.hotSuit = SUITS[rnd(4)]; log(s, `Hot Suit: ${s.hotSuit} cards score 1 each when played.`); }
 }
 
 function cardPeg(s, c) {
@@ -870,6 +873,8 @@ function pegPoints(s, e) {
       if (new Set(rs).size === 3 && Math.max(...rs) - Math.min(...rs) === 2) out.push(['run with the starter', 3]);
     }
   }
+  if (s.cfg.mods.stairs && prev && !isJoker(e.card) && !isJoker(prev.card) && Math.abs(rankOf(e.card) - rankOf(prev.card)) === 1) out.push(['stairs', 1]);
+  if (s.cfg.mods.hotsuit && s.hotSuit && !isJoker(e.card) && suitOf(e.card) === s.hotSuit) out.push(['hot suit', 1]);
   if (s.cfg.mods.sevens && !isJoker(e.card) && rankOf(e.card) === 7) out.push(['lucky seven', 1]);
   if (s.event === 'fives' && !isJoker(e.card) && rankOf(e.card) === 5) out.push(['fives alive', 2]);
   if (hasPerk(s, e.p, 'limit') && e.val > 0 && pg.count === s.limit) out.push(['Bullseye', 2]);
@@ -1022,11 +1027,16 @@ export function applyGo(s, pi) {
   if (p.hand.some((c) => canPlayCard(s, c, p.blind))) return 'You have a card that fits.';
   pg.passed.push(pi);
   log(s, `${p.name} says go.`);
+  goTax(s, pi);
+  if (s.over) return null;
   moveBomb(s);
   advance(s, pi, false);
   return null;
 }
 
+function goTax(s, pi) {
+  if (s.cfg.mods.gotax && s.players[pi].score > 0) { log(s, `Go Tax: ${s.players[pi].name} pays 1.`); addScore(s, pi, -1, 'go tax'); }
+}
 function resetSeq(s) { if (s.peg.seq.length) s.peg.prev = s.peg.seq.slice(); s.peg.count = 0; s.peg.seq = []; s.peg.passed = []; }
 
 function advance(s, from, skip) {
@@ -1045,6 +1055,7 @@ function advance(s, from, skip) {
       }
       pg.passed.push(q);
       log(s, `${P.name} says go.`);
+      goTax(s, q);
       moveBomb(s);
     }
     if (!skipped) break;
@@ -1053,7 +1064,7 @@ function advance(s, from, skip) {
   if (pg.seq.length) {
     const last = pg.seq[pg.seq.length - 1].p;
     const anyLeft = s.players.some((x) => x.hand.length);
-    addScore(s, last, (!anyLeft && s.cfg.mods.finish ? 3 : 1) + (hasPerk(s, last, 'goer') ? 1 : 0), anyLeft ? 'go' : 'last card');
+    addScore(s, last, (!anyLeft && s.cfg.mods.finish ? 3 : s.cfg.mods.gotax ? 2 : 1) + (hasPerk(s, last, 'goer') ? 1 : 0), anyLeft ? 'go' : 'last card');
     if (s.over) return;
     resetSeq(s); fiveStop(s);
     if (anyLeft) return advance(s, last, false);
@@ -1200,6 +1211,10 @@ function baseScores(s, hideMystery) {
       if (base.Flush === 5) add('Five-card flush', 15);
     }
     if (m.contemplation && new Set(real.map(suitOf)).size === 4) add('Four suits', 4);
+    if (m.oddseven && !crib && cards.length >= 4 && real.length === cards.length) {
+      const odd = real.filter((c) => rankOf(c) % 2 === 1).length;
+      if (odd === real.length || odd === 0) add(odd ? 'All odd' : 'All even', 4);
+    }
     r.base = base;
     if (s.enh) add('Bonus cards', 2 * cards.filter((c) => s.enh[c] === 'bonus').length);
     if (!crib && pi != null) {
@@ -1334,6 +1349,16 @@ function doShow(s) {
     const lows = order.filter((p) => s.players[p].score === min);
     if (lows.length === 1) { notes.push(`${name(lows[0])} is in last place: underdog +3.`); addScore(s, lows[0], 3, 'underdog'); if (s.over) return; }
   }
+  if (m.handduel && order.length > 1) {
+    const tot = order.map((p) => res[p].total), hi = Math.max(...tot), lo = Math.min(...tot);
+    const his = order.filter((p) => res[p].total === hi), los = order.filter((p) => res[p].total === lo);
+    if (hi > lo && his.length === 1 && los.length === 1) {
+      const take = Math.min(2, s.players[los[0]].score);
+      notes.push(`Hand Duel: ${name(his[0])} (${hi}) takes ${take || 2} from ${name(los[0])} (${lo}).`);
+      if (take) { addScore(s, los[0], -take, 'hand duel'); if (!s.over) addScore(s, his[0], take, 'hand duel'); }
+      if (s.over) return;
+    }
+  }
   for (const p of steals) {
     const others = order.filter((q) => q !== p), max = Math.max(...others.map((q) => s.players[q].score));
     const v = others.find((q) => s.players[q].score === max), take = Math.min(5, s.players[v].score);
@@ -1461,7 +1486,7 @@ export function viewFor(s, pi) {
     playable: playable.map(hide),
     canGo: canBust,
     bustable: canBust ? me.hand.filter((c) => c !== me.blind) : [],
-    poison: s.poison, magic: s.magic || 0, snap: !!s.snap && s.phase === 'peg',
+    poison: s.poison, magic: s.magic || 0, hotSuit: s.phase === 'peg' ? s.hotSuit || null : null, snap: !!s.snap && s.phase === 'peg',
     boss: s.boss ? { name: BOSSES[s.boss][0], text: BOSSES[s.boss][1] } : null,
     catalog: { perks: s.cfg.mods.shop ? PERKS : null, bosses: s.cfg.mods.boss ? BOSSES : null, enhance: s.cfg.mods.enhance ? ENHANCE : null, maxPerks: MAX_PERKS },
     enh: visibleEnh(s, pi, showing),
