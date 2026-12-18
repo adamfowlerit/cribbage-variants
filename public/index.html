@@ -158,9 +158,17 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .snd.open .pop{display:block}
 .snd .pop label{display:flex;align-items:center;gap:8px;margin:4px 0}
 .snd input[type=range]{flex:1;min-width:0}
+.toasts{position:fixed;top:8px;left:0;right:0;z-index:9;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+.toast{background:#f6e27a;color:#2a1d00;font-weight:700;border-radius:12px;padding:9px 16px;box-shadow:0 4px 14px rgba(0,0,0,.45);max-width:92vw;text-align:center;animation:toastin .3s ease-out,toastout .5s ease-in 3.5s forwards}
+.toast.quake{background:#ff8a65;color:#fff}
+@keyframes toastin{from{transform:translateY(-30px) scale(.9);opacity:0}to{transform:none;opacity:1}}
+@keyframes toastout{to{opacity:0;transform:translateY(-14px)}}
+@keyframes shake{0%,100%{transform:none}15%{transform:translate(-8px,3px)}30%{transform:translate(7px,-4px)}45%{transform:translate(-6px,-3px)}60%{transform:translate(5px,4px)}80%{transform:translate(-3px,1px)}}
+#app.shake{animation:shake .6s}
 </style>
 </head>
 <body>
+<div class="toasts" id="toasts"></div>
 <div id="app"></div>
 <div id="toast" role="alert"></div>
 <button id="critter" hidden></button>
@@ -442,6 +450,19 @@ $('slot').addEventListener('click', closeSlot);
 // Short full-screen moments: wheel results, dice duels and meteors. Queued like slot spins.
 const FX_ICON = { wheel: '🎡', dice: '🎲', meteor: '☄️' };
 let fxSeen = -1, fxQueue = [], fxBusy = false, fxTimer = null;
+// Non-blocking banners for rules that just fired (Earthquake, Moving Goalposts, Pair Swap and so on).
+let toastSeen = -1;
+function updateToasts() {
+  if (!S || !S.game) { toastSeen = S ? 0 : -1; return; }
+  const list = S.game.toasts || [], max = list.reduce((a, x) => Math.max(a, x.id), 0);
+  if (toastSeen < 0) { toastSeen = max; return; }
+  for (const t of list) if (t.id > toastSeen) {
+    const d = document.createElement('div'); d.className = 'toast ' + t.kind; d.textContent = t.icon + ' ' + t.text;
+    $('toasts').appendChild(d); setTimeout(() => d.remove(), 4100);
+    if (t.kind === 'quake') { const a = $('app'); a.classList.remove('shake'); void a.offsetWidth; a.classList.add('shake'); setTimeout(() => a.classList.remove('shake'), 650); }
+  }
+  toastSeen = Math.max(toastSeen, max);
+}
 function updateFx() {
   if (!S || !S.game) { fxSeen = -1; return; }
   const list = S.game.fx || [], max = list.reduce((a, x) => Math.max(a, x.id), 0);
@@ -551,6 +572,7 @@ function render() {
   updateSnap();
   updateSlots();
   updateFx();
+  updateToasts();
   updateWhack();
   updateTrivia();
   dingCheck();
@@ -780,7 +802,7 @@ function tableHtml() {
       ${g.show.crib.notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
   }
 
-  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}${g.cursed ? ' · Cursed: ' + (g.cursed[0] === 'T' ? '10' : g.cursed[0]) + SUIT[g.cursed[1]] : ''}${g.cfg.mods.pot ? ' · Pot: ' + g.pot : ''}${g.hotSuit ? ' · Hot suit: ' + SUIT[g.hotSuit] : ''}${g.magic ? ' · Magic number: ' + (g.cfg.mods.countdown ? g.limit - g.magic : g.magic) : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
+  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}${g.cfg.mods.goalposts ? ' · Count to ' + g.limit : ''}${g.cursed ? ' · Cursed: ' + (g.cursed[0] === 'T' ? '10' : g.cursed[0]) + SUIT[g.cursed[1]] : ''}${g.cfg.mods.pot ? ' · Pot: ' + g.pot : ''}${g.hotSuit ? ' · Hot suit: ' + SUIT[g.hotSuit] : ''}${g.magic ? ' · Magic number: ' + (g.cfg.mods.countdown ? g.limit - g.magic : g.magic) : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
   <div id="conn"></div>
   <div class="panel scores">${scores}</div>
   <div class="panel mid">${mid}</div>

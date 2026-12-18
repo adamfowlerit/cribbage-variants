@@ -322,6 +322,7 @@ function startHand(s) {
   if (s.cfg.mods.goalposts && !nine) {
     s.limit = [21, 31, 41][rnd(3)];
     log(s, `Moving Goalposts: the count goes to ${s.limit} this hand.`);
+    pushToast(s, '🥅', `Moving Goalposts: the count goes to ${s.limit} this hand`);
   }
   s.phase = 'discard';
   log(s, `Hand ${s.handNo}: ${s.players[s.dealer].name} is dealer.`);
@@ -331,12 +332,13 @@ function startHand(s) {
   s.snap = false; s.rps = null; s.rpsShown = null; s.event = null; s.magic = 0; s.eventUsed = false;
   if (s.cfg.mods.chaos) { rollEvent(s); if (s.over) return; }
   s.cursed = null;
-  if (s.cfg.mods.cursed) { s.cursed = REAL[rnd(REAL.length)]; log(s, `Cursed Card: the ${s.cursed} costs 6 to whoever keeps it in their hand or crib.`); }
+  if (s.cfg.mods.cursed) { s.cursed = REAL[rnd(REAL.length)]; log(s, `Cursed Card: the ${s.cursed} costs 6 to whoever keeps it in their hand or crib.`); pushToast(s, '💀', `Cursed card this hand: ${s.cursed[0] === 'T' ? '10' : s.cursed[0]}${{ S: '♠', H: '♥', D: '♦', C: '♣' }[s.cursed[1]]}. Do not keep it.`); }
   if (s.cfg.mods.magic) {
     const c = [];
     for (let v = 4; v <= s.limit - 2; v++) if (v !== 15 && v !== 31) c.push(v);
     s.magic = c[rnd(c.length)];
     log(s, `Magic Number: landing the count on ${s.magic} pegs 3.`);
+    pushToast(s, '✨', `Magic Number: land the count on ${s.cfg.mods.countdown ? s.limit - s.magic : s.magic} to peg 3`);
   }
   if (s.cfg.mods.meteor && s.handNo > 1 && rnd(100) < 35) { meteorStrike(s); if (s.over) return; }
   if (s.cfg.mods.noregrets && !nine) { log(s, 'No Regrets: the starter is turned up before the discard.'); cutStarter(s); if (s.over) return; }
@@ -443,6 +445,13 @@ export function applyVote(s, pi, yes) {
   return null;
 }
 
+// Quick banners that do not block play: a rule has just fired. kind is 'quake' to shake the screen.
+function pushToast(s, icon, text, kind) {
+  s.toastSeq = (s.toastSeq || 0) + 1;
+  if (!s.toasts) s.toasts = [];
+  s.toasts.push({ id: s.toastSeq, icon, text, kind: kind || '' });
+  if (s.toasts.length > 8) s.toasts.shift();
+}
 // Short on-screen moments (wheel result, dice duel, meteor) that every player sees.
 function pushFx(s, icon, title, text) {
   s.fxSeq = (s.fxSeq || 0) + 1;
@@ -717,8 +726,8 @@ function addScore(s, pi, pts, why) {
   let ns = Math.max(0, p.score + pts);
   log(s, `${p.name} ${pts > 0 ? '+' : ''}${pts} (${why})`);
   if (s.cfg.mods.springs && ns > 0 && ns < s.cfg.target) {
-    if (ns % 11 === 0) { log(s, `${p.name} lands on ${ns}: spring, +5.`); ns += 5; }
-    else if (ns % 13 === 0) { log(s, `${p.name} lands on ${ns}: pit, -5.`); ns = Math.max(0, ns - 5); }
+    if (ns % 11 === 0) { log(s, `${p.name} lands on ${ns}: spring, +5.`); pushToast(s, '🌱', `Spring! ${p.name} lands on ${ns} for +5`); ns += 5; }
+    else if (ns % 13 === 0) { log(s, `${p.name} lands on ${ns}: pit, -5.`); pushToast(s, '🕳️', `Pit! ${p.name} lands on ${ns} for -5`); ns = Math.max(0, ns - 5); }
   }
   if (ns !== p.score) p.prev = p.score; // back peg
   p.score = ns;
@@ -811,7 +820,7 @@ function startPeg(s) {
   s.peg = { count: 0, seq: [], table: [], turn: first, dir: back ? -1 : 1, passed: [], bomb: s.cfg.mods.bomb ? first : -1 };
   s.phase = 'peg';
   s.hotSuit = null;
-  if (s.cfg.mods.hotsuit) { s.hotSuit = SUITS[rnd(4)]; log(s, `Hot Suit: ${s.hotSuit} cards score 1 each when played.`); }
+  if (s.cfg.mods.hotsuit) { s.hotSuit = SUITS[rnd(4)]; log(s, `Hot Suit: ${s.hotSuit} cards score 1 each when played.`); pushToast(s, '🔥', `Hot suit this hand: ${{ S: '♠', H: '♥', D: '♦', C: '♣' }[s.hotSuit]}. Each one you play scores 1`); }
 }
 
 function cardPeg(s, c) {
@@ -979,16 +988,16 @@ export function applyPlay(s, pi, card) {
     const a = pick(p), b = pick(O); // choose both before moving either
     if (a) { p.hand = p.hand.filter((x) => x !== a); O.hand.push(a); }
     if (b) { O.hand = O.hand.filter((x) => x !== b); p.hand.push(b); }
-    if (a || b) log(s, `Pair Swap: ${p.name} and ${O.name} swap a random card.`);
+    if (a || b) { log(s, `Pair Swap: ${p.name} and ${O.name} swap a random card.`); pushToast(s, '🔀', `Pair Swap! ${p.name} and ${O.name} swap a card`); }
   }
   if (m.magnet && pg.count === 15 && cp.val > 0 && s.players.length > 1) {
     const from = (pi + 1) % s.players.length;
-    if (jumpCard(s, from, pi)) log(s, `Magnet: ${p.name} steals a random card from ${s.players[from].name}.`);
+    if (jumpCard(s, from, pi)) { log(s, `Magnet: ${p.name} steals a random card from ${s.players[from].name}.`); pushToast(s, '🧲', `Magnet! ${p.name} steals a card from ${s.players[from].name}`); }
   }
   if (m.jumpjack && !isJoker(card) && rankOf(card) === 11) {
     const min = Math.min(...s.players.map((x) => x.score));
     const low = s.players.findIndex((x, i) => i !== pi && x.score === min);
-    if (low >= 0 && p.score > min && jumpCard(s, pi, low)) log(s, `Jumping Jack: a card jumps from ${p.name} to ${s.players[low].name}.`);
+    if (low >= 0 && p.score > min && jumpCard(s, pi, low)) { log(s, `Jumping Jack: a card jumps from ${p.name} to ${s.players[low].name}.`); pushToast(s, '🃏', `Jumping Jack! A card jumps from ${p.name} to ${s.players[low].name}`); }
   }
   let skip = false;
   if (m.royal && !isJoker(card)) {
@@ -997,10 +1006,10 @@ export function applyPlay(s, pi, card) {
   }
   if (m.quake && pg.count > 0 && pg.count < s.limit && rnd(8) === 0) {
     const d = (rnd(2) ? 1 : -1) * (1 + rnd(3)), nc = Math.max(0, Math.min(s.limit - 1, pg.count + d));
-    if (nc !== pg.count) { log(s, `Earthquake! The count lurches from ${pg.count} to ${nc}.`); pg.count = nc; }
+    if (nc !== pg.count) { log(s, `Earthquake! The count lurches from ${pg.count} to ${nc}.`); pushToast(s, '🌋', `EARTHQUAKE! The count lurches ${m.countdown ? s.limit - pg.count : pg.count} to ${m.countdown ? s.limit - nc : nc}`, 'quake'); pg.count = nc; }
   }
   if (pg.count === s.limit) {
-    if (pg.bomb >= 0) { addScore(s, pg.bomb, -3, 'time bomb'); if (s.over) return null; }
+    if (pg.bomb >= 0) { pushToast(s, '💣', `Time bomb! ${s.players[pg.bomb].name} loses 3`); addScore(s, pg.bomb, -3, 'time bomb'); if (s.over) return null; }
     if (m.slots && cp.val > 0) { spinSlot(s, pi, `hit ${m.countdown ? 0 : s.limit}`); if (s.over) return null; }
     resetSeq(s); fiveStop(s);
   }
@@ -1075,7 +1084,7 @@ function jumpCard(s, from, to) {
   return c;
 }
 function goTax(s, pi) {
-  if (s.cfg.mods.gotax && s.players[pi].score > 0) { log(s, `Go Tax: ${s.players[pi].name} pays 1.`); addScore(s, pi, -1, 'go tax'); }
+  if (s.cfg.mods.gotax && s.players[pi].score > 0) { log(s, `Go Tax: ${s.players[pi].name} pays 1.`); addScore(s, pi, -1, 'go tax'); pushToast(s, '💸', `Go Tax: ${s.players[pi].name} pays 1`); }
 }
 function resetSeq(s) { if (s.peg.seq.length) s.peg.prev = s.peg.seq.slice(); s.peg.count = 0; s.peg.seq = []; s.peg.passed = []; }
 
@@ -1121,6 +1130,7 @@ function endPeg(s) {
       const P = s.players[lows[0]], hi = rnd(P.kept.length), ci = rnd(s.crib.length), t = P.kept[hi];
       P.kept[hi] = s.crib[ci]; s.crib[ci] = t;
       log(s, `Crib Raid: ${P.name}, in last place, swaps a random card of their hand with a random card in the crib.`);
+      pushToast(s, '🏴‍☠️', `Crib Raid! ${P.name} swaps a card with the crib`);
     }
   }
   // Double Cut: each player first chooses which starter counts for their hand.
@@ -1328,7 +1338,7 @@ function doShow(s) {
     give.forEach((c, i) => { if (c) s.players[i].kept = s.players[i].kept.filter((x, k, arr) => !(x === c && arr.indexOf(x) === k)); });
     give.forEach((c, i) => { if (c) s.players[(i + 1) % n0].kept.push(c); });
     hotNote = 'Hot Hands: ' + give.map((c, i) => (c ? `${s.players[i].name}'s ${c} goes to ${s.players[(i + 1) % n0].name}` : null)).filter(Boolean).join('; ') + '.';
-    log(s, hotNote);
+    log(s, hotNote); pushToast(s, '🥔', 'Hot Hands! One card from every hand has jumped to the next player');
   }
   const { order, res, cr } = baseScores(s);
   for (const p of order) for (let k = 0; k < (glass[p] || 0); k++) { res[p].parts.push(['Glass card, doubled', res[p].total]); res[p].total *= 2; }
@@ -1563,7 +1573,7 @@ export function viewFor(s, pi) {
     playable: playable.map(hide),
     canGo: canBust,
     bustable: canBust ? me.hand.filter((c) => c !== me.blind) : [],
-    poison: s.poison, magic: s.magic || 0, cursed: s.cursed || null, pot: s.cfg.mods.pot ? s.pot || 0 : 0, hotSuit: s.phase === 'peg' ? s.hotSuit || null : null, snap: !!s.snap && s.phase === 'peg',
+    poison: s.poison, magic: s.magic || 0, toasts: s.toasts || [], cursed: s.cursed || null, pot: s.cfg.mods.pot ? s.pot || 0 : 0, hotSuit: s.phase === 'peg' ? s.hotSuit || null : null, snap: !!s.snap && s.phase === 'peg',
     boss: s.boss ? { name: BOSSES[s.boss][0], text: BOSSES[s.boss][1] } : null,
     catalog: { perks: s.cfg.mods.shop ? PERKS : null, bosses: s.cfg.mods.boss ? BOSSES : null, enhance: s.cfg.mods.enhance ? ENHANCE : null, maxPerks: MAX_PERKS },
     enh: visibleEnh(s, pi, showing),
