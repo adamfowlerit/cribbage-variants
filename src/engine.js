@@ -38,7 +38,7 @@ export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'sprin
   'shop', 'enhance', 'levels', 'boss', 'eightdecks',
   // Variants other people have published (pagat.com, Wikipedia, cribbage-online.net, cribbagecorner.com)
   'tossfives', 'seveneights', 'nineteen', 'back10', 'nullpoint', 'threeruns', 'noregrets', 'blackhole',
-  'rubberband', 'stinkhole', 'stairs', 'oddseven', 'handduel', 'hotsuit', 'gotax', 'cursed', 'quake', 'tornado', 'polter', 'pot', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts',
+  'rubberband', 'stinkhole', 'stairs', 'oddseven', 'handduel', 'hotsuit', 'gotax', 'cursed', 'quake', 'tornado', 'polter', 'pot', 'pairswap', 'magnet', 'jumpjack', 'hothands', 'cribraid', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts',
   'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib', 'drawcrib2', 'superspeed', 'choosecut', 'jokerzero'];
 export const MODE_KEYS = ['standard', 'nine', 'five', 'seven', 'shotgun'];
 export const TARGETS = [31, 61, 121, 181, 241];
@@ -973,6 +973,23 @@ export function applyPlay(s, pi, card) {
       if (s.over) return null;
     }
   }
+  if (m.pairswap && pg.seq.length >= 2 && pg.seq[pg.seq.length - 2].p !== pi && pts.some((x) => /pair|of a kind/.test(x[0]))) {
+    const o = pg.seq[pg.seq.length - 2].p, O = s.players[o];
+    const pick = (P) => { const ok = P.hand.filter((c) => c !== P.blind); return ok.length ? ok[rnd(ok.length)] : null; };
+    const a = pick(p), b = pick(O); // choose both before moving either
+    if (a) { p.hand = p.hand.filter((x) => x !== a); O.hand.push(a); }
+    if (b) { O.hand = O.hand.filter((x) => x !== b); p.hand.push(b); }
+    if (a || b) log(s, `Pair Swap: ${p.name} and ${O.name} swap a random card.`);
+  }
+  if (m.magnet && pg.count === 15 && cp.val > 0 && s.players.length > 1) {
+    const from = (pi + 1) % s.players.length;
+    if (jumpCard(s, from, pi)) log(s, `Magnet: ${p.name} steals a random card from ${s.players[from].name}.`);
+  }
+  if (m.jumpjack && !isJoker(card) && rankOf(card) === 11) {
+    const min = Math.min(...s.players.map((x) => x.score));
+    const low = s.players.findIndex((x, i) => i !== pi && x.score === min);
+    if (low >= 0 && p.score > min && jumpCard(s, pi, low)) log(s, `Jumping Jack: a card jumps from ${p.name} to ${s.players[low].name}.`);
+  }
   let skip = false;
   if (m.royal && !isJoker(card)) {
     if (rankOf(card) === 13) skip = true;
@@ -1049,6 +1066,14 @@ export function applyGo(s, pi) {
   return null;
 }
 
+// Moves one random pegging-hand card (never the blind card) from one player to another. Returns the card or null.
+function jumpCard(s, from, to) {
+  const f = s.players[from], ok = f.hand.filter((c) => c !== f.blind);
+  if (!ok.length || from === to) return null;
+  const c = ok[rnd(ok.length)];
+  f.hand = f.hand.filter((x) => x !== c); s.players[to].hand.push(c);
+  return c;
+}
 function goTax(s, pi) {
   if (s.cfg.mods.gotax && s.players[pi].score > 0) { log(s, `Go Tax: ${s.players[pi].name} pays 1.`); addScore(s, pi, -1, 'go tax'); }
 }
@@ -1090,6 +1115,14 @@ function advance(s, from, skip) {
 
 function endPeg(s) {
   s.snap = false;
+  if (s.cfg.mods.cribraid && s.crib.length) {
+    const min = Math.min(...s.players.map((x) => x.score)), lows = s.players.map((x, i) => (x.score === min ? i : -1)).filter((i) => i >= 0);
+    if (lows.length === 1 && s.players[lows[0]].kept.length) {
+      const P = s.players[lows[0]], hi = rnd(P.kept.length), ci = rnd(s.crib.length), t = P.kept[hi];
+      P.kept[hi] = s.crib[ci]; s.crib[ci] = t;
+      log(s, `Crib Raid: ${P.name}, in last place, swaps a random card of their hand with a random card in the crib.`);
+    }
+  }
   // Double Cut: each player first chooses which starter counts for their hand.
   if (s.starter2) { s.phase = 'cut'; s.cutPick = {}; }
   else afterCut(s);
@@ -1289,6 +1322,14 @@ function doShow(s) {
       else glass[i] = (glass[i] || 0) + 1;
     }
   });
+  let hotNote = null;
+  if (s.cfg.mods.hothands && s.players.length > 1) {
+    const n0 = s.players.length, give = s.players.map((p) => (p.kept.length ? p.kept[rnd(p.kept.length)] : null));
+    give.forEach((c, i) => { if (c) s.players[i].kept = s.players[i].kept.filter((x, k, arr) => !(x === c && arr.indexOf(x) === k)); });
+    give.forEach((c, i) => { if (c) s.players[(i + 1) % n0].kept.push(c); });
+    hotNote = 'Hot Hands: ' + give.map((c, i) => (c ? `${s.players[i].name}'s ${c} goes to ${s.players[(i + 1) % n0].name}` : null)).filter(Boolean).join('; ') + '.';
+    log(s, hotNote);
+  }
   const { order, res, cr } = baseScores(s);
   for (const p of order) for (let k = 0; k < (glass[p] || 0); k++) { res[p].parts.push(['Glass card, doubled', res[p].total]); res[p].total *= 2; }
   let ptr = 0;
@@ -1332,6 +1373,7 @@ function doShow(s) {
     if (best > 0 && tops.length === 1) { res[tops[0]].parts.push(['Boss beaten', 5]); res[tops[0]].total += 5; }
   }
   const notes = [];
+  if (hotNote) notes.push(hotNote);
   if (m.levels) for (const p of order) {
     // Hand Levels: the category that scored most in this hand goes up a level (to a maximum of 5).
     const b = res[p].base || {}, P = s.players[p];

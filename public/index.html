@@ -267,6 +267,11 @@ const MODS = [
   ['tornado', 'Tornado', 'After every fourth hand a tornado hits and every score moves one seat to the next player. Not in Teams or Captain.'],
   ['polter', 'Poltergeist', 'When pegging starts, everyone passes one random card from their hand to the player on their left. Your counted hand stays as you kept it.'],
   ['pot', "Winner's Pot", 'Every hand everyone antes 1 point into a pot. The single best hand takes the whole pot. A tie for best rolls the pot over to the next hand.'],
+  ['pairswap', 'Pair Swap', 'Whenever two different players make a pair or better in pegging, they swap one random card from their remaining hands.'],
+  ['magnet', 'Magnet', 'When you peg a fifteen, you steal a random card from the player on your left. You then have an extra card to play. Your counted hand does not change.'],
+  ['jumpjack', 'Jumping Jack', 'When a jack is played in pegging, a random card from that player\'s hand jumps to whoever is in last place (if the player is not already last).'],
+  ['hothands', 'Hot Hands', 'Just before the show, one random card from each kept hand jumps to the next player, so you count a hand you did not build.'],
+  ['cribraid', 'Crib Raid', 'When pegging ends, a single last-place player swaps one random card from their hand with a random card in the crib before everyone counts.'],
 ];
 MODS.sort((a, b) => a[1].localeCompare(b[1], 'en', { sensitivity: 'base' })); // list shown A to Z
 const RANKS = ['', 'Aces', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', 'Jacks', 'Queens', 'Kings'];

@@ -80,6 +80,7 @@ await game({ mode: 'standard', target: 61, mods: { nineteen: true, back10: true,
 await game({ mode: 'standard', target: 61, mods: { thirtyone: true, contemplation: true, captain: true, threecut: true } }, 'standard + cribbage 31, contemplation, captain, three cut');
 await game({ mode: 'standard', target: 61, mods: { speedcrib: true, drawcrib: true } }, 'standard + speed crib, draw cribbage');
 await game({ mode: 'standard', target: 61, mods: { drawcrib2: true } }, 'standard + double draw cribbage');
+await game({ mode: 'standard', target: 61, mods: { pairswap: true, magnet: true, jumpjack: true, hothands: true, cribraid: true } }, 'standard + pair swap/magnet/jumping jack/hot hands/crib raid');
 await game({ mode: 'standard', target: 61, mods: { cursed: true, quake: true, tornado: true, polter: true, pot: true } }, 'standard + cursed/earthquake/tornado/poltergeist/pot');
 await game({ mode: 'standard', target: 61, mods: { stairs: true, oddseven: true, handduel: true, hotsuit: true, gotax: true } }, 'standard + stairs/odds-evens/duel/hot suit/go tax');
 await game({ mode: 'standard', target: 61, mods: { superspeed: true } }, 'standard + super speed crib');
