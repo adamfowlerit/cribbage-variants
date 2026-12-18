@@ -606,7 +606,8 @@ function lobbyHtml() {
   <div class="panel"><h2>Seats (${S.seats.length} of 4)</h2>${seats}
     ${host ? `<div class="row" style="margin-top:8px"><button class="ghost" data-a="addbot" ${S.seats.length >= 4 ? 'disabled' : ''}>Add a bot</button><span class="grow"></span><button data-a="start" ${S.seats.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p class="sub">Waiting for the host to start the game.</p>'}</div>
   <div class="panel"><h2>Game</h2>${modes}
-    <div class="opt"><span class="grow"><b>Play to</b></span><select id="target" ${dis}>${[31, 61, 121, 181, 241].map((t) => `<option ${cfg.target === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+    <div class="opt"><span class="grow"><b>Legacy campaign</b><span class="sub">A fixed number of hands in which the deck changes for good: stickers on cards, torn-up cards and sealed envelopes that switch on new rules. Competitive: the best total wins. Co-op: everyone shares a team total that has to keep up with a rising goal, and each miss adds a scar.</span></span><select id="legkind" ${dis}>${[['off', 'Off'], ['comp', 'Competitive'], ['coop', 'Co-op']].map(([k, v]) => `<option value="${k}" ${(cfg.legacy || {}).kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    ${(cfg.legacy || {}).kind && cfg.legacy.kind !== 'off' ? `<div class="opt"><span class="grow"><b>Deals each</b><span class="sub">The campaign lasts this many deals per player.</span></span><select id="leglaps" ${dis}>${[2, 3, 4].map((t) => `<option ${cfg.legacy.laps === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : `<div class="opt"><span class="grow"><b>Play to</b></span><select id="target" ${dis}>${[31, 61, 121, 181, 241].map((t) => `<option ${cfg.target === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`}</div>
   <div class="panel"><h2>Variants</h2>${host ? `<div class="opt"><span class="grow"><b>Random variants</b><span class="sub">Switches every variant off, then turns on this many at random. ${Object.values(cfg.mods).filter(Boolean).length} on now.</span></span><input type="number" id="randn" min="0" max="${MODS.length}" value="${randN}" style="width:4.5em"> <button class="ghost small" data-a="randmods">Pick</button></div>` : '<p class="sub">Only the host can change these.</p>'}${mods}</div><div id="conn"></div>`;
 }
 
@@ -670,7 +671,7 @@ function rulesHtml(cfg) {
   const on = MODS.filter(([k]) => cfg.mods[k]);
   const cat = (S && S.game && S.game.catalog) || {};
   const list = (title, o, f) => (o ? `<h2 style="margin-top:14px">${title}</h2>` + Object.values(o).map((v) => `<p>${f(v)}</p>`).join('') : '');
-  return `<h2>${MODES[cfg.mode][0]} to ${cfg.target}</h2><p class="sub">${MODES[cfg.mode][1]}</p>` + (on.length ? on.map(([k, n, d]) => `<p><b>${n}.</b> <span class="sub">${d}</span></p>`).join('') : '<p class="sub">No variants switched on.</p>')
+  return `<h2>${MODES[cfg.mode][0]}${cfg.legacy && cfg.legacy.kind !== 'off' ? ', Legacy ' + (cfg.legacy.kind === 'coop' ? 'co-op' : 'competitive') + ' campaign' : ' to ' + cfg.target}</h2><p class="sub">${MODES[cfg.mode][1]}</p>` + (on.length ? on.map(([k, n, d]) => `<p><b>${n}.</b> <span class="sub">${d}</span></p>`).join('') : '<p class="sub">No variants switched on.</p>')
     + list('Perks', cat.perks, (v) => `<b>${esc(v[0])}</b> (${v[1]} coins). <span class="sub">${esc(v[2])}</span>`)
     + list('Card enhancements', cat.enhance, (v) => `<span class="sub">${esc(v[1])}</span>`)
     + list('Bosses', cat.bosses, (v) => `<b>${esc(v[0])}.</b> <span class="sub">${esc(v[1])}</span>`);
@@ -687,7 +688,7 @@ function tableHtml() {
   let prompt = '', action = '';
   if (g.over) {
     const w = g.winners.map((i) => esc(g.players[i].name));
-    prompt = `<div class="win">${g.winners.length > 1 ? 'Tie: ' + w.join(' and ') : w[0] + ' wins!'}</div>${g.sudden ? '<p class="sub">Sudden end: the dealer’s hand and crib both scored 0.</p>' : ''}`;
+    prompt = `<div class="win">${g.legacy && g.legacy.kind === 'coop' ? (g.winners.length ? 'The team wins the campaign!' : 'The team falls short of the goal.') : g.winners.length > 1 ? 'Tie: ' + w.join(' and ') : w[0] + ' wins!'}</div>${g.sudden ? '<p class="sub">Sudden end: the dealer’s hand and crib both scored 0.</p>' : ''}`;
     action = host ? '<button data-a="lobby">Back to the lobby</button>' : '<p class="sub">Waiting for the host.</p>';
   } else if (g.phase === 'rps') {
     if (g.needRps) {
@@ -802,16 +803,16 @@ function tableHtml() {
       ${g.show.crib.notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
   }
 
-  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}${g.cfg.mods.goalposts ? ' · Count to ' + g.limit : ''}${g.cursed ? ' · Cursed: ' + (g.cursed[0] === 'T' ? '10' : g.cursed[0]) + SUIT[g.cursed[1]] : ''}${g.cfg.mods.pot ? ' · Pot: ' + g.pot : ''}${g.hotSuit ? ' · Hot suit: ' + SUIT[g.hotSuit] : ''}${g.magic ? ' · Magic number: ' + (g.cfg.mods.countdown ? g.limit - g.magic : g.magic) : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
+  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">${g.legacy ? `Hand ${g.handNo} of ${g.legacy.total} · ${MODES[g.cfg.mode][0]} · Legacy ${g.legacy.kind === 'coop' ? 'co-op' : 'competitive'}` : `Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}`}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}${g.cfg.mods.goalposts ? ' · Count to ' + g.limit : ''}${g.cursed ? ' · Cursed: ' + (g.cursed[0] === 'T' ? '10' : g.cursed[0]) + SUIT[g.cursed[1]] : ''}${g.cfg.mods.pot ? ' · Pot: ' + g.pot : ''}${g.hotSuit ? ' · Hot suit: ' + SUIT[g.hotSuit] : ''}${g.magic ? ' · Magic number: ' + (g.cfg.mods.countdown ? g.limit - g.magic : g.magic) : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
   <div id="conn"></div>
   <div class="panel scores">${scores}</div>
   <div class="panel mid">${mid}</div>
   ${g.boss ? `<div class="panel" style="border-color:#ff6b4a"><b>Boss Hand: ${esc(g.boss.name)}.</b> <span class="sub">${esc(g.boss.text)} The best hand wins 5.</span></div>` : ''}
   ${g.event || g.rps ? `<div class="panel">${g.event ? `<b>Event: ${esc(g.event.name)}.</b> <span class="sub">${esc(g.event.text)}</span>` : ''}${g.rps ? `<div class="sub">Throws: ${g.rps.map((v, i) => `${esc(g.players[i].name)} ${{ r: 'Rock', p: 'Paper', s: 'Scissors' }[v]}`).join(', ')}</div>` : ''}</div>` : ''}
   <div class="prompt">${prompt}</div>${action ? `<div class="row">${action}</div>` : ''}
-  ${hand}${shop}${show}
+  ${hand}${shop}${legacyPanel(g)}${show}
   <div class="panel"><div class="sub">Log</div><div class="log" id="log">${g.log.map((l) => `<div>${esc(l)}</div>`).join('')}</div></div>
-  <div class="panel" style="padding:8px">${boardHtml(g)}${g.cfg.mods.springs ? '<div class="sub" style="padding:6px 4px 0">Green rings are springs (+5). Red rings are pits (−5). Beside each score, ▲ is the points needed to land on the next spring and ▼ the next pit.</div>' : ''}</div>`;
+  <div class="panel" style="padding:8px">${g.legacy ? '' : boardHtml(g)}${g.cfg.mods.springs ? '<div class="sub" style="padding:6px 4px 0">Green rings are springs (+5). Red rings are pits (−5). Beside each score, ▲ is the points needed to land on the next spring and ▼ the next pit.</div>' : ''}</div>`;
 }
 
 // Apply the change locally straight away, so a second quick change builds on it instead of on stale options.
@@ -827,6 +828,23 @@ function randomMods(count) {
   for (const k of pool) { if (on.length >= count) break; if (!CLASH.some(([a, b]) => (a === k && on.includes(b)) || (b === k && on.includes(a)))) on.push(k); }
   pushCfg((c) => { for (const [k] of MODS) c.mods[k] = on.includes(k); });
 }
+const LEGTXT = { bonus: 'Bonus: 2 extra at the show for whoever counts it.', gold: 'Gold: pegs 1 when played.', lucky: 'Lucky: a 1 in 3 chance to peg 3 when played.', glass: 'Glass: doubles the hand at the show, but 1 time in 4 it shatters.' };
+function legacyPanel(g) {
+  const L = g.legacy;
+  if (!L) return '';
+  const names = (k) => (MODS.find((m) => m[0] === k) || [k, k])[1];
+  const stick = Object.entries(L.stick);
+  let h = `<div class="panel"><h2>Legacy campaign</h2><p class="sub">Hand ${L.hand} of ${L.total}. ${L.kind === 'coop' ? `Team total <b>${L.team}</b>, goal so far <b>${L.goal}</b>, goal at the end <b>${L.finalGoal}</b>. ${L.team >= L.goal ? 'On track.' : 'Behind.'}` : 'The highest total at the end wins.'}</p>`;
+  if (L.pick && g.phase === 'show') {
+    h += `<p><b>${L.kind === 'coop' ? 'Your pick for the team' : L.pick[0].k === 'tear' ? 'You were last: tear a card out of the deck for good' : 'You won the hand: put a sticker on a card for good'}</b></p>` + L.pick.map((o, i) => `<div class="opt"><span class="cards" style="padding:0">${cardHtml(o.card, 'sm', '', 'disabled')}</span><span class="grow"><b>${o.k === 'tear' ? 'Tear up this card' : 'Sticker: ' + o.type}</b><span class="sub">${o.k === 'tear' ? 'It is removed from every future deal.' : esc(LEGTXT[o.type])}</span></span><button class="small" data-a="legacy" data-i="${i}">Pick</button></div>`).join('');
+  } else if (g.phase === 'show' && L.waiting.length) h += `<p class="sub">Waiting for ${esc(L.waiting.join(' and '))} to pick.</p>`;
+  h += `<p class="sub" style="padding-top:8px">Stickers: ${stick.length ? stick.map(([c, t]) => `${cardNameJs(c)} ${t}`).join(', ') : 'none yet'}. Torn up: ${L.torn.length ? L.torn.map(cardNameJs).join(', ') : 'nothing yet'}.</p>`;
+  h += `<p class="sub">Envelopes opened: ${L.opened.length ? L.opened.map((o) => `${names(o.key)} (hand ${o.hand})`).join(', ') : 'none yet'}.${L.nextEnv ? ` The next opens after hand ${L.nextEnv}.` : ''}</p>`;
+  if (L.kind === 'coop') h += `<p class="sub">Scars: ${L.scars.length ? L.scars.map((o) => `${names(o.key)} (hand ${o.hand})`).join(', ') : 'none yet'}.</p>`;
+  return h + '</div>';
+}
+function cardNameJs(c) { return (c[0] === 'T' ? '10' : c[0]) + { S: '♠', H: '♥', D: '♦', C: '♣' }[c[1]]; }
+
 function pushCfg(mut) { const cfg = JSON.parse(JSON.stringify(S.cfg)); mut(cfg); S.cfg = cfg; send({ t: 'config', cfg }); }
 
 document.addEventListener('click', async (ev) => {
@@ -855,6 +873,7 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'play') send({ t: 'play', card: el.dataset.c });
   else if (a === 'go') send({ t: 'go' });
   else if (a === 'buy') send({ t: 'buy', key: el.dataset.k });
+  else if (a === 'legacy') send({ t: 'legacy', idx: +el.dataset.i });
   else if (a === 'token') send({ t: 'token', kind: el.dataset.k });
   else if (a === 'swapstart') { swapMode = true; render(); }
   else if (a === 'swapcancel') { swapMode = false; render(); }
@@ -892,6 +911,8 @@ document.addEventListener('change', (ev) => {
   if (!S || S.game) return;
   if (el.name === 'mode') pushCfg((c) => { c.mode = el.value; c.target = { nine: 241, five: 61, seven: 181, shotgun: 31 }[el.value] || 121; });
   else if (el.id === 'target') pushCfg((c) => { c.target = +el.value; });
+  else if (el.id === 'legkind') pushCfg((c) => { c.legacy = { kind: el.value, laps: (c.legacy && c.legacy.laps) || 2 }; });
+  else if (el.id === 'leglaps') pushCfg((c) => { c.legacy = { kind: (c.legacy && c.legacy.kind) || 'comp', laps: +el.value }; });
   else if (el.dataset.mod) pushCfg((c) => { c.mods[el.dataset.mod] = el.checked; if (c.mods.steal) { c.mods.roulette = false; c.mods.auction = false; } if (c.mods.auction) c.mods.roulette = false; });
 });
 

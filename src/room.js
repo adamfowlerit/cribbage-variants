@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
+import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -81,6 +81,9 @@ function handleInner(room, pid, msg, connected) {
     case 'go':
       if (!g || i < 0) return 'You are not in this game.';
       return applyGo(g, i);
+    case 'legacy':
+      if (!g || i < 0) return 'You are not in this game.';
+      return applyLegacy(g, i, msg.idx);
     case 'buy':
       if (!g || i < 0) return 'You are not in this game.';
       return applyBuy(g, i, msg.key);
@@ -134,6 +137,7 @@ function handleInner(room, pid, msg, connected) {
       return applyPlay(g, i, msg.card);
     case 'ready':
       if (!g || i < 0 || g.phase !== 'show') return null;
+      if (legPending(g).includes(i)) return 'Make your legacy pick first.';
       if (!g.ready.includes(i)) g.ready.push(i);
       return null;
     case 'botify': {

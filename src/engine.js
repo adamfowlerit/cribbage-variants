@@ -40,6 +40,7 @@ export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'sprin
   'tossfives', 'seveneights', 'nineteen', 'back10', 'nullpoint', 'threeruns', 'noregrets', 'blackhole',
   'rubberband', 'stinkhole', 'stairs', 'oddseven', 'handduel', 'hotsuit', 'gotax', 'cursed', 'quake', 'tornado', 'polter', 'pot', 'pairswap', 'magnet', 'jumpjack', 'hothands', 'cribraid', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts',
   'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib', 'drawcrib2', 'superspeed', 'choosecut', 'jokerzero'];
+export const LEG_KINDS = ['off', 'comp', 'coop'];
 export const MODE_KEYS = ['standard', 'nine', 'five', 'seven', 'shotgun'];
 export const TARGETS = [31, 61, 121, 181, 241];
 export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts', 'noregrets', 'twocuts', 'threecut', 'pickcrib', 'speedo', 'speedcrib', 'drawcrib', 'drawcrib2', 'superspeed', 'choosecut']; // not in nine-card
@@ -55,12 +56,13 @@ export function tossOk(s, pi, crib) {
 export function defaultCfg() {
   const mods = {};
   for (const k of MOD_KEYS) mods[k] = false;
-  return { mode: 'standard', target: 121, mods };
+  return { mode: 'standard', target: 121, mods, legacy: { kind: 'off', laps: 2 } };
 }
 export function cleanCfg(c) {
   const d = defaultCfg();
   if (c && MODE_KEYS.includes(c.mode)) d.mode = c.mode;
   if (c && TARGETS.includes(c.target)) d.target = c.target;
+  if (c && c.legacy && LEG_KINDS.includes(c.legacy.kind)) d.legacy = { kind: c.legacy.kind, laps: [2, 3, 4].includes(c.legacy.laps) ? c.legacy.laps : 2 };
   for (const k of MOD_KEYS) d.mods[k] = !!(c && c.mods && c.mods[k]);
   if (d.mode === 'nine') for (const k of STANDARD_ONLY) d.mods[k] = false;
   if (d.mods.steal) { d.mods.roulette = false; d.mods.auction = false; } // Crib Steal needs the dealer to own the crib
@@ -77,6 +79,8 @@ export function cleanCfg(c) {
   if (d.mode !== 'standard') d.mods.superspeed = false;
   if (d.mods.superspeed) for (const k of ['speedcrib', 'pickcrib', 'speedo']) d.mods[k] = false;
   if (d.mode === 'five' || d.mode === 'shotgun') d.mods.choosecut = false;
+  // Legacy campaigns have no target score, one score per player and a single deck.
+  if (d.legacy.kind !== 'off') for (const k of ['teams', 'captain', 'tornado', 'lowball', 'rubberband', 'eightdecks', 'shop', 'boss', 'levels', 'stinkhole', 'steal']) d.mods[k] = false;
   return d;
 }
 
@@ -257,6 +261,7 @@ export function newGame(cfg, seats) {
     starter: null, starter2: null, limit: 31, peg: null, show: null,
     log: [], ready: [], over: false, winners: [], sudden: false, poison: 0, gamble: null, wheelUsed: {}, fx: [],
   };
+  if (legOn(s)) legInit(s);
   log(s, `${s.players[s.dealer].name} deals first.`);
   const n0 = seats.length;
   s.captain = s.cfg.mods.captain && n0 === 3 ? rnd(3) : null;
@@ -285,13 +290,15 @@ function mates(s, pi) {
   if (m.captain && n === 3 && s.captain != null && pi !== s.captain) return [0, 1, 2].filter((q) => q !== pi && q !== s.captain);
   return [];
 }
-function goalOf(s, pi) { return s.cfg.mods.captain && s.players.length === 3 && pi === s.captain ? Math.ceil(s.cfg.target / 2) : s.cfg.target; }
+function goalOf(s, pi) { if (legOn(s)) return Infinity; return goalOf0(s, pi); }
+function goalOf0(s, pi) { return s.cfg.mods.captain && s.players.length === 3 && pi === s.captain ? Math.ceil(s.cfg.target / 2) : s.cfg.target; }
 function fiveStop(s) { if (s.cfg.mode === 'five') for (const p of s.players) p.hand = []; } // five-card: the count is played out once only
 
 function startHand(s) {
   const n = s.players.length, md = s.cfg.mode, nine = md === 'nine';
   s.handNo++; s.vote = null; s.cutDone = false; s.gift = null; s.giftPick = null;
   s.deck = shuffle(mkDeck(s.cfg.mods.jokers || s.cfg.mods.jokerzero, s.cfg.mods.eightdecks ? 8 : 1));
+  if (legOn(s) && s.leg.torn.length) s.deck = s.deck.filter((c) => !s.leg.torn.includes(c));
   s.crib = []; s.cribFrom = []; s.side = [];
   s.starter = null; s.starter2 = null; s.cut2 = null; s.show = null; s.ready = []; s.peg = null;
   const per = (nine ? 9 : md === 'seven' ? 7 : md === 'shotgun' ? 4 : md === 'five' ? 5 : s.cfg.mods.superspeed ? 10 : n === 2 ? 6 : 5) - (s.cfg.mods.draft ? 1 : 0);
@@ -309,6 +316,7 @@ function startHand(s) {
   // Enhanced Cards: two random cards in each dealt hand carry an enhancement.
   s.enh = {};
   if (s.cfg.mods.enhance) for (const p of s.players) for (const c of shuffle(p.hand.slice()).slice(0, 2)) s.enh[c] = Object.keys(ENHANCE)[rnd(4)];
+  if (legOn(s)) Object.assign(s.enh, s.leg.stick); // permanent stickers
   s.boss = s.cfg.mods.boss && s.handNo % 3 === 0 ? Object.keys(BOSSES)[rnd(6)] : null;
   s.shop = null;
   s.poison = s.cfg.mods.poison ? 1 + rnd(13) : 0;
@@ -1226,7 +1234,7 @@ function afterWheel(s) {
     s.players.forEach((x, i) => { if (s.wheel && s.wheel[i]) s.gamble[i] = false; }); // spinning replaces the gamble
     if (!s.players.every((x, i) => i in s.gamble)) { s.phase = 'gamble'; return; }
   }
-  doShow(s);
+  doShow(s); legacyAfter(s);
 }
 export function applyWheel(s, pi, yes) {
   if (s.phase !== 'wheel') return 'Not the wheel choice.';
@@ -1298,7 +1306,7 @@ export function applyGamble(s, pi, yes) {
   if (s.phase !== 'gamble') return 'Not the gamble phase.';
   if (!s.players[pi] || pi in s.gamble) return 'Already decided.';
   s.gamble[pi] = !!yes;
-  if (s.players.every((x, i) => i in s.gamble)) doShow(s);
+  if (s.players.every((x, i) => i in s.gamble)) { doShow(s); legacyAfter(s); }
   return null;
 }
 
@@ -1577,8 +1585,109 @@ function doShow(s) {
   }
 }
 
+// ---------- Legacy campaigns ----------
+// A fixed number of hands (laps x players, so everyone deals equally often) in which the deck changes for good:
+// stickers on cards, torn-up cards and sealed envelopes that switch on new rules. Competitive: highest total wins.
+// Co-op: everyone shares a team total that has to keep up with a rising goal, and each miss adds a scar rule.
+const legOn = (s) => !!(s.cfg.legacy && s.cfg.legacy.kind !== 'off');
+const LEG_STICKERS = ['bonus', 'gold', 'lucky', 'glass'];
+export const LEG_ENVELOPES = ['stairs', 'oddseven', 'handduel', 'hotsuit', 'pot', 'magnet', 'pairswap', 'jumpjack', 'hothands', 'cribraid', 'quake', 'polter'];
+export const LEG_SCARS = ['cursed', 'quake', 'polter', 'back10', 'nineteen'];
+const MAX_TORN = 6;
+function legInit(s) {
+  const m = s.cfg.mods;
+  s.leg = { kind: s.cfg.legacy.kind, total: s.cfg.legacy.laps * s.players.length, torn: [], stick: {}, env: shuffle(LEG_ENVELOPES.filter((k) => !m[k])), opened: [], scars: [], hist: [], pick: null };
+  log(s, `Legacy campaign (${s.leg.kind === 'coop' ? 'co-op' : 'competitive'}): ${s.leg.total} hands, ${s.cfg.legacy.laps} deals each. Cards and rules change for good as you play.`);
+}
+export const legQuota = (s, j) => Math.round(s.players.length * (9 + Math.min(j, 5) * 0.8));
+export const legGoal = (s, k) => { let g = 0; for (let j = 1; j <= k; j++) g += legQuota(s, j); return g; };
+const teamTotal = (s) => s.players.reduce((a, p) => a + p.score, 0);
+const cardName = (c) => (c[0] === 'T' ? '10' : c[0]) + { S: '♠', H: '♥', D: '♦', C: '♣' }[c[1]];
+function legOffers(s, kinds) {
+  const L = s.leg, free = shuffle(REAL.filter((c) => !L.torn.includes(c)));
+  const out = [], used = new Set();
+  for (const k of kinds) {
+    const c = free.find((x) => !used.has(x) && (k === 'tear' || !L.stick[x]));
+    if (!c) continue;
+    used.add(c);
+    out.push(k === 'tear' ? { k: 'tear', card: c } : { k: 'sticker', card: c, type: LEG_STICKERS[rnd(4)] });
+  }
+  return out;
+}
+function legApply(s, pi, o) {
+  const L = s.leg, p = s.players[pi];
+  if (o.k === 'tear') {
+    L.torn.push(o.card); delete L.stick[o.card];
+    log(s, `${p.name} tears the ${cardName(o.card)} out of the deck for good.`);
+    pushToast(s, '✂️', `${p.name} tears up the ${cardName(o.card)} for good`);
+  } else {
+    L.stick[o.card] = o.type;
+    log(s, `${p.name} sticks a ${o.type} sticker on the ${cardName(o.card)} for good.`);
+    pushToast(s, '⭐', `${p.name} puts a ${o.type} sticker on the ${cardName(o.card)}`);
+  }
+}
+export const legPending = (s) => (s.leg && s.leg.pick ? Object.keys(s.leg.pick.offers).map(Number).filter((i) => !(i in s.leg.pick.done)) : []);
+function legacyAfter(s) {
+  if (!legOn(s) || s.over || s.phase !== 'show') return;
+  const L = s.leg, n = s.players.length, k = s.handNo, last = k >= L.total;
+  L.pick = null;
+  if (L.kind === 'coop') {
+    const team = teamTotal(s), goal = legGoal(s, k), met = team >= goal;
+    L.hist.push({ hand: k, team, goal, met });
+    log(s, `Team total ${team} against a goal of ${goal}: ${met ? 'on track' : 'behind'}.`);
+    if (!met && !last) {
+      const pool = LEG_SCARS.filter((x) => !s.cfg.mods[x]);
+      if (pool.length) { const key = pool[rnd(pool.length)]; s.cfg.mods[key] = true; L.scars.push({ key, hand: k }); log(s, `The team fell behind and gains a scar: ${key} is on for the rest of the campaign.`); pushToast(s, '🩹', `Scar: ${key} is now on for good`); }
+    }
+  }
+  if (last) return;
+  if (k % 2 === 0 && L.env.length) {
+    const key = L.env.shift(); s.cfg.mods[key] = true; L.opened.push({ key, hand: k });
+    log(s, `A sealed envelope is opened: ${key} is on for the rest of the campaign.`); pushToast(s, '✉️', `Envelope opened: ${key} is now on for good`);
+  }
+  const offers = {};
+  if (L.kind === 'coop') {
+    const who = (k - 1) % n;
+    offers[who] = legOffers(s, L.torn.length < MAX_TORN ? ['sticker', 'sticker', 'tear'] : ['sticker', 'sticker', 'sticker']);
+  } else {
+    const tot = s.show.hands.map((h) => h.total), hi = Math.max(...tot), lo = Math.min(...tot);
+    for (const h of s.show.hands) {
+      if (h.total === hi) offers[h.p] = legOffers(s, ['sticker', 'sticker', 'sticker']);
+      else if (h.total === lo && hi > lo && L.torn.length < MAX_TORN && tot.filter((x) => x === lo).length === 1) offers[h.p] = legOffers(s, ['tear', 'tear', 'tear']);
+    }
+  }
+  for (const i of Object.keys(offers)) if (!offers[i].length) delete offers[i];
+  L.pick = { offers, done: {} };
+  for (const i of Object.keys(offers).map(Number)) if (s.players[i].bot) { legApply(s, i, offers[i][rnd(offers[i].length)]); L.pick.done[i] = true; }
+}
+export function applyLegacy(s, pi, idx) {
+  if (!legOn(s) || s.phase !== 'show' || !s.leg.pick) return 'No pick is open.';
+  const P = s.leg.pick, o = P.offers[pi] && P.offers[pi][idx | 0];
+  if (!o) return 'That is not on offer.';
+  if (pi in P.done) return 'You have already picked.';
+  legApply(s, pi, o); P.done[pi] = true;
+  return null;
+}
+function legFinish(s) {
+  const L = s.leg;
+  s.over = true; s.phase = 'over';
+  if (L.kind === 'coop') {
+    const team = teamTotal(s), goal = legGoal(s, L.total);
+    s.winners = team >= goal ? s.players.map((_, i) => i) : [];
+    log(s, `Campaign over. Team total ${team} against a goal of ${goal}: ${s.winners.length ? 'the team wins!' : 'the team falls short.'}`);
+  } else {
+    const max = Math.max(...s.players.map((p) => p.score));
+    s.winners = s.players.map((p, i) => (p.score === max ? i : -1)).filter((i) => i >= 0);
+    log(s, `Campaign over. ${s.winners.map((i) => s.players[i].name).join(' and ')} win${s.winners.length > 1 ? '' : 's'} with ${max}.`);
+  }
+}
+
 export function nextHand(s) {
   if (s.phase !== 'show' || s.over) return;
+  if (legOn(s)) {
+    for (const i of legPending(s)) applyLegacy(s, i, 0); // anyone who never picked gets the first offer
+    if (s.handNo >= s.leg.total) { legFinish(s); return; }
+  }
   if (s.cfg.mods.tornado && s.handNo % 4 === 0 && s.players.length > 1) {
     const sc = s.players.map((x) => x.score), pv = s.players.map((x) => x.prev), n = s.players.length;
     s.players.forEach((x, i) => { x.score = sc[(i + n - 1) % n]; x.prev = pv[(i + n - 1) % n]; });
@@ -1612,11 +1721,24 @@ export function pendingPlayers(s) {
   if (s.phase === 'gift') return all.filter((i) => !(i in s.giftPick));
   if (s.phase === 'draw') return all.filter((i) => !(i in s.drawn));
   if (s.phase === 'vote') return s.vote ? voters(s).filter((i) => !(i in s.vote.votes)) : [];
+  if (s.phase === 'show' && s.leg && s.leg.pick) return legPending(s);
   if (s.phase === 'pick') return [s.dealer];
   if (s.phase === 'peg') return [s.peg.turn];
   if (s.phase === 'gamble') return all.filter((i) => !(i in s.gamble));
   if (s.phase === 'cut') return all.filter((i) => !(i in s.cutPick));
   return [];
+}
+
+function legView(s, pi) {
+  const L = s.leg, n = s.players.length, k = s.handNo;
+  const mine = pi >= 0 && L.pick && L.pick.offers[pi] && !(pi in L.pick.done) ? L.pick.offers[pi] : null;
+  const nextEnv = L.env.length ? Math.max(2, 2 * Math.floor(k / 2 + 1)) : null;
+  return {
+    kind: L.kind, laps: s.cfg.legacy.laps, total: L.total, hand: k, torn: L.torn.slice(), stick: { ...L.stick }, opened: L.opened.slice(), scars: L.scars.slice(), hist: L.hist.slice(),
+    nextEnv: nextEnv && nextEnv < L.total ? nextEnv : null,
+    team: L.kind === 'coop' ? teamTotal(s) : null, goal: L.kind === 'coop' ? legGoal(s, k) : null, finalGoal: L.kind === 'coop' ? legGoal(s, L.total) : null,
+    pick: mine, waiting: s.phase === 'show' ? legPending(s).filter((i) => i !== pi).map((i) => s.players[i].name) : [],
+  };
 }
 
 export function viewFor(s, pi) {
@@ -1650,7 +1772,7 @@ export function viewFor(s, pi) {
     bustable: canBust ? me.hand.filter((c) => c !== me.blind) : [],
     poison: s.poison, magic: s.magic || 0, toasts: s.toasts || [], cursed: s.cursed || null, pot: s.cfg.mods.pot ? s.pot || 0 : 0, hotSuit: s.phase === 'peg' ? s.hotSuit || null : null, snap: !!s.snap && s.phase === 'peg',
     boss: s.boss ? { name: BOSSES[s.boss][0], text: BOSSES[s.boss][1] } : null,
-    catalog: { perks: s.cfg.mods.shop ? PERKS : null, bosses: s.cfg.mods.boss ? BOSSES : null, enhance: s.cfg.mods.enhance ? ENHANCE : null, maxPerks: MAX_PERKS },
+    catalog: { perks: s.cfg.mods.shop ? PERKS : null, bosses: s.cfg.mods.boss ? BOSSES : null, enhance: s.cfg.mods.enhance || legOn(s) ? ENHANCE : null, maxPerks: MAX_PERKS },
     enh: visibleEnh(s, pi, showing),
     shop: s.cfg.mods.shop ? { coins: s.players.map((p) => p.coins || 0), perks: s.players.map((p) => (p.perks || []).map((x) => x.key)), offers: s.phase === 'show' && me && s.shop ? s.shop[pi] || [] : [] } : null,
     levels: s.cfg.mods.levels ? s.players.map((p) => p.levels || {}) : null,
@@ -1668,6 +1790,7 @@ export function viewFor(s, pi) {
     cut: s.phase === 'cut' && me && !(pi in s.cutPick) ? { cards: me.kept, options: cutOptions(s, pi) } : null,
     gamble: s.phase === 'gamble' && me && !(pi in s.gamble) ? previewFor(s, pi) : null,
     show: showing ? s.show : null,
+    legacy: legOn(s) ? legView(s, pi) : null,
     log: s.log.slice(-40), ready: s.ready, over: s.over, winners: s.winners, sudden: s.sudden,
   };
 }
