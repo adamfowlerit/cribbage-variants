@@ -317,6 +317,7 @@ function startHand(s) {
   s.enh = {};
   if (s.cfg.mods.enhance) for (const p of s.players) for (const c of shuffle(p.hand.slice()).slice(0, 2)) s.enh[c] = Object.keys(ENHANCE)[rnd(4)];
   if (legOn(s)) Object.assign(s.enh, s.leg.stick); // permanent stickers
+  if (legOn(s)) s.leg.inc = {};
   s.boss = s.cfg.mods.boss && s.handNo % 3 === 0 ? Object.keys(BOSSES)[rnd(6)] : null;
   s.shop = null;
   s.poison = s.cfg.mods.poison ? 1 + rnd(13) : 0;
@@ -1016,6 +1017,7 @@ export function applyPlay(s, pi, card) {
   const e = { p: pi, card, rank: cp.rank, val: cp.val };
   pg.seq.push(e); pg.table.push({ p: pi, card }); pg.count += cp.val;
   const pts = pegPoints(s, e);
+  legPlay(s, pi, card);
   if (m.bounty && pg.seq.length >= 2 && pts.some((x) => /pair|of a kind|run/.test(x[0]))) {
     // Bounty: pairing or running on a card the outright leader just played pegs 2 extra.
     const prev = pg.seq[pg.seq.length - 2], max = Math.max(...s.players.map((x) => x.score));
@@ -1586,79 +1588,171 @@ function doShow(s) {
 }
 
 // ---------- Legacy campaigns ----------
-// A fixed number of hands (laps x players, so everyone deals equally often) in which the deck changes for good:
-// stickers on cards, torn-up cards and sealed envelopes that switch on new rules. Competitive: highest total wins.
-// Co-op: everyone shares a team total that has to keep up with a rising goal, and each miss adds a scar rule.
+// A fixed number of hands (laps x players, so everyone deals equally often) in which the deck changes for good.
+// Winners claim and name cards. An owned card pays its owner when it comes out (or traps whoever plays it), can be stolen
+// by a rival who plays it and wins the hand, and can be torn up. Stickers upgrade cards. Sealed envelopes open when
+// something happens at the table and switch on new rules. Everything is written in the history book.
+// Competitive: highest total wins. Co-op: the team owns the cards, shares one total and must keep up with a rising goal.
 const legOn = (s) => !!(s.cfg.legacy && s.cfg.legacy.kind !== 'off');
 const LEG_STICKERS = ['bonus', 'gold', 'lucky', 'glass'];
 export const LEG_ENVELOPES = ['stairs', 'oddseven', 'handduel', 'hotsuit', 'pot', 'magnet', 'pairswap', 'jumpjack', 'hothands', 'cribraid', 'quake', 'polter'];
 export const LEG_SCARS = ['cursed', 'quake', 'polter', 'back10', 'nineteen'];
-const MAX_TORN = 6;
+export const LEG_TRIGGERS = {
+  zero: 'a hand scores nothing',
+  big: 'a hand scores 12 or more',
+  twice: 'someone wins a hand for the second time',
+  theft: 'a card is stolen from its owner',
+  claims: 'the table owns three more cards',
+};
+export const LEG_POWERS = {
+  royalty: ['Royalty', 'Pegs 2 for its owner whenever a rival plays it, and 1 at the show when it sits in a rival’s hand or crib.'],
+  trap: ['Trap', 'A rival who plays it loses 1, and one who counts it at the show loses 1.'],
+  teamroyalty: ['Team royalty', 'Pegs 1 for whoever plays it.'],
+  ward: ['Ward', 'Adds 1 to the hand or crib it is counted in.'],
+  cursed: ['Cursed', 'A scar: whoever plays it loses 1.'],
+};
+const LEG_NAMES = ['Old Faithful', 'Lucky Lou', 'The Baron', 'Duchess', 'Rusty', 'Big Mac', 'Sir Fifteen', 'Mad Jack', 'Penny', 'Ace Bandit', 'Moll', 'Gus', 'Vinnie', 'Queenie', 'Dusty', 'The Gambler', 'Slim', 'Bessie', 'Captain Crib', 'Pegleg', 'Whisper', 'Ginger', 'Tiny', 'Boss Hogg', 'Magpie', 'Fingers', 'Duke', 'Pickles'];
+const MAX_TORN = 6, INCOME_CAP = 6;
 function legInit(s) {
-  const m = s.cfg.mods;
-  s.leg = { kind: s.cfg.legacy.kind, total: s.cfg.legacy.laps * s.players.length, torn: [], stick: {}, env: shuffle(LEG_ENVELOPES.filter((k) => !m[k])), opened: [], scars: [], hist: [], pick: null };
+  const m = s.cfg.mods, trig = Object.keys(LEG_TRIGGERS);
+  const keys = shuffle(LEG_ENVELOPES.filter((k) => !m[k]));
+  s.leg = {
+    kind: s.cfg.legacy.kind, total: s.cfg.legacy.laps * s.players.length, torn: [], stick: {}, own: {}, book: [], wins: s.players.map(() => 0), steals: 0, drought: 0, inc: {},
+    env: keys.map((key, i) => ({ key, trig: trig[(i + rnd(trig.length)) % trig.length] })), opened: [], scars: [], hist: [], pick: null,
+  };
   log(s, `Legacy campaign (${s.leg.kind === 'coop' ? 'co-op' : 'competitive'}): ${s.leg.total} hands, ${s.cfg.legacy.laps} deals each. Cards and rules change for good as you play.`);
 }
+const legBook = (s, text) => { s.leg.book.push({ hand: s.handNo, text }); log(s, text); };
 export const legQuota = (s, j) => Math.round(s.players.length * (9 + Math.min(j, 5) * 0.8));
 export const legGoal = (s, k) => { let g = 0; for (let j = 1; j <= k; j++) g += legQuota(s, j); return g; };
 const teamTotal = (s) => s.players.reduce((a, p) => a + p.score, 0);
 const cardName = (c) => (c[0] === 'T' ? '10' : c[0]) + { S: '♠', H: '♥', D: '♦', C: '♣' }[c[1]];
+const ownTag = (s, c) => { const o = s.leg.own[c]; return o ? `${o.name} (${cardName(c)})` : cardName(c); };
+const ownerName = (s, o) => (o.owner < 0 ? 'the team' : s.players[o.owner].name);
+// Money the owners of cards earn in one hand is capped so a few claims cannot snowball.
+function legPay(s, owner, pts, why) {
+  const L = s.leg; if (owner < 0 || s.over) return;
+  const room = INCOME_CAP - (L.inc[owner] || 0), g = Math.min(pts, room);
+  if (g <= 0) return;
+  L.inc[owner] = (L.inc[owner] || 0) + g;
+  addScore(s, owner, g, why);
+}
 function legOffers(s, kinds) {
-  const L = s.leg, free = shuffle(REAL.filter((c) => !L.torn.includes(c)));
-  const out = [], used = new Set();
+  const L = s.leg, live = REAL.filter((c) => !L.torn.includes(c));
+  const free = shuffle(live.filter((c) => !L.own[c]));
+  const any = shuffle(live.slice());
+  const out = [], used = new Set(), names = shuffle(LEG_NAMES.filter((x) => !Object.values(L.own).some((o) => o.name === x)));
   for (const k of kinds) {
-    const c = free.find((x) => !used.has(x) && (k === 'tear' || !L.stick[x]));
+    const [kind, arg] = k.split(':');
+    const c = (kind === 'tear' ? any : kind === 'sticker' ? free.filter((x) => !L.stick[x]) : free).find((x) => !used.has(x));
     if (!c) continue;
     used.add(c);
-    out.push(k === 'tear' ? { k: 'tear', card: c } : { k: 'sticker', card: c, type: LEG_STICKERS[rnd(4)] });
+    if (kind === 'tear') out.push({ k: 'tear', card: c });
+    else if (kind === 'sticker') out.push({ k: 'sticker', card: c, type: LEG_STICKERS[rnd(4)] });
+    else out.push({ k: 'claim', card: c, power: arg, name: names.shift() || 'Card ' + cardName(c) });
   }
   return out;
 }
 function legApply(s, pi, o) {
   const L = s.leg, p = s.players[pi];
   if (o.k === 'tear') {
-    L.torn.push(o.card); delete L.stick[o.card];
-    log(s, `${p.name} tears the ${cardName(o.card)} out of the deck for good.`);
-    pushToast(s, '✂️', `${p.name} tears up the ${cardName(o.card)} for good`);
+    const was = L.own[o.card];
+    L.torn.push(o.card); delete L.stick[o.card]; delete L.own[o.card];
+    legBook(s, `${p.name} tears ${was ? `${was.name} (${cardName(o.card)})` : `the ${cardName(o.card)}`} out of the deck for good${was ? ` after ${was.plays} plays` : ''}.`);
+    pushToast(s, '✂️', `${p.name} tears up ${was ? was.name : 'the ' + cardName(o.card)} for good`);
+  } else if (o.k === 'claim') {
+    const co = s.leg.kind === 'coop';
+    L.own[o.card] = { owner: co ? -1 : pi, name: o.name, power: o.power, plays: 0, pts: 0, since: s.handNo, rival: null };
+    legBook(s, `${co ? 'The team' : p.name} claims the ${cardName(o.card)} and names it ${o.name} (${LEG_POWERS[o.power][0]}).`);
+    pushToast(s, '🏴', `${co ? 'The team' : p.name} claims ${o.name} (${cardName(o.card)})`);
   } else {
     L.stick[o.card] = o.type;
-    log(s, `${p.name} sticks a ${o.type} sticker on the ${cardName(o.card)} for good.`);
-    pushToast(s, '⭐', `${p.name} puts a ${o.type} sticker on the ${cardName(o.card)}`);
+    legBook(s, `${p.name} sticks a ${o.type} sticker on ${ownTag(s, o.card)}.`);
+    pushToast(s, '⭐', `${p.name} puts a ${o.type} sticker on ${ownTag(s, o.card)}`);
   }
 }
 export const legPending = (s) => (s.leg && s.leg.pick ? Object.keys(s.leg.pick.offers).map(Number).filter((i) => !(i in s.leg.pick.done)) : []);
-function legacyAfter(s) {
+// An owned card comes out in pegging.
+function legPlay(s, pi, card) {
+  if (!legOn(s)) return;
+  const o = s.leg.own[card]; if (!o) return;
+  o.plays++;
+  const p = s.players[pi];
+  if (s.leg.kind === 'coop') {
+    if (o.power === 'teamroyalty') { addScore(s, pi, 1, `${o.name} pays the team`); o.pts++; pushToast(s, '🏴', `${o.name} pays ${p.name} 1`); }
+    else if (o.power === 'cursed') { addScore(s, pi, -1, `${o.name} is cursed`); pushToast(s, '💀', `${o.name} is cursed: ${p.name} loses 1`); }
+    return;
+  }
+  if (o.owner === pi) return;
+  o.rival = { p: pi, hand: s.handNo };
+  if (o.power === 'royalty') { legPay(s, o.owner, 2, `${o.name} pays royalty`); o.pts += 2; pushToast(s, '🏴', `${o.name} pays ${s.players[o.owner].name} 2`); }
+  else if (o.power === 'trap') { addScore(s, pi, -1, `${o.name} is a trap`); o.pts++; pushToast(s, '🪤', `${p.name} walks into ${o.name}, a trap set by ${s.players[o.owner].name}`); }
+}
+export function legacyAfter(s) {
   if (!legOn(s) || s.over || s.phase !== 'show') return;
-  const L = s.leg, n = s.players.length, k = s.handNo, last = k >= L.total;
+  const L = s.leg, n = s.players.length, k = s.handNo, last = k >= L.total, co = L.kind === 'coop';
   L.pick = null;
-  if (L.kind === 'coop') {
+  const tot = s.show.hands.map((h) => h.total), hi = Math.max(...tot), lo = Math.min(...tot);
+  const winners = s.show.hands.filter((h) => h.total === hi).map((h) => h.p);
+  const events = new Set();
+  if (lo === 0) events.add('zero');
+  if (hi >= 12) events.add('big');
+  if (winners.length === 1 && hi > lo) { L.wins[winners[0]]++; if (L.wins[winners[0]] >= 2 && L.wins[winners[0]] % 2 === 0) events.add('twice'); }
+  // Who is holding which owned card at the show.
+  const holder = {};
+  s.players.forEach((p, i) => p.kept.forEach((c) => { holder[c] = i; }));
+  const cribOwner = s.show.crib.owner != null ? s.show.crib.owner : s.dealer;
+  s.crib.forEach((c) => { holder[c] = cribOwner; });
+  for (const [c, o] of Object.entries(L.own)) {
+    const h = holder[c];
+    if (h == null) continue;
+    if (co) { if (o.power === 'ward') { addScore(s, h, 1, `${o.name} wards the hand`); o.plays++; o.pts++; } continue; }
+    if (h === o.owner) continue;
+    if (o.power === 'royalty') { legPay(s, o.owner, 1, `${o.name} collects a toll`); o.pts++; log(s, `${o.name} (${cardName(c)}) sits in ${s.players[h].name}'s ${s.crib.includes(c) ? 'crib' : 'hand'}: ${s.players[o.owner].name} collects 1.`); }
+    else if (o.power === 'trap') { addScore(s, h, -1, `${o.name} is a trap`); o.pts++; log(s, `${o.name} (${cardName(c)}) is a trap in ${s.players[h].name}'s ${s.crib.includes(c) ? 'crib' : 'hand'}: -1.`); }
+  }
+  // Hot potato: a rival who played your card and won the hand takes it from you.
+  if (!co && winners.length === 1) for (const [c, o] of Object.entries(L.own)) {
+    if (o.rival && o.rival.hand === k && o.rival.p === winners[0] && o.owner !== winners[0]) {
+      const from = s.players[o.owner].name;
+      legBook(s, `${s.players[winners[0]].name} played ${o.name} (${cardName(c)}), won the hand and steals it from ${from}.`);
+      pushToast(s, '🥷', `${s.players[winners[0]].name} steals ${o.name} from ${from}`);
+      o.owner = winners[0]; o.since = k; o.rival = null; L.steals++; events.add('theft');
+    }
+  }
+  if (co) {
     const team = teamTotal(s), goal = legGoal(s, k), met = team >= goal;
     L.hist.push({ hand: k, team, goal, met });
     log(s, `Team total ${team} against a goal of ${goal}: ${met ? 'on track' : 'behind'}.`);
     if (!met && !last) {
       const pool = LEG_SCARS.filter((x) => !s.cfg.mods[x]);
-      if (pool.length) { const key = pool[rnd(pool.length)]; s.cfg.mods[key] = true; L.scars.push({ key, hand: k }); log(s, `The team fell behind and gains a scar: ${key} is on for the rest of the campaign.`); pushToast(s, '🩹', `Scar: ${key} is now on for good`); }
+      if (pool.length) { const key = pool[rnd(pool.length)]; s.cfg.mods[key] = true; L.scars.push({ key, hand: k }); legBook(s, `The team fell behind and gains a scar: ${key} is on for the rest of the campaign.`); pushToast(s, '🩹', `Scar: ${key} is now on for good`); }
+      const mine = Object.entries(L.own).filter(([, o]) => o.power !== 'cursed');
+      if (mine.length) { const [c, o] = mine[rnd(mine.length)]; o.power = 'cursed'; legBook(s, `${o.name} (${cardName(c)}) turns on the team and is now cursed.`); pushToast(s, '💀', `${o.name} is now cursed`); }
     }
   }
   if (last) return;
-  if (k % 2 === 0 && L.env.length) {
-    const key = L.env.shift(); s.cfg.mods[key] = true; L.opened.push({ key, hand: k });
-    log(s, `A sealed envelope is opened: ${key} is on for the rest of the campaign.`); pushToast(s, '✉️', `Envelope opened: ${key} is now on for good`);
+  // Sealed envelopes open when something happens, or after a quiet stretch.
+  L.drought++;
+  const i = L.env.findIndex((x) => events.has(x.trig));
+  const pickEnv = i >= 0 ? i : L.drought >= 3 && L.env.length ? 0 : -1;
+  if (pickEnv >= 0) {
+    const [env] = L.env.splice(pickEnv, 1); s.cfg.mods[env.key] = true; L.opened.push({ key: env.key, hand: k, trig: i >= 0 ? env.trig : null }); L.drought = 0;
+    legBook(s, `A sealed envelope opens${i >= 0 ? ` because ${LEG_TRIGGERS[env.trig]}` : ' after a quiet spell'}: ${env.key} is on for the rest of the campaign.`);
+    pushToast(s, '✉️', `Envelope opened: ${env.key} is now on for good`);
   }
   const offers = {};
-  if (L.kind === 'coop') {
-    const who = (k - 1) % n;
-    offers[who] = legOffers(s, L.torn.length < MAX_TORN ? ['sticker', 'sticker', 'tear'] : ['sticker', 'sticker', 'sticker']);
+  if (co) {
+    offers[(k - 1) % n] = legOffers(s, ['claim:teamroyalty', 'claim:ward', 'sticker', L.torn.length < MAX_TORN ? 'tear' : 'sticker']);
   } else {
-    const tot = s.show.hands.map((h) => h.total), hi = Math.max(...tot), lo = Math.min(...tot);
     for (const h of s.show.hands) {
-      if (h.total === hi) offers[h.p] = legOffers(s, ['sticker', 'sticker', 'sticker']);
+      if (h.total === hi) offers[h.p] = legOffers(s, ['claim:royalty', 'claim:trap', 'sticker']);
       else if (h.total === lo && hi > lo && L.torn.length < MAX_TORN && tot.filter((x) => x === lo).length === 1) offers[h.p] = legOffers(s, ['tear', 'tear', 'tear']);
     }
   }
-  for (const i of Object.keys(offers)) if (!offers[i].length) delete offers[i];
+  for (const key of Object.keys(offers)) if (!offers[key].length) delete offers[key];
   L.pick = { offers, done: {} };
-  for (const i of Object.keys(offers).map(Number)) if (s.players[i].bot) { legApply(s, i, offers[i][rnd(offers[i].length)]); L.pick.done[i] = true; }
+  for (const key of Object.keys(offers).map(Number)) if (s.players[key].bot) { legApply(s, key, offers[key][rnd(offers[key].length)]); L.pick.done[key] = true; }
 }
 export function applyLegacy(s, pi, idx) {
   if (!legOn(s) || s.phase !== 'show' || !s.leg.pick) return 'No pick is open.';
@@ -1674,11 +1768,11 @@ function legFinish(s) {
   if (L.kind === 'coop') {
     const team = teamTotal(s), goal = legGoal(s, L.total);
     s.winners = team >= goal ? s.players.map((_, i) => i) : [];
-    log(s, `Campaign over. Team total ${team} against a goal of ${goal}: ${s.winners.length ? 'the team wins!' : 'the team falls short.'}`);
+    legBook(s, `Campaign over. Team total ${team} against a goal of ${goal}: ${s.winners.length ? 'the team wins!' : 'the team falls short.'}`);
   } else {
     const max = Math.max(...s.players.map((p) => p.score));
     s.winners = s.players.map((p, i) => (p.score === max ? i : -1)).filter((i) => i >= 0);
-    log(s, `Campaign over. ${s.winners.map((i) => s.players[i].name).join(' and ')} win${s.winners.length > 1 ? '' : 's'} with ${max}.`);
+    legBook(s, `Campaign over. ${s.winners.map((i) => s.players[i].name).join(' and ')} win${s.winners.length > 1 ? '' : 's'} with ${max}.`);
   }
 }
 
@@ -1730,14 +1824,16 @@ export function pendingPlayers(s) {
 }
 
 function legView(s, pi) {
-  const L = s.leg, n = s.players.length, k = s.handNo;
+  const L = s.leg, k = s.handNo;
   const mine = pi >= 0 && L.pick && L.pick.offers[pi] && !(pi in L.pick.done) ? L.pick.offers[pi] : null;
-  const nextEnv = L.env.length ? Math.max(2, 2 * Math.floor(k / 2 + 1)) : null;
+  const sealed = []; for (const x of L.env) if (!sealed.includes(x.trig)) sealed.push(x.trig);
   return {
     kind: L.kind, laps: s.cfg.legacy.laps, total: L.total, hand: k, torn: L.torn.slice(), stick: { ...L.stick }, opened: L.opened.slice(), scars: L.scars.slice(), hist: L.hist.slice(),
-    nextEnv: nextEnv && nextEnv < L.total ? nextEnv : null,
+    own: Object.fromEntries(Object.entries(L.own).map(([c, o]) => [c, { name: o.name, owner: o.owner, power: o.power, plays: o.plays, pts: o.pts, since: o.since }])),
+    book: L.book.slice(-16), sealed: sealed.slice(0, 3).map((t) => LEG_TRIGGERS[t]), sealedLeft: L.env.length,
     team: L.kind === 'coop' ? teamTotal(s) : null, goal: L.kind === 'coop' ? legGoal(s, k) : null, finalGoal: L.kind === 'coop' ? legGoal(s, L.total) : null,
     pick: mine, waiting: s.phase === 'show' ? legPending(s).filter((i) => i !== pi).map((i) => s.players[i].name) : [],
+    powers: LEG_POWERS, wins: L.wins.slice(),
   };
 }
 

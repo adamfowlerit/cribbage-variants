@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { newGame, cleanCfg, MOD_KEYS, LEG_ENVELOPES, LEG_SCARS, nextHand, viewFor, pendingPlayers, applyLegacy, legPending, legGoal } from '../src/engine.js';
+import { newGame, cleanCfg, MOD_KEYS, LEG_ENVELOPES, LEG_SCARS, LEG_TRIGGERS, nextHand, viewFor, pendingPlayers, applyLegacy, legPending, legGoal, legacyAfter, applyPlay } from '../src/engine.js';
 import { newRoom, handle, botStep, needsBot } from '../src/room.js';
 
 for (const k of [...LEG_ENVELOPES, ...LEG_SCARS]) assert.ok(MOD_KEYS.includes(k), 'known mod ' + k);
@@ -15,7 +15,7 @@ const run = (cfg, n, check) => {
     if (g.handNo && !seen.has(g.handNo)) { seen.add(g.handNo); dealers.push(g.dealer); }
     if (g.phase === 'peg' || g.phase === 'discard') {
       const all = g.deck.concat(...g.players.map((p) => p.hand), g.crib);
-      for (const c of g.leg.torn) assert.ok(!all.includes(c), 'torn card ' + c + ' came back');
+      for (const c of g.leg.torn) { assert.ok(!all.includes(c), 'torn card ' + c + ' came back'); assert.ok(!g.leg.own[c], 'torn card still owned'); }
       for (const [c, ty] of Object.entries(g.leg.stick)) if (all.includes(c)) assert.equal(g.enh[c], ty, 'sticker kept on ' + c);
     }
     for (let i = -1; i < n; i++) JSON.stringify(viewFor(g, i));
@@ -73,9 +73,66 @@ for (let k = 0; k < 300; k++) {
     assert.equal(handle(room, 'h0', { t: 'legacy', idx: 9 }, ['h0']), 'That is not on offer.');
     const o = viewFor(g, 0).legacy.pick[0];
     assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0 }, ['h0']), null);
-    assert.ok(o.k === 'tear' ? g.leg.torn.includes(o.card) : g.leg.stick[o.card] === o.type);
+    assert.ok(o.k === 'tear' ? g.leg.torn.includes(o.card) : o.k === 'claim' ? g.leg.own[o.card] && g.leg.own[o.card].name === o.name : g.leg.stick[o.card] === o.type);
     assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0 }, ['h0']), 'You have already picked.');
   }
   assert.equal(handle(room, 'h0', { t: 'ready' }, ['h0']), null);
+}
+
+// ---- ownership rules ----
+const mk = (kind, hands) => {
+  const g = newGame(cleanCfg({ legacy: { kind, laps: 2 }, mods: {} }), seats(hands.length));
+  g.dealer = hands.length - 1; g.starter = '2C'; g.phase = 'peg'; g.poison = 0; g.gamble = null; g.limit = 31; g.event = null; g.hot = -1; g.magic = 0; g.meteor = 0; g.wheel = null; g.cribOwner = null; g.cursed = null; g.draftRow = [];
+  hands.forEach((h, i) => { g.players[i].hand = h.split(' '); g.players[i].kept = h.split(' '); g.players[i].score = 20; g.players[i].blind = null; });
+  g.crib = '3C 3D 6C 9S'.split(' '); g.peg = { count: 0, seq: [], table: [], turn: 0, dir: 1, passed: [], bomb: -1 }; g.leg.inc = {}; g.leg.env = [];
+  return g;
+};
+const own = (g, c, o) => { g.leg.own[c] = { owner: 0, name: 'Old Faithful', power: 'royalty', plays: 0, pts: 0, since: 1, rival: null, ...o }; };
+{ // royalty pays the owner when a rival plays the card, not when the owner does
+  const g = mk('comp', ['KS 4H', '8D 9C']); own(g, '8D');
+  applyPlay(g, 0, 'KS'); applyPlay(g, 1, '8D');
+  assert.equal(g.players[0].score, 22, 'owner paid 2'); assert.equal(g.leg.own['8D'].plays, 1); assert.deepEqual(g.leg.own['8D'].rival, { p: 1, hand: g.handNo });
+  const h = mk('comp', ['8D 4H', 'KS 9C']); own(h, '8D'); applyPlay(h, 0, '8D'); assert.equal(h.players[0].score, 20, 'no royalty for your own card');
+}
+{ // trap costs the rival 1
+  const g = mk('comp', ['KS 4H', '8D 9C']); own(g, '8D', { power: 'trap' }); applyPlay(g, 0, 'KS'); applyPlay(g, 1, '8D');
+  assert.equal(g.players[1].score, 19); assert.equal(g.players[0].score, 20);
+}
+{ // owners can only earn so much in one hand
+  const g = mk('comp', ['KS 4H', '8D 9C']); own(g, '8D'); g.leg.inc = { 0: 5 }; applyPlay(g, 0, 'KS'); applyPlay(g, 1, '8D');
+  assert.equal(g.players[0].score, 21, 'capped at 6 a hand');
+}
+{ // show: toll, trap, steal, book, envelope trigger
+  const g = mk('comp', ['KS 4H 5S 6S', '8D 9C 2H 3H']); g.phase = 'show'; g.handNo = 2;
+  own(g, '8D'); own(g, '5S', { owner: 1, power: 'trap', name: 'Rusty' }); own(g, '4H', { rival: { p: 1, hand: 2 } });
+  g.show = { hands: [{ p: 0, total: 3, cards: [] }, { p: 1, total: 14, cards: [] }], crib: { owner: 0 } };
+  g.leg.env = [{ key: 'stairs', trig: 'zero' }, { key: 'pot', trig: 'big' }];
+  legacyAfter(g);
+  assert.equal(g.players[0].score, 20 + 1 - 1, 'toll +1 for 8D in a rival hand, trap -1 for 5S'); assert.equal(g.players[1].score, 20 + 0);
+  assert.equal(g.leg.own['4H'].owner, 1, 'stolen'); assert.equal(g.leg.steals, 1);
+  assert.equal(g.cfg.mods.pot, true, 'envelope opens on the trigger'); assert.equal(g.cfg.mods.stairs, false);
+  assert.ok(g.leg.book.some((b) => /steals/.test(b.text)) && g.leg.book.some((b) => /envelope/.test(b.text)));
+  const v = viewFor(g, 0).legacy; assert.ok(v.own['8D'] && v.book.length >= 2 && Array.isArray(v.sealed));
+}
+{ // claiming and naming, and no two cards share a name
+  const g = mk('comp', ['KS 4H 5S 6S', '8D 9C 2H 3H']); g.phase = 'show'; g.handNo = 2; g.players[0].bot = false; g.players[1].bot = false;
+  g.show = { hands: [{ p: 0, total: 9, cards: [] }, { p: 1, total: 2, cards: [] }], crib: { owner: 0 } };
+  legacyAfter(g);
+  const o = g.leg.pick.offers[0]; assert.equal(o.length, 3); assert.deepEqual(o.map((x) => x.k), ['claim', 'claim', 'sticker']); assert.deepEqual(o.slice(0, 2).map((x) => x.power), ['royalty', 'trap']);
+  assert.equal(g.leg.pick.offers[1].every((x) => x.k === 'tear'), true);
+  assert.equal(applyLegacy(g, 0, 0), null); const c = o[0]; assert.equal(g.leg.own[c.card].owner, 0); assert.equal(g.leg.own[c.card].name, c.name);
+}
+{ // co-op: team-owned cards, ward at the show, scars curse a card
+  const g = mk('coop', ['KS 4H 5S 6S', '8D 9C 2H 3H']); g.phase = 'show'; g.handNo = 1;
+  own(g, '4H', { owner: -1, power: 'ward' }); own(g, '8D', { owner: -1, power: 'teamroyalty' });
+  g.show = { hands: [{ p: 0, total: 3, cards: [] }, { p: 1, total: 4, cards: [] }], crib: { owner: 1 } };
+  g.players.forEach((p) => { p.score = 5; });
+  legacyAfter(g);
+  assert.ok(g.players[0].score >= 6, 'ward adds 1'); assert.equal(g.leg.hist[0].met, false);
+  assert.ok(Object.values(g.leg.own).some((o) => o.power === 'cursed'), 'a behind team curses a card');
+  const h = mk('coop', ['KS 4H', '8D 9C']); own(h, '8D', { owner: -1, power: 'teamroyalty' }); applyPlay(h, 0, 'KS'); applyPlay(h, 1, '8D'); assert.equal(h.players[1].score, 21);
+}
+{ // trigger table is complete
+  for (const k of Object.keys(LEG_TRIGGERS)) assert.ok(LEG_TRIGGERS[k].length > 5);
 }
 console.log('legacy ok:', done, 'fuzz games');

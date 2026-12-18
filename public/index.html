@@ -62,6 +62,8 @@ button.card:not(:disabled):active{transform:translateY(-3px)}
 .card.jk{color:#6b3fa0}
 .card.jk .r{font-size:.62rem;letter-spacing:.05em}
 .card .enh{position:absolute;top:2px;right:2px;font:800 .5rem system-ui,sans-serif;padding:1px 3px;border-radius:4px;color:#fff;letter-spacing:.02em}
+.card .own{position:absolute;bottom:2px;left:2px;right:2px;font:800 .42rem system-ui,sans-serif;padding:1px 2px;border-radius:3px;background:#222;color:#ffd23f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.card:has(.own){outline:2px solid #ffd23f;outline-offset:-2px}
 .card .e-bonus{background:#2f6fd6}.card .e-gold{background:#b8860b}.card .e-lucky{background:#1f9d55}.card .e-glass{background:#7b5cd6}
 .card:has(.e-bonus){box-shadow:0 0 0 2px #2f6fd6,0 2px 5px rgba(0,0,0,.35)}.card:has(.e-gold){box-shadow:0 0 0 2px #d4a017,0 2px 5px rgba(0,0,0,.35)}.card:has(.e-lucky){box-shadow:0 0 0 2px #1f9d55,0 2px 5px rgba(0,0,0,.35)}.card:has(.e-glass){box-shadow:0 0 0 2px #7b5cd6,0 2px 5px rgba(0,0,0,.35)}
 .card.blind{color:#fff}.card.blind .r{font-size:.6rem;letter-spacing:.05em;background:rgba(0,0,0,.45);padding:2px 4px;border-radius:4px}
@@ -342,6 +344,7 @@ const RORD = 'A23456789TJQK', SORD = 'CDHS';
 const sortKey = (c) => (c === '??' ? 2000 : c[0] === 'X' ? 1000 : RORD.indexOf(c[0]) * 4 + SORD.indexOf(c[1]));
 const handOrder = (h) => (sortHand ? h.slice().sort((x, y) => sortKey(x) - sortKey(y)) : h);
 let swapMode = false;
+let OWN = {}, OWNNAMES = [];
 let ENH = {}, ENHLABEL = {}; // enhancements the viewer may see, and their card labels
 let ws = null, S = null, code = null, wantCreate = false, sel = {}, selKey = '', retry = null, closedByUser = false;
 
@@ -365,6 +368,7 @@ function setConn(t) { const c = $('conn'); if (c) c.textContent = t; }
 function cardHtml(c, cls = '', extra = '', attrs = '') {
   if (c === '??') return `<button class="card back blind ${cls}" data-c="??" ${attrs} aria-label="Blind card"><span class="r">BLIND</span>${extra}</button>`;
   if (ENH[c]) extra += `<span class="enh e-${ENH[c]}">${ENHLABEL[ENH[c]] || ''}</span>`;
+  if (OWN[c]) extra += `<span class="own" title="${esc(OWN[c].name)}">★ ${esc(OWN[c].name)}</span>`;
   if (c[0] === 'X') return `<button class="card jk ${cls}" data-c="${c}" data-fl="c${c}" ${attrs}><span class="s">★</span><span class="r">JOKER</span>${extra}</button>`;
   const r = c[0] === 'T' ? '10' : c[0], red = c[1] === 'H' || c[1] === 'D';
   const face = 'JQK'.includes(c[0]), ix = `${r}<i>${SUIT[c[1]]}</i>`;
@@ -616,7 +620,7 @@ function lobbyHtml() {
   <div class="panel"><h2>Seats (${S.seats.length} of 4)</h2>${seats}
     ${host ? `<div class="row" style="margin-top:8px"><button class="ghost" data-a="addbot" ${S.seats.length >= 4 ? 'disabled' : ''}>Add a bot</button><span class="grow"></span><button data-a="start" ${S.seats.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p class="sub">Waiting for the host to start the game.</p>'}</div>
   <div class="panel"><h2>Game</h2>${modes}
-    <div class="opt"><span class="grow"><b>Legacy campaign</b><span class="sub">A fixed number of hands in which the deck changes for good: stickers on cards, torn-up cards and sealed envelopes that switch on new rules. Competitive: the best total wins. Co-op: everyone shares a team total that has to keep up with a rising goal, and each miss adds a scar.</span></span><select id="legkind" ${dis}>${[['off', 'Off'], ['comp', 'Competitive'], ['coop', 'Co-op']].map(([k, v]) => `<option value="${k}" ${(cfg.legacy || {}).kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="opt"><span class="grow"><b>Legacy campaign</b><span class="sub">A fixed number of hands in which the deck changes for good. Winners claim and name cards that pay them when they come out, rivals can steal them, cards can get stickers or be torn up, and sealed envelopes open when things happen at the table. Everything goes in a history book. Competitive: the best total wins. Co-op: the team owns the cards and shares a total that has to keep up with a rising goal; each miss adds a scar and curses a card.</span></span><select id="legkind" ${dis}>${[['off', 'Off'], ['comp', 'Competitive'], ['coop', 'Co-op']].map(([k, v]) => `<option value="${k}" ${(cfg.legacy || {}).kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     ${(cfg.legacy || {}).kind && cfg.legacy.kind !== 'off' ? `<div class="opt"><span class="grow"><b>Deals each</b><span class="sub">The campaign lasts this many deals per player.</span></span><select id="leglaps" ${dis}>${[2, 3, 4].map((t) => `<option ${cfg.legacy.laps === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : `<div class="opt"><span class="grow"><b>Play to</b></span><select id="target" ${dis}>${[31, 61, 121, 181, 241].map((t) => `<option ${cfg.target === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`}</div>
   <div class="panel"><h2>Variants</h2>${selBar(cfg, host)}${host ? `<div class="opt"><span class="grow"><b>Random variants</b><span class="sub">Switches every variant off, then turns on this many at random. ${Object.values(cfg.mods).filter(Boolean).length} on now.</span></span><input type="number" id="randn" min="0" max="${MODS.length}" value="${randN}" style="width:4.5em"> <button class="ghost small" data-a="randmods">Pick</button></div>` : '<p class="sub">Only the host can change these.</p>'}${mods}</div><div id="conn"></div>`;
 }
@@ -689,7 +693,7 @@ function rulesHtml(cfg) {
 
 function tableHtml() {
   const g = S.game, me = g.me, n = g.players.length, host = S.host === S.you;
-  ENH = g.enh || {}; ENHLABEL = g.catalog && g.catalog.enhance ? Object.fromEntries(Object.entries(g.catalog.enhance).map(([k, v]) => [k, v[0]])) : {};
+  OWN = g.legacy ? g.legacy.own : {}; ENH = g.enh || {}; ENHLABEL = g.catalog && g.catalog.enhance ? Object.fromEntries(Object.entries(g.catalog.enhance).map(([k, v]) => [k, v[0]])) : {};
   const key = g.handNo + ':' + g.phase;
   if (key !== selKey) { sel = {}; selKey = key; }
   const acting = (i) => g.pending.includes(i);
@@ -843,14 +847,23 @@ function legacyPanel(g) {
   const L = g.legacy;
   if (!L) return '';
   const names = (k) => (MODS.find((m) => m[0] === k) || [k, k])[1];
+  const who = (o) => (o.owner < 0 ? 'the team' : esc(g.players[o.owner].name));
   const stick = Object.entries(L.stick);
   let h = `<div class="panel"><h2>Legacy campaign</h2><p class="sub">Hand ${L.hand} of ${L.total}. ${L.kind === 'coop' ? `Team total <b>${L.team}</b>, goal so far <b>${L.goal}</b>, goal at the end <b>${L.finalGoal}</b>. ${L.team >= L.goal ? 'On track.' : 'Behind.'}` : 'The highest total at the end wins.'}</p>`;
   if (L.pick && g.phase === 'show') {
-    h += `<p><b>${L.kind === 'coop' ? 'Your pick for the team' : L.pick[0].k === 'tear' ? 'You were last: tear a card out of the deck for good' : 'You won the hand: put a sticker on a card for good'}</b></p>` + L.pick.map((o, i) => `<div class="opt"><span class="cards" style="padding:0">${cardHtml(o.card, 'sm', '', 'disabled')}</span><span class="grow"><b>${o.k === 'tear' ? 'Tear up this card' : 'Sticker: ' + o.type}</b><span class="sub">${o.k === 'tear' ? 'It is removed from every future deal.' : esc(LEGTXT[o.type])}</span></span><button class="small" data-a="legacy" data-i="${i}">Pick</button></div>`).join('');
+    const title = L.kind === 'coop' ? 'Your pick for the team' : L.pick[0].k === 'tear' ? 'You were last: tear a card out of the deck for good' : 'You won the hand: claim a card or upgrade one';
+    h += `<p><b>${title}</b></p>` + L.pick.map((o, i) => {
+      const head = o.k === 'tear' ? `Tear up ${OWN[o.card] ? esc(OWN[o.card].name) + ' (owned)' : 'this card'}` : o.k === 'claim' ? `Claim and name it ${esc(o.name)}: ${esc(L.powers[o.power][0])}` : 'Sticker: ' + o.type;
+      const sub = o.k === 'tear' ? 'It is removed from every future deal.' : o.k === 'claim' ? L.powers[o.power][1] : LEGTXT[o.type];
+      return `<div class="opt"><span class="cards" style="padding:0">${cardHtml(o.card, 'sm', '', 'disabled')}</span><span class="grow"><b>${head}</b><span class="sub">${esc(sub)}</span></span><button class="small" data-a="legacy" data-i="${i}">Pick</button></div>`;
+    }).join('');
   } else if (g.phase === 'show' && L.waiting.length) h += `<p class="sub">Waiting for ${esc(L.waiting.join(' and '))} to pick.</p>`;
-  h += `<p class="sub" style="padding-top:8px">Stickers: ${stick.length ? stick.map(([c, t]) => `${cardNameJs(c)} ${t}`).join(', ') : 'none yet'}. Torn up: ${L.torn.length ? L.torn.map(cardNameJs).join(', ') : 'nothing yet'}.</p>`;
-  h += `<p class="sub">Envelopes opened: ${L.opened.length ? L.opened.map((o) => `${names(o.key)} (hand ${o.hand})`).join(', ') : 'none yet'}.${L.nextEnv ? ` The next opens after hand ${L.nextEnv}.` : ''}</p>`;
+  const owned = Object.entries(L.own);
+  h += `<p style="padding-top:8px"><b>Owned cards</b></p>` + (owned.length ? owned.map(([c, o]) => `<div class="opt"><span class="cards" style="padding:0">${cardHtml(c, 'sm', '', 'disabled')}</span><span class="grow"><b>${esc(o.name)}</b> <span class="sub">${esc(L.powers[o.power][0])}, owned by ${who(o)} since hand ${o.since}. Played ${o.plays} time${o.plays === 1 ? '' : 's'}, ${o.pts} point${o.pts === 1 ? '' : 's'} moved.</span></span></div>`).join('') : '<p class="sub">Nobody owns a card yet. Win a hand to claim one.</p>');
+  h += `<p class="sub" style="padding-top:8px">Stickers: ${stick.length ? stick.map(([c, t]) => `${esc(OWN[c] ? OWN[c].name + ' ' : '')}${cardNameJs(c)} ${t}`).join(', ') : 'none yet'}. Torn up: ${L.torn.length ? L.torn.map(cardNameJs).join(', ') : 'nothing yet'}.</p>`;
+  h += `<p class="sub">Envelopes opened: ${L.opened.length ? L.opened.map((o) => `${names(o.key)} (hand ${o.hand})`).join(', ') : 'none yet'}. ${L.sealedLeft ? `${L.sealedLeft} still sealed. One opens when ${L.sealed.map((x) => esc(x)).join(', or when ')}.` : 'None left.'}</p>`;
   if (L.kind === 'coop') h += `<p class="sub">Scars: ${L.scars.length ? L.scars.map((o) => `${names(o.key)} (hand ${o.hand})`).join(', ') : 'none yet'}.</p>`;
+  if (L.book.length) h += `<details ${g.over ? 'open' : ''} style="padding-top:8px"><summary><b>History book</b> <span class="sub">(${L.book.length} latest entries)</span></summary>${L.book.slice().reverse().map((b) => `<p class="sub">Hand ${b.hand}: ${esc(b.text)}</p>`).join('')}</details>`;
   return h + '</div>';
 }
 function cardNameJs(c) { return (c[0] === 'T' ? '10' : c[0]) + { S: '♠', H: '♥', D: '♦', C: '♣' }[c[1]]; }
