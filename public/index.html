@@ -818,7 +818,7 @@ function tableHtml() {
       ${g.show.crib.notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
   }
 
-  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">${g.legacy ? `Hand ${g.handNo} of ${g.legacy.total} · ${MODES[g.cfg.mode][0]} · Legacy ${g.legacy.kind === 'coop' ? 'co-op' : 'competitive'}` : `Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}`}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}${g.cfg.mods.goalposts ? ' · Count to ' + g.limit : ''}${g.cursed ? ' · Cursed: ' + (g.cursed[0] === 'T' ? '10' : g.cursed[0]) + SUIT[g.cursed[1]] : ''}${g.cfg.mods.pot ? ' · Pot: ' + g.pot : ''}${g.hotSuit ? ' · Hot suit: ' + SUIT[g.hotSuit] : ''}${g.magic ? ' · Magic number: ' + (g.cfg.mods.countdown ? g.limit - g.magic : g.magic) : ''}</span><button class="ghost small" data-a="rules">Rules</button></div>
+  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">${g.legacy ? `Hand ${g.handNo} of ${g.legacy.total} · ${MODES[g.cfg.mode][0]} · Legacy ${g.legacy.kind === 'coop' ? 'co-op' : 'competitive'}` : `Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}`}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}${g.cfg.mods.goalposts ? ' · Count to ' + g.limit : ''}${g.cursed ? ' · Cursed: ' + (g.cursed[0] === 'T' ? '10' : g.cursed[0]) + SUIT[g.cursed[1]] : ''}${g.cfg.mods.pot ? ' · Pot: ' + g.pot : ''}${g.hotSuit ? ' · Hot suit: ' + SUIT[g.hotSuit] : ''}${g.magic ? ' · Magic number: ' + (g.cfg.mods.countdown ? g.limit - g.magic : g.magic) : ''}</span><button class="ghost small" data-a="rules">Rules</button><button class="ghost small" data-a="abandon">${S.host === S.you ? 'Abandon game' : 'Leave'}</button></div>
   <div id="conn"></div>
   <div class="panel scores">${scores}</div>
   <div class="panel mid">${mid}</div>
@@ -892,6 +892,10 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'start') send({ t: 'start' });
   else if (a === 'botify') send({ t: 'botify', seat: +el.dataset.i });
   else if (a === 'lobby') send({ t: 'lobby' });
+  else if (a === 'abandon') {
+    if (S.host === S.you) { if (confirm('Abandon this game for everyone and go back to the lobby?')) send({ t: 'lobby' }); }
+    else if (confirm('Leave this game? The host can replace you with a bot.')) { closedByUser = true; ws && ws.close(); code = null; S = null; history.replaceState(null, '', location.pathname); render(); }
+  }
   else if (a === 'ready') send({ t: 'ready' });
   else if (a === 'rules') { $('rulesBody').innerHTML = rulesHtml(g.cfg); $('rules').showModal(); }
   else if (a === 'play') send({ t: 'play', card: el.dataset.c });

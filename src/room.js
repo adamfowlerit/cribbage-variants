@@ -149,7 +149,7 @@ function handleInner(room, pid, msg, connected) {
       return null;
     }
     case 'lobby':
-      if (!isHost || !g || !g.over) return 'Only the host can return to the lobby after the game ends.';
+      if (!isHost || !g) return 'Only the host can abandon the game.';
       room.game = null;
       return null;
     default:

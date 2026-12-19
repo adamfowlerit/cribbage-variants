@@ -136,3 +136,9 @@ const own = (g, c, o) => { g.leg.own[c] = { owner: 0, name: 'Old Faithful', powe
   for (const k of Object.keys(LEG_TRIGGERS)) assert.ok(LEG_TRIGGERS[k].length > 5);
 }
 console.log('legacy ok:', done, 'fuzz games');
+{ // the host can abandon a game that is still running; others cannot
+  const room = newRoom('A'); room.seats = [{ name: 'Hu', bot: false, id: 'h0' }, { name: 'Gu', bot: false, id: 'g1' }];
+  room.game = newGame(cleanCfg({}), room.seats);
+  assert.match(handle(room, 'g1', { t: 'lobby' }, ['h0', 'g1']), /host/); assert.ok(room.game);
+  assert.equal(handle(room, 'h0', { t: 'lobby' }, ['h0', 'g1']), null); assert.equal(room.game, null);
+}
