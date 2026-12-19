@@ -119,8 +119,16 @@ const own = (g, c, o) => { g.leg.own[c] = { owner: 0, name: 'Old Faithful', powe
   g.show = { hands: [{ p: 0, total: 9, cards: [] }, { p: 1, total: 2, cards: [] }], crib: { owner: 0 } };
   legacyAfter(g);
   const o = g.leg.pick.offers[0]; assert.equal(o.length, 3); assert.deepEqual(o.map((x) => x.k), ['claim', 'claim', 'sticker']); assert.deepEqual(o.slice(0, 2).map((x) => x.power), ['royalty', 'trap']);
-  assert.equal(g.leg.pick.offers[1].every((x) => x.k === 'tear'), true);
+  assert.deepEqual(g.leg.pick.offers[1].map((x) => x.k + (x.power ? ':' + x.power : '')), ['claim:jackpot', 'tear', 'tear']);
+  const all = [...o, ...g.leg.pick.offers[1]].map((x) => x.card); assert.equal(new Set(all).size, all.length, 'no card offered twice in one hand');
   assert.equal(applyLegacy(g, 0, 0), null); const c = o[0]; assert.equal(g.leg.own[c.card].owner, 0); assert.equal(g.leg.own[c.card].name, c.name);
+}
+{ // three players: the middle player still gets a pick; jackpot pays 3
+  const g = mk('comp', ['KS 4H', '8D 9C', '2S 3S']); g.phase = 'show'; g.handNo = 2; g.players.forEach((p) => { p.bot = false; });
+  g.show = { hands: [{ p: 0, total: 9, cards: [] }, { p: 1, total: 5, cards: [] }, { p: 2, total: 1, cards: [] }], crib: { owner: 0 } };
+  legacyAfter(g);
+  assert.deepEqual(Object.keys(g.leg.pick.offers).sort(), ['0', '1', '2']); assert.equal(g.leg.pick.offers[1].every((x) => x.k === 'sticker'), true);
+  const j = mk('comp', ['KS 4H', '8D 9C']); own(j, '8D', { power: 'jackpot' }); applyPlay(j, 0, 'KS'); applyPlay(j, 1, '8D'); assert.equal(j.players[0].score, 23);
 }
 { // co-op: team-owned cards, ward at the show, scars curse a card
   const g = mk('coop', ['KS 4H 5S 6S', '8D 9C 2H 3H']); g.phase = 'show'; g.handNo = 1;

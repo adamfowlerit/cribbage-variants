@@ -1607,6 +1607,7 @@ export const LEG_TRIGGERS = {
 export const LEG_POWERS = {
   royalty: ['Royalty', 'Pegs 2 for its owner whenever a rival plays it, and 1 at the show when it sits in a rival’s hand or crib.'],
   trap: ['Trap', 'A rival who plays it loses 1, and one who counts it at the show loses 1.'],
+  jackpot: ['Jackpot', 'A comeback card. Pegs 3 for its owner whenever a rival plays it, and 2 at the show when it sits in a rival’s hand or crib.'],
   teamroyalty: ['Team royalty', 'Pegs 1 for whoever plays it.'],
   ward: ['Ward', 'Adds 1 to the hand or crib it is counted in.'],
   cursed: ['Cursed', 'A scar: whoever plays it loses 1.'],
@@ -1637,11 +1638,11 @@ function legPay(s, owner, pts, why) {
   L.inc[owner] = (L.inc[owner] || 0) + g;
   addScore(s, owner, g, why);
 }
-function legOffers(s, kinds) {
+function legOffers(s, kinds, used = new Set()) {
   const L = s.leg, live = REAL.filter((c) => !L.torn.includes(c));
   const free = shuffle(live.filter((c) => !L.own[c]));
   const any = shuffle(live.slice());
-  const out = [], used = new Set(), names = shuffle(LEG_NAMES.filter((x) => !Object.values(L.own).some((o) => o.name === x)));
+  const out = [], names = shuffle(LEG_NAMES.filter((x) => !Object.values(L.own).some((o) => o.name === x)));
   for (const k of kinds) {
     const [kind, arg] = k.split(':');
     const c = (kind === 'tear' ? any : kind === 'sticker' ? free.filter((x) => !L.stick[x]) : free).find((x) => !used.has(x));
@@ -1687,7 +1688,7 @@ function legPlay(s, pi, card) {
   }
   if (o.owner === pi) return;
   o.rival = { p: pi, hand: s.handNo };
-  if (o.power === 'royalty') { legPay(s, o.owner, 2, `${o.name} pays royalty`); o.pts += 2; pushToast(s, '🏴', `${o.name} pays ${s.players[o.owner].name} 2`); }
+  if (o.power === 'royalty' || o.power === 'jackpot') { const amt = o.power === 'jackpot' ? 3 : 2; legPay(s, o.owner, amt, `${o.name} pays ${amt}`); o.pts += amt; pushToast(s, '🏴', `${o.name} pays ${s.players[o.owner].name} ${amt}`); }
   else if (o.power === 'trap') { addScore(s, pi, -1, `${o.name} is a trap`); o.pts++; pushToast(s, '🪤', `${p.name} walks into ${o.name}, a trap set by ${s.players[o.owner].name}`); }
 }
 export function legacyAfter(s) {
@@ -1710,7 +1711,7 @@ export function legacyAfter(s) {
     if (h == null) continue;
     if (co) { if (o.power === 'ward') { addScore(s, h, 1, `${o.name} wards the hand`); o.plays++; o.pts++; } continue; }
     if (h === o.owner) continue;
-    if (o.power === 'royalty') { legPay(s, o.owner, 1, `${o.name} collects a toll`); o.pts++; log(s, `${o.name} (${cardName(c)}) sits in ${s.players[h].name}'s ${s.crib.includes(c) ? 'crib' : 'hand'}: ${s.players[o.owner].name} collects 1.`); }
+    if (o.power === 'royalty' || o.power === 'jackpot') { const amt = o.power === 'jackpot' ? 2 : 1; legPay(s, o.owner, amt, `${o.name} collects a toll`); o.pts += amt; log(s, `${o.name} (${cardName(c)}) sits in ${s.players[h].name}'s ${s.crib.includes(c) ? 'crib' : 'hand'}: ${s.players[o.owner].name} collects ${amt}.`); }
     else if (o.power === 'trap') { addScore(s, h, -1, `${o.name} is a trap`); o.pts++; log(s, `${o.name} (${cardName(c)}) is a trap in ${s.players[h].name}'s ${s.crib.includes(c) ? 'crib' : 'hand'}: -1.`); }
   }
   // Hot potato: a rival who played your card and won the hand takes it from you.
@@ -1743,13 +1744,17 @@ export function legacyAfter(s) {
     legBook(s, `A sealed envelope opens${i >= 0 ? ` because ${LEG_TRIGGERS[env.trig]}` : ' after a quiet spell'}: ${env.key} is on for the rest of the campaign.`);
     pushToast(s, '✉️', `Envelope opened: ${env.key} is now on for good`);
   }
-  const offers = {};
+  const offers = {}, taken = new Set(), can = L.torn.length < MAX_TORN;
   if (co) {
-    offers[(k - 1) % n] = legOffers(s, ['claim:teamroyalty', 'claim:ward', 'sticker', L.torn.length < MAX_TORN ? 'tear' : 'sticker']);
+    const chooser = (k - 1) % n;
+    offers[chooser] = legOffers(s, ['claim:teamroyalty', 'claim:ward', 'sticker', can ? 'tear' : 'sticker'], taken);
+    for (let i = 0; i < n; i++) if (i !== chooser) offers[i] = legOffers(s, ['sticker', 'sticker', 'sticker'], taken);
   } else {
+    // Everyone picks every hand: the winner claims, the middle upgrades, last place fights back.
     for (const h of s.show.hands) {
-      if (h.total === hi) offers[h.p] = legOffers(s, ['claim:royalty', 'claim:trap', 'sticker']);
-      else if (h.total === lo && hi > lo && L.torn.length < MAX_TORN && tot.filter((x) => x === lo).length === 1) offers[h.p] = legOffers(s, ['tear', 'tear', 'tear']);
+      if (h.total === hi) offers[h.p] = legOffers(s, ['claim:royalty', 'claim:trap', 'sticker'], taken);
+      else if (h.total === lo) offers[h.p] = legOffers(s, can ? ['claim:jackpot', 'tear', 'tear'] : ['claim:jackpot', 'sticker', 'sticker'], taken);
+      else offers[h.p] = legOffers(s, ['sticker', 'sticker', 'sticker'], taken);
     }
   }
   for (const key of Object.keys(offers)) if (!offers[key].length) delete offers[key];
