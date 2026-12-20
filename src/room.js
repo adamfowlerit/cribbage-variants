@@ -188,12 +188,13 @@ export function campRecord(room) {
   g.campRec = true;
   c.played++;
   g.players.forEach((p, i) => { c.points[i] += p.score; });
-  if (c.kind === 'coop') { if (g.winners.length) c.teamWins++; } else for (const w of g.winners) c.wins[w]++;
+  const worth = c.played >= c.games ? 2 : 1; // the finale counts as two wins
+  if (c.kind === 'coop') { if (g.winners.length) c.teamWins += worth; } else for (const w of g.winners) c.wins[w] += worth;
   c.results.push({ game: c.played, scores: g.players.map((p) => p.score), winners: g.winners.slice() });
   c.carry = legCarry(g);
   if (c.played >= c.games) {
     c.done = true;
-    if (c.kind === 'coop') c.champs = c.teamWins * 2 > c.games ? g.players.map((_, i) => i) : [];
+    if (c.kind === 'coop') c.champs = c.teamWins >= 3 ? g.players.map((_, i) => i) : [];
     else { const key = (i) => c.wins[i] * 100000 + c.points[i], best = Math.max(...g.players.map((_, i) => key(i))); c.champs = g.players.map((_, i) => i).filter((i) => key(i) === best); }
     const text = c.kind === 'coop' ? `The campaign is over: the team won ${c.teamWins} of ${c.games} games and ${c.champs.length ? 'wins' : 'loses'} the campaign.` : `The campaign is over: ${c.champs.map((i) => g.players[i].name).join(' and ')} win${c.champs.length > 1 ? '' : 's'} it with ${c.wins[c.champs[0]]} game${c.wins[c.champs[0]] === 1 ? '' : 's'} and ${c.points[c.champs[0]]} points.`;
     c.carry.book.push({ game: c.played, hand: g.handNo, text });

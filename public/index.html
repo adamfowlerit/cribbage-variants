@@ -104,7 +104,21 @@ button.card:not(:disabled):active{transform:translateY(-3px)}
 #fxIcon.wheel{animation:fxspin 1s cubic-bezier(.2,.7,.3,1)}
 #fxIcon.dice{animation:fxshake .9s ease}
 #fxIcon.meteor{animation:fxdrop .9s ease-in}
-#fxText{padding:8px 0;min-height:2.6em}
+#fxText{padding:8px 0;min-height:2.6em;white-space:pre-line}
+#fx.reveal{background:radial-gradient(circle at 50% 40%,rgba(60,45,0,.92),rgba(0,0,0,.94))}
+#fx.reveal .slotbox{border:2px solid #ffd23f;box-shadow:0 0 40px rgba(255,210,63,.45);max-width:30rem;width:100%;animation:revealin .45s cubic-bezier(.2,1.3,.4,1)}
+#fx.reveal #fxTitle{font-size:1.5rem;color:#ffd23f}
+#fx.reveal #fxText{text-align:left;font-size:1.02rem;line-height:1.5}
+#fx.reveal #fxIcon{font-size:5rem}
+#fx.box #fxIcon{animation:boxopen 1.1s ease}
+@keyframes revealin{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes boxopen{0%{transform:scale(.4) rotate(-12deg)}40%{transform:scale(1.25) rotate(8deg)}60%{transform:scale(.95) rotate(-5deg)}100%{transform:scale(1) rotate(0)}}
+.card.wildc{box-shadow:0 0 0 2px #ff6b6b,0 0 0 4px #ffd23f,0 0 0 6px #6bb5ff}
+.lbox{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;margin:4px 0;border-radius:10px;background:rgba(255,255,255,.05)}
+.lbox.open{border-left:5px solid #ffd23f}
+.lbox .ic{font-size:1.4rem;flex:none}
+#namebox{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:12px}
+#namebox[hidden]{display:none}
 @keyframes fxspin{from{transform:rotate(0)}to{transform:rotate(1080deg)}}
 @keyframes fxshake{0%,100%{transform:rotate(0)}20%{transform:rotate(-25deg) translateX(-10px)}40%{transform:rotate(22deg) translateX(10px)}60%{transform:rotate(-16deg) translateX(-6px)}80%{transform:rotate(10deg) translateX(4px)}}
 @keyframes fxdrop{from{transform:translate(120px,-160px) scale(.4);opacity:.2}to{transform:none;opacity:1}}
@@ -183,6 +197,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <button id="critter" hidden></button>
 <div id="slot" hidden><div class="slotbox"><div id="slotTitle" class="tot"></div><div class="slotlights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div id="slotMachine"><div id="slotReels"></div><div id="slotLever"><div class="arm"></div><div class="knob"></div></div></div><div id="slotResult"></div><div class="sub">Tap to close</div></div></div>
 <div id="fx" hidden><div class="slotbox"><div id="fxIcon"></div><div id="fxTitle" class="tot"></div><div id="fxText"></div><div class="sub">Tap to close</div></div></div>
+<div id="namebox" hidden><div class="slotbox" style="max-width:24rem;width:100%;border:2px solid #ffd23f"><div class="tot" style="color:#ffd23f">Name your signature card</div><div id="nameCard" class="cards" style="justify-content:center;padding:10px 0"></div><input id="nameIn" maxlength="20" placeholder="Up to 20 characters" style="width:100%;font-size:1.1rem;padding:8px;border-radius:8px;border:1px solid #888;text-align:center"><div class="row" style="gap:8px;justify-content:center;margin-top:10px"><button class="ghost" id="nameCancel">Cancel</button><button id="nameOk">Sign it</button></div></div></div>
 <div id="whack" hidden><div class="sub" style="text-align:center;padding-bottom:4px">Whack the card!</div><div id="whackGrid"></div></div>
 <div id="trivia" hidden></div>
 <button id="snapbtn" hidden>SNAP!<small>+2</small></button>
@@ -401,7 +416,7 @@ function cardHtml0(c, cls = '', extra = '', attrs = '') {
   if (c === '??') return `<button class="card back blind ${cls}" data-c="??" ${attrs} aria-label="Blind card"><span class="r">BLIND</span>${extra}</button>`;
   if (ENH[c]) extra += `<span class="enh e-${ENH[c]}">${ENHLABEL[ENH[c]] || ''}</span>`;
   if (LEG && LEG.sig[c]) { extra += `<span class="sigm">♛</span>`; cls += ' sigc'; }
-  { const o = legCard(c); if (o && (o.wild || o.owner !== null || o.boost)) extra += `<span class="own" style="background:${o.wild ? 'linear-gradient(90deg,#ff6b6b,#ffd23f,#6bd66b,#6bb5ff)' : o.owner !== null ? PCOL[o.owner] : '#888'}">${o.wild ? 'WILD' : ''}${o.recruited ? '→' + SUITSYM[o.su] : ''}${'★'.repeat(o.boost)}</span>`; }
+  { const o = legCard(c); if (o && o.wild) cls += ' wildc'; if (o && (o.wild || o.owner !== null || o.boost)) extra += `<span class="own" style="background:${o.wild ? 'linear-gradient(90deg,#ff6b6b,#ffd23f,#6bd66b,#6bb5ff)' : o.owner !== null ? PCOL[o.owner] : '#888'}">${o.wild ? 'WILD' : ''}${o.recruited ? '→' + SUITSYM[o.su] : ''}${'★'.repeat(o.boost)}</span>`; }
   if (c[0] === 'X') return `<button class="card jk ${cls}" data-c="${c}" data-fl="c${c}" ${attrs}><span class="s">★</span><span class="r">JOKER</span>${extra}</button>`;
   const r = c[0] === 'T' ? '10' : c[0], red = c[1] === 'H' || c[1] === 'D';
   const face = 'JQK'.includes(c[0]), ix = `${r}<i>${SUIT[c[1]]}</i>`;
@@ -485,7 +500,7 @@ function nextSlot() {
 $('slot').addEventListener('click', closeSlot);
 
 // Short full-screen moments: wheel results, dice duels and meteors. Queued like slot spins.
-const FX_ICON = { wheel: '🎡', dice: '🎲', meteor: '☄️', legacy: '📜' };
+const FX_ICON = { wheel: '🎡', dice: '🎲', meteor: '☄️', legacy: '📜', box: '🎁' };
 let fxSeen = -1, fxQueue = [], fxBusy = false, fxTimer = null;
 // Non-blocking banners for rules that just fired (Earthquake, Moving Goalposts, Pair Swap and so on).
 let toastSeen = -1;
@@ -516,10 +531,16 @@ function nextFx() {
   const ic = $('fxIcon'); ic.className = ''; ic.textContent = FX_ICON[f.icon] || '';
   $('fxTitle').textContent = f.title; $('fxText').textContent = f.text;
   $('fx').hidden = false; void ic.offsetWidth; ic.className = f.icon;
-  fxTimer = setTimeout(closeFx, f.icon === 'legacy' ? 60000 : 3600);
-  if (f.icon === 'legacy') $('fxText').textContent = f.text + ' (Tap to close.)';
+  const big = f.icon === 'legacy' || f.icon === 'box';
+  $('fx').className = big ? 'reveal ' + f.icon : '';
+  fxTimer = setTimeout(closeFx, big ? 120000 : 3600);
 }
 $('fx').addEventListener('click', closeFx);
+let nameIdx = -1;
+$('nameCancel').addEventListener('click', () => { $('namebox').hidden = true; });
+const nameSend = () => { $('namebox').hidden = true; send({ t: 'legacy', idx: nameIdx, name: $('nameIn').value }); };
+$('nameOk').addEventListener('click', nameSend);
+$('nameIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') nameSend(); });
 
 // Whack-a-Card: the card pops up in a different hole every moment until someone whacks it.
 let whackId = 0, whackTimer = null;
@@ -650,9 +671,9 @@ function campPanel(host) {
   const co = c.kind === 'coop', names = S.seats.map((x) => esc(x.name));
   let h = `<div class="panel"><h2>Legacy campaign (${co ? 'co-op' : 'competitive'})</h2>`;
   if (c.done) h += `<p><b>${co ? (c.champs.length ? 'The team won the campaign' : 'The team lost the campaign') : c.champs.map((i) => names[i]).join(' and ') + ' won the campaign'}.</b> <span class="sub">Starting another Legacy game begins a new campaign with a fresh deck.</span></p>`;
-  else h += `<p><b>${c.played ? `Game ${c.played + 1} of ${c.games} is next.` : `${c.games} games. Not started yet.`}</b> <span class="sub">The campaign is saved at this table. Come back any time with the code <b>${esc(S.code)}</b> and the same names, and the deck, suits, rules and history carry on.</span></p>`;
+  else h += `<p><b>${c.played ? `Game ${c.played + 1} of ${c.games} is next${c.played + 1 === c.games ? ': the finale, worth two wins' : ''}.` : `${c.games} games. Not started yet.`}</b> <span class="sub">The campaign is saved at this table. Come back any time with the code <b>${esc(S.code)}</b> and the same names, and the deck, suits, rules and history carry on.</span></p>`;
   if (c.played) {
-    h += co ? `<p class="sub">Games won by the team: <b>${c.teamWins}</b> of ${c.played}. The team needs ${Math.floor(c.games / 2) + 1} to win the campaign.</p>` : '';
+    h += co ? `<p class="sub">Games won by the team: <b>${c.teamWins}</b> of ${c.played}. The team needs 3 to win the campaign, and the final game counts as two.</p>` : '';
     h += `<div class="opt" style="display:block">${names.map((n, i) => `<div class="row" style="gap:8px"><span class="dot" style="background:${PCOL[i]}"></span><span class="grow">${n}</span>${co ? '' : `<b>${c.wins[i]} win${c.wins[i] === 1 ? '' : 's'}</b>`}<span class="sub">${c.points[i]} points</span></div>`).join('')}</div>`;
     h += `<details><summary class="sub">Results so far</summary>${c.results.map((r) => `<p class="sub">Game ${r.game}: ${r.scores.map((sc, i) => `${names[i] || '?'} ${sc}`).join(', ')}. ${co ? (r.winners.length ? 'Team won.' : 'Team lost.') : 'Won by ' + r.winners.map((i) => names[i]).join(' and ') + '.'}</p>`).join('')}</details>`;
   }
@@ -671,7 +692,7 @@ function lobbyHtml() {
   <div class="panel"><h2>Seats (${S.seats.length} of 4)</h2>${seats}
     ${host ? `<div class="row" style="margin-top:8px"><button class="ghost" data-a="addbot" ${S.seats.length >= 4 ? 'disabled' : ''}>Add a bot</button><span class="grow"></span><button data-a="start" ${S.seats.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p class="sub">Waiting for the host to start the game.</p>'}</div>
   ${campPanel(host)}<div class="panel"><h2>Game</h2>${modes}
-    <div class="opt stack"><span class="grow"><b>Legacy campaign</b><span class="sub">A saved campaign of 5 short games at this table, in which the game changes for good and carries over from one game to the next. Every player owns a suit (a colour with 2 players) and earns a little extra for scoring with it. Each suit is a faction with its own power (Thieves, Guardians, Merchants, Saboteurs) that can be trained through three levels, and every player names a signature card. After each hand everyone makes a change for good: boost a card, recruit one into their suit, train their suit, turn a rival’s card wild or tear one up. Each hand has a mission that earns an extra pick. At the end of each game the player in last place picks 1 of 3 permanent rule changes, and a lap can open with an event such as a Cribbage Revolution that passes the suits on. Competitive: the best total wins each game, and most games wins the campaign. Co-op: everyone shares a total that has to keep up with a rising goal, each miss adds a scar, and the team needs 3 games of 5.</span></span><select id="legkind" ${dis} ${S.camp && !S.camp.done && S.camp.played ? 'disabled title="Locked while a campaign is running"' : ''}>${[['off', 'Off'], ['comp', 'Competitive'], ['coop', 'Co-op']].map(([k, v]) => `<option value="${k}" ${(cfg.legacy || {}).kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="opt stack"><span class="grow"><b>Legacy campaign</b><span class="sub">A saved campaign of 5 short games at this table, in which the game changes for good and carries over from one game to the next. Every player owns a suit (a colour with 2 players) and earns a little extra for scoring with it. Each suit is a faction with its own power (Thieves, Guardians, Merchants, Saboteurs) that can be trained through three levels, and every player names a signature card. After each hand everyone makes a change for good: boost a card, recruit one into their suit, train their suit, turn a rival’s card wild or tear one up. Each hand has a mission that earns an extra pick. At the end of each game the player in last place picks 1 of 3 permanent rule changes, and a lap can open with an event such as a Cribbage Revolution that passes the suits on. Five sealed boxes wait for things to happen at the table: you can see what opens each one, but not what is inside. The campaign leader carries a bounty, and the final game counts as two wins. Competitive: the best total wins each game, and most games wins the campaign. Co-op: everyone shares a total that has to keep up with a rising goal, each miss adds a scar, and the team needs 3 games of 5.</span></span><select id="legkind" ${dis} ${S.camp && !S.camp.done && S.camp.played ? 'disabled title="Locked while a campaign is running"' : ''}>${[['off', 'Off'], ['comp', 'Competitive'], ['coop', 'Co-op']].map(([k, v]) => `<option value="${k}" ${(cfg.legacy || {}).kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     ${(cfg.legacy || {}).kind && cfg.legacy.kind !== 'off' ? `<div class="opt stack"><span class="grow"><b>Deals each</b><span class="sub">The campaign lasts this many deals per player.</span></span><select id="leglaps" ${dis}>${[2, 3, 4].map((t) => `<option ${cfg.legacy.laps === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : `<div class="opt"><span class="grow"><b>Play to</b></span><select id="target" ${dis}>${[31, 61, 121, 181, 241].map((t) => `<option ${cfg.target === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`}</div>
   <div class="panel"><h2>Variants</h2>${selBar(cfg, host)}${host ? `<div class="opt"><span class="grow"><b>Random variants</b><span class="sub">Switches every variant off, then turns on this many at random. ${Object.values(cfg.mods).filter(Boolean).length} on now.</span></span><input type="number" id="randn" min="0" max="${MODS.length}" value="${randN}" style="width:4.5em"> <button class="ghost small" data-a="randmods">Pick</button></div>` : '<p class="sub">Only the host can change these.</p>'}${mods}</div><div id="conn"></div>`;
 }
@@ -748,7 +769,7 @@ function tableHtml() {
   const key = g.handNo + ':' + g.phase;
   if (key !== selKey) { sel = {}; selKey = key; }
   const acting = (i) => g.pending.includes(i);
-  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${g.legacy ? legSuitTag(g, i) : ''}${p.role ? `<span class="tag">${esc(p.role)}</span>` : ''}${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${g.hot === i ? '<span class="tag off">Hot seat</span>' : ''}${g.shop ? `<span class="tag">${g.shop.coins[i]} coins</span>` : ''}${g.shop && g.shop.perks[i].length ? `<div class="sub" style="white-space:normal;font-size:.75rem">${g.shop.perks[i].map((k) => esc(g.catalog.perks[k][0])).join(', ')}</div>` : ''}${g.levels && Object.values(g.levels[i]).some((v) => v) ? `<div class="sub" style="white-space:normal;font-size:.75rem">${Object.entries(g.levels[i]).filter(([, v]) => v).map(([k, v]) => `${k} Lv${v}`).join(', ')}</div>` : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num"><span data-fl="s${i}" style="display:inline-block">${p.score}</span>${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
+  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${g.legacy && g.legacy.leader === i ? '<span title="Campaign leader: there is a bounty on this hand">👑</span> ' : ''}${g.legacy ? legSuitTag(g, i) : ''}${p.role ? `<span class="tag">${esc(p.role)}</span>` : ''}${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${g.hot === i ? '<span class="tag off">Hot seat</span>' : ''}${g.shop ? `<span class="tag">${g.shop.coins[i]} coins</span>` : ''}${g.shop && g.shop.perks[i].length ? `<div class="sub" style="white-space:normal;font-size:.75rem">${g.shop.perks[i].map((k) => esc(g.catalog.perks[k][0])).join(', ')}</div>` : ''}${g.levels && Object.values(g.levels[i]).some((v) => v) ? `<div class="sub" style="white-space:normal;font-size:.75rem">${Object.entries(g.levels[i]).filter(([, v]) => v).map(([k, v]) => `${k} Lv${v}`).join(', ')}</div>` : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num"><span data-fl="s${i}" style="display:inline-block">${p.score}</span>${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
 
   let prompt = '', action = '';
   if (g.over) {
@@ -899,10 +920,11 @@ function legSuitTag(g, i) {
   const L = g.legacy, m = L.suits[i] || [];
   return m.length ? `<span class="tag" style="background:${PCOL[i]};color:#111" title="${esc(g.players[i].name)}'s own suit${m.length > 1 ? 's' : ''}">${m.map((x) => SUITSYM[x]).join('')}</span>` : '';
 }
-const PIPS = (l) => '●'.repeat(l) + '○'.repeat(3 - l);
+const PIPS = (l) => '●'.repeat(l) + '○'.repeat(Math.max(0, ((LEG && LEG.maxLvl) || 3) - l));
+const L0 = (g) => g.legacy;
 function legCrest(g, p, big) {
   const col = p.owner != null ? PCOL[p.owner] : '#888';
-  return `<div class="crest${big ? ' big' : ''}" style="--c:${col}"><span class="sy">${SUITSYM[p.suit]}</span><span class="grow"><b>${esc(p.name)}</b> <span class="pips" title="Level ${p.lvl} of 3">${PIPS(p.lvl)}</span>${big ? '' : ` <span class="sub">${p.owner != null ? esc(g.players[p.owner].name) : ''}</span>`}<span class="sub" style="display:block">${esc(p.desc)}</span></span></div>`;
+  return `<div class="crest${big ? ' big' : ''}" style="--c:${col}"><span class="sy">${SUITSYM[p.suit]}</span><span class="grow"><b>${esc(p.name)}</b> <span class="pips" title="Level ${p.lvl} of ${L0(g).maxLvl}">${PIPS(p.lvl)}</span>${big ? '' : ` <span class="sub">${p.owner != null ? esc(g.players[p.owner].name) : ''}</span>`}<span class="sub" style="display:block">${esc(p.desc)}</span></span></div>`;
 }
 function legPickHtml(g) {
   const L = g.legacy, P = L.pick;
@@ -925,6 +947,9 @@ function legacyBar(g) {
   else if (g.phase !== 'show' && L.waiting.length && L.hand === 1) h += `<p class="sub">Waiting for ${esc(L.waiting.join(' and '))} to make their opening choices.</p>`;
   for (const p of L.powers) if (p.owner === me) h += legCrest(g, p, true);
   if (mine.length) h += `<p><b>Your suit: ${mine.map((x) => SUITSYM[x]).join(' ')}</b> <span class="sub">+1 when you score in pegging with one of your cards (up to ${L.caps.peg} a hand), and +1 at the show for each of your cards in a scoring combination (up to ${L.caps.show}).${L.wildFives ? ' Fives are wild.' : ''}</span></p>`;
+  if (L.finale) h += `<p><b>🏁 Finale:</b> <span class="sub">this game counts as two wins.</span></p>`;
+  if (L.leader !== null && L.leader !== undefined) h += `<p><b>👑 Bounty:</b> <span class="sub">${L.leader === me ? 'you lead the campaign. Anyone whose hand beats yours at the show scores 2.' : `${esc(g.players[L.leader].name)} leads the campaign. Beat their hand at the show for 2.`}</span></p>`;
+  if (L.heir === me && me >= 0) h += `<p><b>🗝️ Heirloom:</b> <span class="sub">your signature cards work once every hand.</span></p>`;
   if (L.mission) h += `<p><b>🎯 Mission:</b> ${esc(L.mission.text)}. <span class="sub">Everyone who does it gets an extra pick.${L.mission.done.length ? ' Done: ' + L.mission.done.map((i) => esc(g.players[i].name)).join(', ') + '.' : ''}</span></p>`;
   if (L.event) h += `<p><b>📜 Event: ${esc(L.event.name)}.</b> <span class="sub">${esc(L.event.desc)}</span></p>`;
   if (L.rules.length) h += `<p><b>Rules in force:</b> ${L.rules.map((r) => `<span class="tag" title="${esc(r.desc)}" style="text-decoration:underline dotted">${esc(r.name)}</span>`).join(' ')}</p>`;
@@ -945,6 +970,7 @@ function legacyPanel(g) {
   if (L.powers.length) h += `<p style="padding-top:8px"><b>Suit powers</b></p>` + L.powers.map((p) => legCrest(g, p, false)).join('');
   const sigs = Object.entries(L.sig);
   if (sigs.length) h += `<p style="padding-top:8px"><b>Signature cards</b> <span class="sub">(score ${L.sigPts} once a game when the owner of the suit plays them)</span></p>` + sigs.map(([c, v]) => `<div class="opt"><span class="cards" style="padding:0">${cardHtml(c, 'sm', '', 'disabled')}</span><span class="grow"><b>${esc(v.name)}</b><span class="sub">Named by ${esc(v.by)}. ${v.ready ? 'Ready this game.' : 'Already used this game.'}</span></span></div>`).join('');
+  if (L.boxes.length) h += `<p style="padding-top:8px"><b>Sealed boxes</b> <span class="sub">(what is inside stays secret until it opens)</span></p>` + L.boxes.map((b) => (b.open ? `<div class="lbox open"><span class="ic">🎁</span><span><b>${esc(b.name)}</b> <span class="sub">opened in game ${b.open}. ${esc(b.desc)}</span></span></div>` : `<div class="lbox"><span class="ic">🔒</span><span class="sub">Opens when: ${esc(b.cond.charAt(0).toLowerCase() + b.cond.slice(1))}.</span></div>`)).join('');
   h += `<p style="padding-top:8px"><b>Rules changed for good</b></p>` + (L.rules.length ? L.rules.map((r) => `<p class="sub"><b>${esc(r.name)}</b>: ${esc(r.desc)} <i>Chosen by ${esc(g.players[r.by].name)} after hand ${r.hand}.</i></p>`).join('') : `<p class="sub">None yet. The player in last place picks 1 of 3 at the end of each game (each lap in a one-off game).</p>`);
   if (L.kind === 'coop') h += `<p style="padding-top:8px"><b>Scars</b></p>` + (L.scars.length ? L.scars.map((o) => `<p class="sub">${modName(o.key)} <i>Since hand ${o.hand}.</i></p>`).join('') : '<p class="sub">None yet. The team gains one each time it falls behind its goal.</p>');
   const changed = [...new Set([...Object.keys(L.conv), ...Object.keys(L.boost)])];
@@ -988,7 +1014,7 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'go') send({ t: 'go' });
   else if (a === 'buy') send({ t: 'buy', key: el.dataset.k });
   else if (a === 'legacy') {
-    if (el.dataset.sig) { const name = prompt('Name your signature card (up to 20 characters):', ''); if (name === null) return; send({ t: 'legacy', idx: +el.dataset.i, name }); }
+    if (el.dataset.sig) { nameIdx = +el.dataset.i; $('nameCard').innerHTML = cardHtml(S.game.legacy.pick.opts[nameIdx].card, '', '', 'disabled'); $('nameIn').value = ''; $('namebox').hidden = false; $('nameIn').focus(); }
     else send({ t: 'legacy', idx: +el.dataset.i });
   }
   else if (a === 'campreset') { if (confirm('Abandon this campaign? The deck, suits, rules and history are lost for good.')) send({ t: 'campReset' }); }

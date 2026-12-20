@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { newGame, cleanCfg, MOD_KEYS, LEG_RULES, LEG_SCARS, LEG_POWERS, applyGo, nextHand, viewFor, applyLegacy, legPending, legGoal, legacyAfter, applyPlay, legSuit, legScoringCards } from '../src/engine.js';
+import { newGame, cleanCfg, MOD_KEYS, LEG_RULES, LEG_SCARS, LEG_POWERS, legCarry, applyGo, nextHand, viewFor, applyLegacy, legPending, legGoal, legacyAfter, applyPlay, legSuit, legScoringCards } from '../src/engine.js';
 import { newRoom, handle, botStep, needsBot, settle, stateFor } from '../src/room.js';
 
 for (const k of LEG_SCARS) assert.ok(MOD_KEYS.includes(k), 'known mod ' + k);
@@ -199,6 +199,40 @@ const mk = (kind, hands, so, pw) => {
     for (const set of x.leg.pick.q[1]) for (const o of set.opts) if (['wild', 'tear', 'recruit'].includes(o.k)) assert.notEqual(o.card[1], 'H'); }
 }
 
+// ---- sealed boxes, bounty, reveal ----
+{ // boxes: five per campaign, contents hidden until open; each kind of content works
+  const camp = { game: 2, games: 5, wins: [1, 0], points: [60, 50], teamWins: 0 };
+  const g = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2), { camp });
+  assert.equal(g.leg.boxes.length, 5); assert.equal(g.leg.boxes[4].cond, 'finale'); assert.equal(new Set(g.leg.boxes.map((b) => b.item)).size, 5);
+  const v = viewFor(g, 0).legacy.boxes; assert.ok(v.every((b) => b.cond.length > 5 && !b.open && !('name' in b) && !('desc' in b)), 'contents stay secret');
+  assert.equal(viewFor(g, 0).legacy.leader, 0);
+  const one = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2)); assert.equal(one.leg.boxes, null, 'a one-off game has no boxes');
+  for (const item of ['jokers', 'vault', 'second', 'mastery', 'heirloom', 'cache']) {
+    const x = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD'], null, { H: 1, S: 3 }); x.leg.camp = { ...camp }; x.fx = [];
+    x.leg.boxes = [{ cond: 'level3', item: item === 'cache' ? 'vault' : item, open: 0 }]; if (item === 'cache') x.cfg.mods.pot = true;
+    x.phase = 'show'; x.handNo = 1; x.starter = 'KS'; x.players.forEach((p) => { p.bot = true; });
+    x.show = { hands: [{ p: 0, total: 14, cards: [] }, { p: 1, total: 2, cards: [] }], crib: { owner: 1 } }; legacyAfter(x);
+    const b = x.leg.boxes[0]; assert.equal(b.open, 2); assert.equal(b.item, item); assert.ok(x.fx.some((f) => f.icon === 'box'));
+    if (item === 'jokers') assert.ok(x.cfg.mods.jokers); if (item === 'vault') assert.ok(x.cfg.mods.pot);
+    if (item === 'second') assert.equal(Object.keys(x.leg.sig).length, 2);
+    if (item === 'mastery') { assert.equal(x.leg.maxLvl, 4); assert.ok(x.leg.pw.S === 4 && x.leg.pw.H >= 2); }
+    if (item === 'heirloom') assert.equal(x.leg.heir, 1);
+    const vb = viewFor(x, 0).legacy.boxes[0]; assert.ok(vb.open && vb.name && vb.desc);
+  }
+}
+{ // heirloom: the signature card works once a hand
+  const g = mk('comp', ['7H 4H', 'TS 9C']); g.leg.camp = { game: 3, games: 5, wins: [0, 2], points: [1, 2], teamWins: 0 }; g.leg.heir = 0; g.handNo = 2; g.leg.sig['7H'] = { name: 'Old Faithful', by: 'B0', used: '3:1' };
+  applyPlay(g, 0, '7H'); assert.equal(g.players[0].score, 25); assert.equal(g.leg.sig['7H'].used, '3:2');
+}
+{ // bounty: beating the campaign leader's hand pays 2; one reveal lists every change once all picks are in
+  const g = mk('comp', ['2H 4D 8H QD', '2S 4S 8C QC']); g.leg.camp = { game: 2, games: 5, wins: [1, 0], points: [60, 50], teamWins: 0 }; g.phase = 'show'; g.handNo = 1; g.starter = 'KS'; g.fx = [];
+  g.show = { hands: [{ p: 0, total: 4, cards: [] }, { p: 1, total: 9, cards: [] }], crib: { owner: 1 } }; legacyAfter(g);
+  assert.equal(g.players[1].score, 22, 'bounty'); assert.equal(g.players[0].score, 20);
+  assert.ok(!g.fx.some((f) => f.title === 'Changed for good'), 'no reveal while picks are open');
+  applyLegacy(g, 0, 0); assert.ok(!g.fx.some((f) => f.title === 'Changed for good')); applyLegacy(g, 1, 0);
+  const rv = g.fx.filter((f) => f.title === 'Changed for good'); assert.equal(rv.length, 1); assert.equal(rv[0].text.split('\n').length, 2); assert.deepEqual(g.leg.changes, []);
+}
+
 // ---- saved campaign: five games on one table, everything changed for good carries over ----
 for (const kind of ['comp', 'coop']) {
   const room = newRoom('CAMP'); const con = ['h0'];
@@ -211,7 +245,10 @@ for (const kind of ['comp', 'coop']) {
     const g = room.game; assert.deepEqual([g.leg.camp.game, g.leg.camp.games], [gm, 5]);
     if (prev) { // the deck and rules come back exactly as the last game left them
       assert.deepEqual(g.leg.suitOwner, prev.suitOwner); assert.deepEqual(g.leg.conv, prev.conv); assert.deepEqual(g.leg.boost, prev.boost); assert.deepEqual(g.leg.torn, prev.torn);
-      assert.deepEqual(g.leg.pw, prev.pw); assert.deepEqual(Object.keys(g.leg.sig), Object.keys(prev.sig)); assert.equal(Object.keys(g.leg.sig).length, 3); assert.deepEqual(legPending(g), [], 'setup only happens once');
+      for (const su of Object.keys(prev.pw)) assert.ok(g.leg.pw[su] >= prev.pw[su], 'powers carry over'); for (const c of Object.keys(prev.sig)) assert.ok(g.leg.sig[c], 'signature cards carry over');
+      assert.deepEqual(g.leg.boxes.map((x) => x.cond), prev.boxes.map((x) => x.cond)); prev.boxes.forEach((x, i) => { if (x.open) assert.deepEqual(g.leg.boxes[i], x, 'an open box stays as it was'); });
+      assert.ok(legPending(g).every((i) => g.leg.pick.q[i].every((set) => set.title.startsWith('The '))), 'the opening choices only happen once');
+      while (legPending(g).length) handle(room, 'h0', { t: 'legacy', idx: 0 }, con);
       assert.deepEqual(g.leg.rules, prev.rules); for (const r of prev.rules) assert.ok(MOD_KEYS.includes(r.key) ? g.cfg.mods[r.key] : g.leg.flags[r.key]);
       assert.equal(g.leg.rules.length, gm - 1, 'one rule change after each game but the last'); assert.ok(g.leg.book.length >= prev.book.length);
     }
@@ -226,10 +263,31 @@ for (const kind of ['comp', 'coop']) {
     if (gm < 5) { assert.match(handle(room, 'h0', { t: 'addBot' }, con), /campaign is in progress/); handle(room, 'h0', { t: 'config', cfg: { legacy: { kind: 'off', laps: 2 }, mods: {} } }, con); assert.equal(room.cfg.legacy.kind, kind, 'kind is locked'); }
   }
   const c = room.camp; assert.ok(c.done); assert.equal(c.results.length, 5); assert.equal(c.carry.rules.length, 4);
+  assert.equal(c.carry.boxes.length, 5); assert.ok(c.carry.boxes.find((b) => b.cond === 'finale').open === 5, 'the last box opens in the finale');
+  { const last = c.results[4], sum = kind === 'comp' ? c.wins.reduce((a, b) => a + b, 0) : c.teamWins, plain = c.results.reduce((a, r) => a + (kind === 'comp' ? r.winners.length : r.winners.length ? 1 : 0), 0); assert.equal(sum, plain + (kind === 'comp' ? last.winners.length : last.winners.length ? 1 : 0), 'the finale counts double'); }
   if (kind === 'comp') { assert.ok(c.wins.reduce((a, b) => a + b, 0) >= 5); assert.ok(c.champs.length >= 1); const w = Math.max(...c.wins); assert.ok(c.champs.every((i) => c.wins[i] === w)); }
   else assert.equal(c.champs.length, c.teamWins >= 3 ? 3 : 0);
   assert.ok(/campaign is over/.test(c.carry.book[c.carry.book.length - 1].text));
   assert.equal(handle(room, 'h0', { t: 'start' }, con), null); assert.equal(room.camp.played, 0, 'a finished campaign makes way for a new one'); assert.equal(room.game.leg.rules.length, 0);
   assert.equal(handle(room, 'h0', { t: 'lobby' }, con), null); assert.equal(handle(room, 'h0', { t: 'campReset' }, con), null); assert.equal(room.camp, null);
 }
+
+// ---- campaign fuzz: all-bot campaigns with random variants, every box opened or still sealed without a crash ----
+let opened = 0, camps = 0;
+for (let k = 0; k < 60; k++) {
+  const n = 2 + (k % 3), mods = {}; for (const m of MOD_KEYS) mods[m] = k % 2 ? Math.random() < 0.2 : false;
+  const kind = k % 3 === 0 ? 'coop' : 'comp', wins = Array(n).fill(0), points = Array(n).fill(0); let carry = {}, teamWins = 0;
+  for (let gm = 1; gm <= 5; gm++) {
+    const room = newRoom('F'); room.seats = seats(n); room.cfg = cleanCfg({ mode: ['standard', 'nine', 'five', 'seven', 'shotgun'][k % 5], legacy: { kind, laps: 2 }, mods });
+    room.game = newGame(room.cfg, room.seats, { ...carry, camp: { game: gm, games: 5, wins: wins.slice(), points: points.slice(), teamWins } });
+    const g = room.game; let guard = 0;
+    while (!g.over) { if (++guard > 60000) throw new Error('no finish'); if (needsBot(room)) botStep(room); else if (g.phase === 'show') nextHand(g); else throw new Error('stuck ' + g.phase); for (let i = -1; i < n; i++) JSON.stringify(viewFor(g, i)); }
+    assert.deepEqual(legPending(g), []); assert.deepEqual(g.leg.changes, [], 'every change was revealed');
+    g.winners.forEach((w) => { wins[w]++; }); if (kind === 'coop' && g.winners.length) teamWins++; g.players.forEach((p, i) => { points[i] += p.score; });
+    carry = legCarry(g); JSON.stringify(carry);
+  }
+  assert.equal(carry.boxes.find((b) => b.cond === 'finale').open, 5); opened += carry.boxes.filter((b) => b.open).length; camps++;
+  for (const l of Object.values(carry.pw)) assert.ok(l >= 1 && l <= carry.maxLvl);
+}
+console.log('boxes opened per campaign:', (opened / camps).toFixed(1), 'of 5');
 console.log('legacy ok:', done, 'fuzz games; co-op bot wins', coopWins, 'of 60');
