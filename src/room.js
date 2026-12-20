@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
+import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, legCarry, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -24,6 +24,7 @@ function cleanName(n) {
 const GAME_ACTIONS = ['vote', 'draw', 'gift', 'discard', 'pick', 'play', 'pass', 'go', 'gamble', 'cut', 'rps', 'snap', 'bid', 'draft', 'wheel'];
 export function handle(room, pid, msg, connected) {
   const err = handleInner(room, pid, msg, connected);
+  campRecord(room);
   // A successful game action may make the gopher appear, or run down its time.
   if (!err && room.game && GAME_ACTIONS.includes(msg.t)) tickCritter(room.game);
   return err;
@@ -38,7 +39,11 @@ function handleInner(room, pid, msg, connected) {
         if (g && !room.seats[i].bot) g.players[i].name = name;
         return null;
       }
+      // Coming back on another device: the same name takes back a seat nobody is sitting in.
+      const back = g || campStarted(room) ? room.seats.findIndex((x) => !x.bot && x.name.toLowerCase() === name.toLowerCase() && !connected.includes(x.id)) : -1;
+      if (back >= 0) { room.seats[back].id = pid; return null; }
       if (g) return null; // spectator
+      if (campStarted(room)) return 'A campaign is in progress at this table. Join with the same name as before to take your seat back.';
       if (room.seats.length >= 4) return 'The table is full (4 seats).';
       room.seats.push({ id: pid, name, bot: false });
       return null;
@@ -46,9 +51,11 @@ function handleInner(room, pid, msg, connected) {
     case 'config':
       if (!isHost || g) return 'Only the host can change options before the game starts.';
       room.cfg = cleanCfg(msg.cfg);
+      if (campStarted(room)) room.cfg.legacy.kind = room.camp.kind; // locked while a campaign is running
       return null;
     case 'addBot': {
       if (!isHost || g) return 'Only the host can add bots before the game starts.';
+      if (campStarted(room)) return 'A campaign is in progress. Abandon it first to change the seats.';
       if (room.seats.length >= 4) return 'The table is full (4 seats).';
       const used = room.seats.map((x) => x.name);
       const name = BOT_NAMES.find((b) => !used.includes(b)) || 'Bot';
@@ -57,6 +64,7 @@ function handleInner(room, pid, msg, connected) {
     }
     case 'removeSeat': {
       if (!isHost || g) return 'Only the host can remove seats before the game starts.';
+      if (campStarted(room)) return 'A campaign is in progress. Abandon it first to change the seats.';
       const k = msg.seat | 0;
       if (!room.seats[k] || room.seats[k].id === pid) return 'Cannot remove that seat.';
       room.seats.splice(k, 1);
@@ -70,7 +78,18 @@ function handleInner(room, pid, msg, connected) {
       if (!isHost || g) return 'Only the host can start the game.';
       if (room.seats.length < 2) return 'You need at least 2 seats. Add a bot or invite a player.';
       room.cfg = cleanCfg(room.cfg);
-      room.game = newGame(room.cfg, room.seats);
+      if (room.cfg.legacy.kind !== 'off') {
+        // A Legacy game is one game of a saved campaign. The table code is the campaign code.
+        const n = room.seats.length;
+        if (!campActive(room) || room.camp.n !== n) room.camp = { kind: room.cfg.legacy.kind, n, games: CAMP_GAMES, played: 0, wins: Array(n).fill(0), points: Array(n).fill(0), teamWins: 0, results: [], carry: null, done: false, champs: [] };
+        const c = room.camp;
+        room.cfg.legacy.kind = c.kind;
+        room.game = newGame(room.cfg, room.seats, { ...(c.carry || {}), camp: { game: c.played + 1, games: c.games, wins: c.wins.slice(), points: c.points.slice(), teamWins: c.teamWins } });
+      } else room.game = newGame(room.cfg, room.seats);
+      return null;
+    case 'campReset':
+      if (!isHost || g) return 'Only the host can abandon the campaign, from the lobby.';
+      room.camp = null;
       return null;
     case 'discard':
       if (!g || i < 0) return 'You are not in this game.';
@@ -158,11 +177,34 @@ function handleInner(room, pid, msg, connected) {
 }
 
 // Advance things that do not need a human: next hand once everyone is ready.
+const CAMP_GAMES = 5;
+const campActive = (room) => !!(room.camp && !room.camp.done);
+const campStarted = (room) => campActive(room) && room.camp.played > 0;
+// A finished Legacy game is written into the campaign once: the result, and everything changed for good.
+export function campRecord(room) {
+  const g = room.game, c = room.camp;
+  if (!g || !g.over || !g.leg || !c || g.campRec || !g.leg.camp) return;
+  g.campRec = true;
+  c.played++;
+  g.players.forEach((p, i) => { c.points[i] += p.score; });
+  if (c.kind === 'coop') { if (g.winners.length) c.teamWins++; } else for (const w of g.winners) c.wins[w]++;
+  c.results.push({ game: c.played, scores: g.players.map((p) => p.score), winners: g.winners.slice() });
+  c.carry = legCarry(g);
+  if (c.played >= c.games) {
+    c.done = true;
+    if (c.kind === 'coop') c.champs = c.teamWins * 2 > c.games ? g.players.map((_, i) => i) : [];
+    else { const key = (i) => c.wins[i] * 100000 + c.points[i], best = Math.max(...g.players.map((_, i) => key(i))); c.champs = g.players.map((_, i) => i).filter((i) => key(i) === best); }
+    const text = c.kind === 'coop' ? `The campaign is over: the team won ${c.teamWins} of ${c.games} games and ${c.champs.length ? 'wins' : 'loses'} the campaign.` : `The campaign is over: ${c.champs.map((i) => g.players[i].name).join(' and ')} win${c.champs.length > 1 ? '' : 's'} it with ${c.wins[c.champs[0]]} game${c.wins[c.champs[0]] === 1 ? '' : 's'} and ${c.points[c.champs[0]]} points.`;
+    c.carry.book.push({ game: c.played, hand: g.handNo, text });
+  }
+}
+
 export function settle(room, connected) {
+  campRecord(room);
   const g = room.game;
   if (!g || g.phase !== 'show') return;
   const humans = room.seats.map((x, i) => (!x.bot && connected.includes(x.id) ? i : -1)).filter((i) => i >= 0);
-  if (humans.length && humans.every((i) => g.ready.includes(i))) nextHand(g);
+  if (humans.length && humans.every((i) => g.ready.includes(i))) { nextHand(g); campRecord(room); }
 }
 
 export function needsBot(room) {
@@ -242,6 +284,7 @@ export function stateFor(room, pid, connected, now) {
     t: 'state', you: pid, code: room.code, host: hostId(room, connected), cfg: room.cfg,
     seats: room.seats.map((x) => ({ name: x.name, bot: x.bot, you: x.id === pid, on: x.bot || connected.includes(x.id) })),
     game: room.game ? viewFor(room.game, i) : null,
+    camp: room.camp ? { kind: room.camp.kind, n: room.camp.n, games: room.camp.games, played: room.camp.played, wins: room.camp.wins, points: room.camp.points, teamWins: room.camp.teamWins, results: room.camp.results, done: room.camp.done, champs: room.camp.champs } : null,
     clockMs: room.clock && now ? Math.max(0, room.clock.due - now) : null,
   };
 }

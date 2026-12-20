@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { newGame, cleanCfg, MOD_KEYS, LEG_RULES, LEG_SCARS, nextHand, viewFor, applyLegacy, legPending, legGoal, legacyAfter, applyPlay, legSuit, legScoringCards } from '../src/engine.js';
-import { newRoom, handle, botStep, needsBot } from '../src/room.js';
+import { newRoom, handle, botStep, needsBot, settle, stateFor } from '../src/room.js';
 
 for (const k of LEG_SCARS) assert.ok(MOD_KEYS.includes(k), 'known mod ' + k);
 const seats = (n, bot = true) => Array.from({ length: n }, (_, i) => ({ name: 'B' + i, bot, id: 'b' + i }));
@@ -151,5 +151,38 @@ const mk = (kind, hands, so) => {
   room.game = newGame(cleanCfg({}), room.seats);
   assert.match(handle(room, 'g1', { t: 'lobby' }, ['h0', 'g1']), /host/); assert.ok(room.game);
   assert.equal(handle(room, 'h0', { t: 'lobby' }, ['h0', 'g1']), null); assert.equal(room.game, null);
+}
+
+// ---- saved campaign: five games on one table, everything changed for good carries over ----
+for (const kind of ['comp', 'coop']) {
+  const room = newRoom('CAMP'); const con = ['h0'];
+  assert.equal(handle(room, 'h0', { t: 'join', id: 'h0', name: 'Adam' }, con), null);
+  assert.equal(handle(room, 'h0', { t: 'addBot' }, con), null); assert.equal(handle(room, 'h0', { t: 'addBot' }, con), null);
+  assert.equal(handle(room, 'h0', { t: 'config', cfg: { legacy: { kind, laps: 2 }, mods: {} } }, con), null);
+  let prev = null;
+  for (let gm = 1; gm <= 5; gm++) {
+    assert.equal(handle(room, 'h0', { t: 'start' }, con), null);
+    const g = room.game; assert.deepEqual([g.leg.camp.game, g.leg.camp.games], [gm, 5]);
+    if (prev) { // the deck and rules come back exactly as the last game left them
+      assert.deepEqual(g.leg.suitOwner, prev.suitOwner); assert.deepEqual(g.leg.conv, prev.conv); assert.deepEqual(g.leg.boost, prev.boost); assert.deepEqual(g.leg.torn, prev.torn);
+      assert.deepEqual(g.leg.rules, prev.rules); for (const r of prev.rules) assert.ok(MOD_KEYS.includes(r.key) ? g.cfg.mods[r.key] : g.leg.flags[r.key]);
+      assert.equal(g.leg.rules.length, gm - 1, 'one rule change after each game but the last'); assert.ok(g.leg.book.length >= prev.book.length);
+    }
+    let guard = 0;
+    while (!g.over && ++guard < 60000) { g.players[0].bot = true; if (needsBot(room)) botStep(room); else if (g.phase === 'show') { handle(room, 'h0', { t: 'ready' }, con); settle(room, con); } g.players[0].bot = false; }
+    assert.ok(g.over); settle(room, con); settle(room, con);
+    assert.equal(room.camp.played, gm, 'recorded exactly once'); prev = room.camp.carry;
+    assert.equal(stateFor(room, 'h0', con, 0).camp.results.length, gm);
+    // a different device takes the seat back by name while the first one is away
+    if (gm === 2) { assert.equal(handle(room, 'zz999999', { t: 'join', id: 'zz999999', name: 'adam' }, []), null); assert.equal(room.seats[0].id, 'zz999999'); room.seats[0].id = 'h0'; assert.match(handle(room, 'yy888888', { t: 'join', id: 'yy888888', name: 'Eve' }, con) || 'spectator', /campaign|spectator/); }
+    assert.equal(handle(room, 'h0', { t: 'lobby' }, con), null);
+    if (gm < 5) { assert.match(handle(room, 'h0', { t: 'addBot' }, con), /campaign is in progress/); handle(room, 'h0', { t: 'config', cfg: { legacy: { kind: 'off', laps: 2 }, mods: {} } }, con); assert.equal(room.cfg.legacy.kind, kind, 'kind is locked'); }
+  }
+  const c = room.camp; assert.ok(c.done); assert.equal(c.results.length, 5); assert.equal(c.carry.rules.length, 4);
+  if (kind === 'comp') { assert.ok(c.wins.reduce((a, b) => a + b, 0) >= 5); assert.ok(c.champs.length >= 1); const w = Math.max(...c.wins); assert.ok(c.champs.every((i) => c.wins[i] === w)); }
+  else assert.equal(c.champs.length, c.teamWins >= 3 ? 3 : 0);
+  assert.ok(/campaign is over/.test(c.carry.book[c.carry.book.length - 1].text));
+  assert.equal(handle(room, 'h0', { t: 'start' }, con), null); assert.equal(room.camp.played, 0, 'a finished campaign makes way for a new one'); assert.equal(room.game.leg.rules.length, 0);
+  assert.equal(handle(room, 'h0', { t: 'lobby' }, con), null); assert.equal(handle(room, 'h0', { t: 'campReset' }, con), null); assert.equal(room.camp, null);
 }
 console.log('legacy ok:', done, 'fuzz games; co-op bot wins', coopWins, 'of 60');

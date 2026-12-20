@@ -634,6 +634,23 @@ function selBar(cfg, host) {
   return h;
 }
 
+// The saved campaign at this table: standings, results and what comes next.
+function campPanel(host) {
+  const c = S.camp;
+  if (!c) return '';
+  const co = c.kind === 'coop', names = S.seats.map((x) => esc(x.name));
+  let h = `<div class="panel"><h2>Legacy campaign (${co ? 'co-op' : 'competitive'})</h2>`;
+  if (c.done) h += `<p><b>${co ? (c.champs.length ? 'The team won the campaign' : 'The team lost the campaign') : c.champs.map((i) => names[i]).join(' and ') + ' won the campaign'}.</b> <span class="sub">Starting another Legacy game begins a new campaign with a fresh deck.</span></p>`;
+  else h += `<p><b>${c.played ? `Game ${c.played + 1} of ${c.games} is next.` : `${c.games} games. Not started yet.`}</b> <span class="sub">The campaign is saved at this table. Come back any time with the code <b>${esc(S.code)}</b> and the same names, and the deck, suits, rules and history carry on.</span></p>`;
+  if (c.played) {
+    h += co ? `<p class="sub">Games won by the team: <b>${c.teamWins}</b> of ${c.played}. The team needs ${Math.floor(c.games / 2) + 1} to win the campaign.</p>` : '';
+    h += `<div class="opt" style="display:block">${names.map((n, i) => `<div class="row" style="gap:8px"><span class="dot" style="background:${PCOL[i]}"></span><span class="grow">${n}</span>${co ? '' : `<b>${c.wins[i]} win${c.wins[i] === 1 ? '' : 's'}</b>`}<span class="sub">${c.points[i]} points</span></div>`).join('')}</div>`;
+    h += `<details><summary class="sub">Results so far</summary>${c.results.map((r) => `<p class="sub">Game ${r.game}: ${r.scores.map((sc, i) => `${names[i] || '?'} ${sc}`).join(', ')}. ${co ? (r.winners.length ? 'Team won.' : 'Team lost.') : 'Won by ' + r.winners.map((i) => names[i]).join(' and ') + '.'}</p>`).join('')}</details>`;
+  }
+  if (host && !c.done) h += `<div class="row" style="margin-top:8px"><button class="ghost small" data-a="campreset">Abandon this campaign</button></div>`;
+  return h + '</div>';
+}
+
 function lobbyHtml() {
   const host = S.host === S.you, cfg = S.cfg, nine = cfg.mode === 'nine';
   const seats = S.seats.map((x, i) => `<div class="seat"><span class="grow">${esc(x.name)}</span>${x.you ? '<span class="tag gold">You</span>' : ''}${x.bot ? '<span class="tag">Bot</span>' : ''}${!x.on ? '<span class="tag off">Offline</span>' : ''}${host && !x.you ? `<button class="ghost small" data-a="remove" data-i="${i}">Remove</button>` : ''}</div>`).join('');
@@ -644,8 +661,8 @@ function lobbyHtml() {
   <div class="panel"><div class="row"><div class="grow"><div class="sub">Table code</div><div class="code">${esc(S.code)}</div></div><button class="ghost" data-a="copy">Copy invite link</button></div></div>
   <div class="panel"><h2>Seats (${S.seats.length} of 4)</h2>${seats}
     ${host ? `<div class="row" style="margin-top:8px"><button class="ghost" data-a="addbot" ${S.seats.length >= 4 ? 'disabled' : ''}>Add a bot</button><span class="grow"></span><button data-a="start" ${S.seats.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p class="sub">Waiting for the host to start the game.</p>'}</div>
-  <div class="panel"><h2>Game</h2>${modes}
-    <div class="opt stack"><span class="grow"><b>Legacy campaign</b><span class="sub">A fixed number of hands in which the game changes for good. Every player owns a suit (a colour with 2 players) and earns a little extra for scoring with it. After each hand everyone changes a card for good: boost one of their own, recruit one into their suit, turn a rival’s wild or tear one up. Each hand has a mission that earns an extra pick. At the end of each lap the player in last place picks 1 of 3 permanent rule changes, and a lap can open with an event such as a Cribbage Revolution that passes the suits on. Competitive: the best total wins. Co-op: everyone shares a total that has to keep up with a rising goal, and each miss adds a scar.</span></span><select id="legkind" ${dis}>${[['off', 'Off'], ['comp', 'Competitive'], ['coop', 'Co-op']].map(([k, v]) => `<option value="${k}" ${(cfg.legacy || {}).kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+  ${campPanel(host)}<div class="panel"><h2>Game</h2>${modes}
+    <div class="opt stack"><span class="grow"><b>Legacy campaign</b><span class="sub">A saved campaign of 5 short games at this table, in which the game changes for good and carries over from one game to the next. Every player owns a suit (a colour with 2 players) and earns a little extra for scoring with it. After each hand everyone changes a card for good: boost one of their own, recruit one into their suit, turn a rival’s wild or tear one up. Each hand has a mission that earns an extra pick. At the end of each game the player in last place picks 1 of 3 permanent rule changes, and a lap can open with an event such as a Cribbage Revolution that passes the suits on. Competitive: the best total wins each game, and most games wins the campaign. Co-op: everyone shares a total that has to keep up with a rising goal, each miss adds a scar, and the team needs 3 games of 5.</span></span><select id="legkind" ${dis} ${S.camp && !S.camp.done && S.camp.played ? 'disabled title="Locked while a campaign is running"' : ''}>${[['off', 'Off'], ['comp', 'Competitive'], ['coop', 'Co-op']].map(([k, v]) => `<option value="${k}" ${(cfg.legacy || {}).kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     ${(cfg.legacy || {}).kind && cfg.legacy.kind !== 'off' ? `<div class="opt stack"><span class="grow"><b>Deals each</b><span class="sub">The campaign lasts this many deals per player.</span></span><select id="leglaps" ${dis}>${[2, 3, 4].map((t) => `<option ${cfg.legacy.laps === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : `<div class="opt"><span class="grow"><b>Play to</b></span><select id="target" ${dis}>${[31, 61, 121, 181, 241].map((t) => `<option ${cfg.target === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`}</div>
   <div class="panel"><h2>Variants</h2>${selBar(cfg, host)}${host ? `<div class="opt"><span class="grow"><b>Random variants</b><span class="sub">Switches every variant off, then turns on this many at random. ${Object.values(cfg.mods).filter(Boolean).length} on now.</span></span><input type="number" id="randn" min="0" max="${MODS.length}" value="${randN}" style="width:4.5em"> <button class="ghost small" data-a="randmods">Pick</button></div>` : '<p class="sub">Only the host can change these.</p>'}${mods}</div><div id="conn"></div>`;
 }
@@ -727,7 +744,7 @@ function tableHtml() {
   let prompt = '', action = '';
   if (g.over) {
     const w = g.winners.map((i) => esc(g.players[i].name));
-    prompt = `<div class="win">${g.legacy && g.legacy.kind === 'coop' ? (g.winners.length ? 'The team wins the campaign!' : 'The team falls short of the goal.') : g.winners.length > 1 ? 'Tie: ' + w.join(' and ') : w[0] + ' wins!'}</div>${g.sudden ? '<p class="sub">Sudden end: the dealer’s hand and crib both scored 0.</p>' : ''}`;
+    prompt = `<div class="win">${g.legacy && g.legacy.kind === 'coop' ? (g.winners.length ? 'The team wins this game!' : 'The team falls short of the goal.') : g.winners.length > 1 ? 'Tie: ' + w.join(' and ') : w[0] + ' wins!'}</div>${g.legacy && g.legacy.camp ? `<p class="sub">That was game ${g.legacy.camp.game} of ${g.legacy.camp.games} in the campaign. ${g.legacy.camp.game < g.legacy.camp.games ? 'The lobby has the standings, and the next game starts from this deck.' : 'The campaign is over: the lobby has the final standings.'}</p>` : ''}${g.sudden ? '<p class="sub">Sudden end: the dealer’s hand and crib both scored 0.</p>' : ''}`;
     action = host ? '<button data-a="lobby">Back to the lobby</button>' : '<p class="sub">Waiting for the host.</p>';
   } else if (g.phase === 'rps') {
     if (g.needRps) {
@@ -842,7 +859,7 @@ function tableHtml() {
       ${g.show.crib.notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
   }
 
-  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">${g.legacy ? `Hand ${g.handNo} of ${g.legacy.total} · ${MODES[g.cfg.mode][0]} · Legacy ${g.legacy.kind === 'coop' ? 'co-op' : 'competitive'}` : `Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}`}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}${g.cfg.mods.goalposts ? ' · Count to ' + g.limit : ''}${g.cursed ? ' · Cursed: ' + (g.cursed[0] === 'T' ? '10' : g.cursed[0]) + SUIT[g.cursed[1]] : ''}${g.cfg.mods.pot ? ' · Pot: ' + g.pot : ''}${g.hotSuit ? ' · Hot suit: ' + SUIT[g.hotSuit] : ''}${g.magic ? ' · Magic number: ' + (g.cfg.mods.countdown ? g.limit - g.magic : g.magic) : ''}</span><button class="ghost small" data-a="rules">Rules</button><button class="ghost small" data-a="abandon">${S.host === S.you ? 'Abandon game' : 'Leave'}</button></div>
+  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">${g.legacy ? `${g.legacy.camp ? `Game ${g.legacy.camp.game}/${g.legacy.camp.games} · ` : ''}Hand ${g.handNo} of ${g.legacy.total} · ${MODES[g.cfg.mode][0]} · Legacy ${g.legacy.kind === 'coop' ? 'co-op' : 'competitive'}` : `Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}`}${g.cfg.mods.lowball ? ' · Lowball' : ''}${g.poison ? ' · Poison: ' + RANKS[g.poison] : ''}${g.cfg.mods.goalposts ? ' · Count to ' + g.limit : ''}${g.cursed ? ' · Cursed: ' + (g.cursed[0] === 'T' ? '10' : g.cursed[0]) + SUIT[g.cursed[1]] : ''}${g.cfg.mods.pot ? ' · Pot: ' + g.pot : ''}${g.hotSuit ? ' · Hot suit: ' + SUIT[g.hotSuit] : ''}${g.magic ? ' · Magic number: ' + (g.cfg.mods.countdown ? g.limit - g.magic : g.magic) : ''}</span><button class="ghost small" data-a="rules">Rules</button><button class="ghost small" data-a="abandon">${S.host === S.you ? 'Abandon game' : 'Leave'}</button></div>
   <div id="conn"></div>
   <div class="panel scores">${scores}</div>
   <div class="panel mid">${mid}</div>
@@ -890,7 +907,7 @@ function legacyPanel(g) {
   if (!L) return '';
   const modName = (k) => { const m = MODS.find((x) => x[0] === k) || [k, k, '']; return `<b>${esc(m[1])}</b>: ${esc(m[2] || '')}`; };
   const KIND = { boost: 'Boost this card', recruit: 'Recruit this card into your suit', wild: 'Turn this card wild', tear: 'Tear this card up' };
-  let h = `<div class="panel"><h2>Legacy campaign</h2><p class="sub">Hand ${L.hand} of ${L.total}. ${L.kind === 'coop' ? `Team total <b>${L.team}</b>, goal so far <b>${L.goal}</b>, goal at the end <b>${L.finalGoal}</b>. ${L.team >= L.goal ? 'On track.' : 'Behind.'}` : 'The highest total at the end wins.'}</p>`;
+  let h = `<div class="panel"><h2>Legacy campaign</h2><p class="sub">${L.camp ? `Game ${L.camp.game} of ${L.camp.games}. ` : ''}Hand ${L.hand} of ${L.total}. ${L.kind === 'coop' ? `Team total <b>${L.team}</b>, goal so far <b>${L.goal}</b>, goal at the end <b>${L.finalGoal}</b>. ${L.team >= L.goal ? 'On track.' : 'Behind.'}` : 'The highest total at the end wins.'}</p>`;
   if (L.pick) {
     h += `<p><b>${esc(L.pick.title)}</b>${L.pick.more ? ` <span class="sub">(${L.pick.more} more pick${L.pick.more === 1 ? '' : 's'} after this)</span>` : ''}</p>` + L.pick.opts.map((o, i) => (o.k === 'rule'
       ? `<div class="opt"><span class="grow"><b>${esc(o.name)}</b><span class="sub">${esc(o.desc)}</span></span><button class="small" data-a="legacy" data-i="${i}">Pick</button></div>`
@@ -898,14 +915,14 @@ function legacyPanel(g) {
   } else if (g.phase === 'show' && L.waiting.length) h += `<p class="sub">Waiting for ${esc(L.waiting.join(' and '))} to pick.</p>`;
   if (L.notes.length && (g.phase === 'show' || g.over)) h += `<p style="padding-top:8px"><b>Legacy points this hand</b></p>` + L.notes.map((x) => `<p class="sub">${esc(x)}</p>`).join('');
   h += `<p style="padding-top:8px"><b>Suits</b></p><p class="sub">${g.players.map((p, i) => `${legSuitTag(g, i)} ${esc(p.name)}`).join(' &nbsp; ')}${SUITCH.split('').filter((x) => L.suitOwner[x] == null).map((x) => ` &nbsp; ${SUITSYM[x]} nobody`).join('')}</p>`;
-  const now = L.book.filter((b) => b.hand === L.hand && L.hand > 0);
+  const now = L.book.filter((b) => b.hand === L.hand && L.hand > 0 && (!L.camp || b.game === L.camp.game));
   if (now.length && (g.phase === 'show' || g.over)) h += `<p style="padding-top:8px"><b>What changed this hand</b></p>` + now.map((b) => `<p class="sub">${esc(b.text)}</p>`).join('');
-  h += `<p style="padding-top:8px"><b>Rules changed for good</b></p>` + (L.rules.length ? L.rules.map((r) => `<p class="sub"><b>${esc(r.name)}</b>: ${esc(r.desc)} <i>Chosen by ${esc(g.players[r.by].name)} after hand ${r.hand}.</i></p>`).join('') : `<p class="sub">None yet. At the end of each lap except the last, the player in last place picks 1 of 3.</p>`);
+  h += `<p style="padding-top:8px"><b>Rules changed for good</b></p>` + (L.rules.length ? L.rules.map((r) => `<p class="sub"><b>${esc(r.name)}</b>: ${esc(r.desc)} <i>Chosen by ${esc(g.players[r.by].name)} after hand ${r.hand}.</i></p>`).join('') : `<p class="sub">None yet. The player in last place picks 1 of 3 at the end of each game (each lap in a one-off game).</p>`);
   if (L.kind === 'coop') h += `<p style="padding-top:8px"><b>Scars</b></p>` + (L.scars.length ? L.scars.map((o) => `<p class="sub">${modName(o.key)} <i>Since hand ${o.hand}.</i></p>`).join('') : '<p class="sub">None yet. The team gains one each time it falls behind its goal.</p>');
   const changed = [...new Set([...Object.keys(L.conv), ...Object.keys(L.boost)])];
   h += `<p style="padding-top:8px"><b>Changed cards</b> <span class="sub">(hover or hold a card for what it does)</span></p>` + (changed.length ? `<div class="cards" style="flex-wrap:wrap">${changed.map((c) => cardHtml(c, 'sm', '', 'disabled')).join('')}</div>` : '<p class="sub">None yet.</p>');
   if (L.torn.length) h += `<p class="sub">Torn up: ${L.torn.map(cardNameJs).join(', ')}.</p>`;
-  if (L.book.length) h += `<details ${g.over ? 'open' : ''} style="padding-top:8px"><summary><b>History book</b></summary>${L.book.slice().reverse().map((b) => `<p class="sub">${b.hand ? 'Hand ' + b.hand : 'Start'}: ${esc(b.text)}</p>`).join('')}</details>`;
+  if (L.book.length) h += `<details ${g.over ? 'open' : ''} style="padding-top:8px"><summary><b>History book</b></summary>${L.book.slice().reverse().map((b) => `<p class="sub">${b.game ? 'Game ' + b.game + ', ' : ''}${b.hand ? 'hand ' + b.hand : 'start'}: ${esc(b.text)}</p>`).join('')}</details>`;
   return h + '</div>';
 }
 function cardNameJs(c) { return (c[0] === 'T' ? '10' : c[0]) + { S: '♠', H: '♥', D: '♦', C: '♣' }[c[1]]; }
@@ -943,6 +960,7 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'go') send({ t: 'go' });
   else if (a === 'buy') send({ t: 'buy', key: el.dataset.k });
   else if (a === 'legacy') send({ t: 'legacy', idx: +el.dataset.i });
+  else if (a === 'campreset') { if (confirm('Abandon this campaign? The deck, suits, rules and history are lost for good.')) send({ t: 'campReset' }); }
   else if (a === 'token') send({ t: 'token', kind: el.dataset.k });
   else if (a === 'swapstart') { swapMode = true; render(); }
   else if (a === 'swapcancel') { swapMode = false; render(); }

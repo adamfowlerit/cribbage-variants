@@ -252,7 +252,7 @@ function log(s, msg) {
   if (s.log.length > 80) s.log.splice(0, s.log.length - 80);
 }
 
-export function newGame(cfg, seats) {
+export function newGame(cfg, seats, carry = null) {
   const s = {
     cfg: cleanCfg(cfg),
     players: seats.map((x) => ({ name: x.name, bot: !!x.bot, score: 0, prev: 0, mystery: null, bonus: [], tokens: { recut: true, swap: true, again: true }, coins: 4, perks: [], levels: { Fifteens: 0, Pairs: 0, Runs: 0, Flush: 0 }, hand: [], kept: [], discarded: false, blind: null, passCard: null })),
@@ -261,7 +261,7 @@ export function newGame(cfg, seats) {
     starter: null, starter2: null, limit: 31, peg: null, show: null,
     log: [], ready: [], over: false, winners: [], sudden: false, poison: 0, gamble: null, wheelUsed: {}, fx: [],
   };
-  if (legOn(s)) legInit(s);
+  if (legOn(s)) legInit(s, carry);
   log(s, `${s.players[s.dealer].name} deals first.`);
   const n0 = seats.length;
   s.captain = s.cfg.mods.captain && n0 === 3 ? rnd(3) : null;
@@ -1623,18 +1623,31 @@ const LEG_PICKS = {
 const MAX_TORN = 6, BOOST_CAP = 4, SUITS4 = ['S', 'H', 'D', 'C'];
 const SUIT_SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const cardName = (c) => (c[0] === 'T' ? '10' : c[0]) + (SUIT_SYM[c[1]] || '');
-function legInit(s) {
-  const n = s.players.length, so = {};
+function legInit(s, carry) {
+  const n = s.players.length, so = {}, c = carry && carry.suitOwner ? carry : null;
   if (n === 2) { const r = rnd(2); so.H = r; so.D = r; so.S = 1 - r; so.C = 1 - r; }
   else shuffle(SUITS4.slice()).forEach((su, i) => { if (i < n) so[su] = i; });
   s.leg = {
     kind: s.cfg.legacy.kind, total: s.cfg.legacy.laps * n, suitOwner: so, conv: {}, boost: {}, torn: [], rules: [], flags: {}, scars: [], hist: [], book: [],
-    mission: null, done: {}, event: null, revDone: false, pegB: {}, inc: {}, notes: [], pick: null,
+    mission: null, done: {}, event: null, revDone: false, pegB: {}, inc: {}, notes: [], pick: null, camp: carry && carry.camp ? carry.camp : null,
   };
-  log(s, `Legacy campaign (${s.leg.kind === 'coop' ? 'co-op' : 'competitive'}): ${s.leg.total} hands, ${s.cfg.legacy.laps} deals each.`);
-  s.players.forEach((p, i) => legBook(s, `${p.name} owns ${legSuitsText(s, i)}.`));
+  const L = s.leg;
+  if (c) {
+    // A later game of a saved campaign: everything that was changed for good comes back.
+    Object.assign(L, { suitOwner: { ...c.suitOwner }, conv: { ...c.conv }, boost: { ...c.boost }, torn: c.torn.slice(), rules: c.rules.slice(), flags: { ...c.flags }, scars: c.scars.slice(), book: c.book.slice(), revDone: !!c.revDone });
+    for (const r of L.rules) if (MOD_KEYS.includes(r.key)) s.cfg.mods[r.key] = true;
+    for (const x of L.scars) if (MOD_KEYS.includes(x.key)) s.cfg.mods[x.key] = true;
+  }
+  log(s, `Legacy ${L.kind === 'coop' ? 'co-op' : 'competitive'}${L.camp ? `, game ${L.camp.game} of ${L.camp.games}` : ''}: ${L.total} hands, ${s.cfg.legacy.laps} deals each.`);
+  if (!c) s.players.forEach((p, i) => legBook(s, `${p.name} owns ${legSuitsText(s, i)}.`));
 }
-const legBook = (s, text) => { s.leg.book.push({ hand: s.handNo, text }); log(s, text); };
+// What a campaign keeps between games.
+export function legCarry(s) {
+  const L = s.leg;
+  return { suitOwner: { ...L.suitOwner }, conv: { ...L.conv }, boost: { ...L.boost }, torn: L.torn.slice(), rules: L.rules.slice(), flags: { ...L.flags }, scars: L.scars.slice(), book: L.book.slice(-300), revDone: L.revDone };
+}
+const legMore = (s) => !!(s.leg.camp && s.leg.camp.game < s.leg.camp.games); // another game of the campaign follows this one
+const legBook = (s, text) => { s.leg.book.push({ game: s.leg.camp ? s.leg.camp.game : 0, hand: s.handNo, text }); log(s, text); };
 const legSuitsOf = (s, pi) => SUITS4.filter((su) => s.leg.suitOwner[su] === pi);
 const legSuitsText = (s, pi) => { const m = legSuitsOf(s, pi); return m.length === 2 ? (m.includes('H') ? 'the red suits ♥♦' : 'the black suits ♠♣') : m.map((x) => SUIT_SYM[x]).join(''); };
 const legWildFives = (s) => !!(s.leg.flags.wildfives || (s.leg.event && s.leg.event.key === 'wildfives'));
@@ -1755,7 +1768,7 @@ function legApply(s, pi, o) {
 export const legPending = (s) => (s.leg && s.leg.pick ? Object.keys(s.leg.pick.q).map(Number).filter((i) => s.leg.pick.q[i].length) : []);
 export function legacyAfter(s) {
   if (!legOn(s) || s.over || s.phase !== 'show') return;
-  const L = s.leg, n = s.players.length, k = s.handNo, last = k >= L.total, co = L.kind === 'coop', F = L.flags, caps = legCaps(s);
+  const L = s.leg, n = s.players.length, k = s.handNo, last = k >= L.total && !legMore(s), co = L.kind === 'coop', F = L.flags, caps = legCaps(s);
   L.pick = null; L.notes = [];
   const note = (pi, pts, why) => { addScore(s, pi, pts, why); L.notes.push(`${s.players[pi].name}: +${pts} ${why}`); };
   const tot = s.show.hands.map((h) => h.total), hi = Math.max(...tot), lo = Math.min(...tot);
@@ -1796,7 +1809,8 @@ export function legacyAfter(s) {
   const q = {}, taken = new Set(), can = L.torn.length < MAX_TORN;
   for (let i = 0; i < n; i++) q[i] = [];
   // End of a lap: the player in last place changes the rules for good.
-  if (k % n === 0) {
+  // In a campaign that is the end of each game; in a one-off game, the end of each lap.
+  if (L.camp ? k >= L.total : k % n === 0) {
     const ht = (i) => { const h = s.show.hands.find((x) => x.p === i); return h ? h.total : 0; };
     const ch = s.players.map((_, i) => i).sort((a, b) => s.players[a].score - s.players[b].score || ht(a) - ht(b) || a - b)[0];
     const opts = shuffle(Object.keys(LEG_RULES).filter((x) => !L.flags[x] && !s.cfg.mods[x])).slice(0, 3).map((key) => ({ k: 'rule', key, name: LEG_RULES[key][0], desc: LEG_RULES[key][1] }));
@@ -1827,11 +1841,11 @@ function legFinish(s) {
   if (L.kind === 'coop') {
     const team = teamTotal(s), goal = legGoal(s, L.total);
     s.winners = team >= goal ? s.players.map((_, i) => i) : [];
-    legBook(s, `Campaign over. Team total ${team} against a goal of ${goal}: ${s.winners.length ? 'the team wins!' : 'the team falls short.'}`);
+    legBook(s, `Game over. Team total ${team} against a goal of ${goal}: ${s.winners.length ? 'the team wins!' : 'the team falls short.'}`);
   } else {
     const max = Math.max(...s.players.map((p) => p.score));
     s.winners = s.players.map((p, i) => (p.score === max ? i : -1)).filter((i) => i >= 0);
-    legBook(s, `Campaign over. ${s.winners.map((i) => s.players[i].name).join(' and ')} win${s.winners.length > 1 ? '' : 's'} with ${max}.`);
+    legBook(s, `Game over. ${s.winners.map((i) => s.players[i].name).join(' and ')} win${s.winners.length > 1 ? '' : 's'} with ${max}.`);
   }
 }
 
@@ -1885,7 +1899,7 @@ export function pendingPlayers(s) {
 function legView(s, pi) {
   const L = s.leg, k = s.handNo, set = pi >= 0 && L.pick && L.pick.q[pi] && L.pick.q[pi][0] ? L.pick.q[pi][0] : null, caps = legCaps(s);
   return {
-    kind: L.kind, laps: s.cfg.legacy.laps, total: L.total, hand: k, torn: L.torn.slice(), scars: L.scars.slice(), hist: L.hist.slice(),
+    kind: L.kind, laps: s.cfg.legacy.laps, total: L.total, hand: k, camp: L.camp, torn: L.torn.slice(), scars: L.scars.slice(), hist: L.hist.slice(),
     suitOwner: { ...L.suitOwner }, conv: { ...L.conv }, boost: { ...L.boost }, wildFives: legWildFives(s), caps,
     suits: s.players.map((_, i) => legSuitsOf(s, i)),
     rules: L.rules.map((r) => ({ ...r, name: LEG_RULES[r.key][0], desc: LEG_RULES[r.key][1] })),
