@@ -31,6 +31,7 @@ export function handle(room, pid, msg, connected) {
 }
 function handleInner(room, pid, msg, connected) {
   const g = room.game, i = seatOf(room, pid), isHost = hostId(room, connected) === pid;
+  if (g && i >= 0 && g.phase !== 'show' && GAME_ACTIONS.includes(msg.t) && legPending(g).includes(i)) return 'Make your Legacy choices first.';
   switch (msg.t) {
     case 'join': {
       const name = cleanName(msg.name);
@@ -102,7 +103,7 @@ function handleInner(room, pid, msg, connected) {
       return applyGo(g, i);
     case 'legacy':
       if (!g || i < 0) return 'You are not in this game.';
-      return applyLegacy(g, i, msg.idx);
+      return applyLegacy(g, i, msg.idx, typeof msg.name === 'string' ? msg.name : null);
     case 'buy':
       if (!g || i < 0) return 'You are not in this game.';
       return applyBuy(g, i, msg.key);

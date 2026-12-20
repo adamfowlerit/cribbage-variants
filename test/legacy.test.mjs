@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { newGame, cleanCfg, MOD_KEYS, LEG_RULES, LEG_SCARS, nextHand, viewFor, applyLegacy, legPending, legGoal, legacyAfter, applyPlay, legSuit, legScoringCards } from '../src/engine.js';
+import { newGame, cleanCfg, MOD_KEYS, LEG_RULES, LEG_SCARS, LEG_POWERS, applyGo, nextHand, viewFor, applyLegacy, legPending, legGoal, legacyAfter, applyPlay, legSuit, legScoringCards } from '../src/engine.js';
 import { newRoom, handle, botStep, needsBot, settle, stateFor } from '../src/room.js';
 
 for (const k of LEG_SCARS) assert.ok(MOD_KEYS.includes(k), 'known mod ' + k);
@@ -62,12 +62,13 @@ for (let k = 0; k < 300; k++) {
   assert.equal(g.handNo, n * g.cfg.legacy.laps); done++;
 }
 // ---- rules of the suit system ----
-const mk = (kind, hands, so) => {
+const mk = (kind, hands, so, pw) => {
   const g = newGame(cleanCfg({ legacy: { kind, laps: 2 }, mods: {} }), seats(hands.length, false));
   g.dealer = hands.length - 1; g.starter = '2C'; g.phase = 'peg'; g.poison = 0; g.gamble = null; g.limit = 31; g.event = null; g.hot = -1; g.magic = 0; g.meteor = 0; g.wheel = null; g.cribOwner = null; g.cursed = null; g.draftRow = [];
   hands.forEach((h, i) => { g.players[i].hand = h.split(' '); g.players[i].kept = h.split(' '); g.players[i].score = 20; g.players[i].blind = null; });
   g.crib = '3C 3D 6C 9S'.split(' '); g.peg = { count: 0, seq: [], table: [], turn: 0, dir: 1, passed: [], bomb: -1 };
   g.leg.suitOwner = so || { H: 0, D: 0, S: 1, C: 1 }; g.leg.pegB = {}; g.leg.inc = {}; g.leg.done = {}; g.leg.event = null; g.leg.mission = { key: 'pair', n: 0, text: 'Peg a pair' };
+  g.leg.pw = pw || {}; g.leg.pick = null; g.leg.setup = true; g.leg.sig = {}; g.leg.pwUse = {}; g.leg.shield = {};
   return g;
 };
 { // own suit pegging bonus: only when the play scores, at most twice a hand
@@ -153,6 +154,51 @@ const mk = (kind, hands, so) => {
   assert.equal(handle(room, 'h0', { t: 'lobby' }, ['h0', 'g1']), null); assert.equal(room.game, null);
 }
 
+// ---- suit powers and signature cards ----
+{ // setup: two players choose a power suit, then name a signature card of it; discards wait for that
+  const room = newRoom('S'); room.seats = [{ name: 'Hu', bot: false, id: 'h0' }, { name: 'Bo', bot: true, id: 'b1' }];
+  room.cfg = cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }); room.game = newGame(room.cfg, room.seats);
+  const g = room.game, con = ['h0'];
+  assert.deepEqual(legPending(g), [0]); assert.equal(Object.keys(g.leg.pw).length, 1, 'the bot has chosen'); assert.equal(Object.keys(g.leg.sig).length, 1);
+  assert.match(handle(room, 'h0', { t: 'discard', crib: g.players[0].hand.slice(0, 2) }, con), /Legacy choices first/);
+  let v = viewFor(g, 0).legacy.pick; assert.equal(v.type, 'power'); assert.equal(v.opts.length, 2);
+  const su = v.opts[1].suit; assert.equal(handle(room, 'h0', { t: 'legacy', idx: 1 }, con), null); assert.equal(g.leg.pw[su], 1);
+  v = viewFor(g, 0).legacy.pick; assert.equal(v.type, 'sig'); assert.equal(v.opts.length, 3); assert.ok(v.opts.every((o) => o.card[1] === su));
+  assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0, name: '  <b>Old Faithful</b> the very long name here ' }, con), null);
+  const sg = g.leg.sig[v.opts[0].card]; assert.ok(sg && sg.name.length <= 20 && !/[<>]/.test(sg.name)); assert.deepEqual(legPending(g), []);
+  assert.equal(viewFor(g, 1).legacy.powers.length, 2); assert.equal(Object.keys(viewFor(g, 1).legacy.sig).length, 2);
+}
+{ const g = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(3)); assert.equal(Object.keys(g.leg.pw).length, 3); assert.equal(Object.keys(g.leg.sig).length, 3); }
+{ // Thieves steal from the leader on a pair; Guardians block it
+  const g = mk('comp', ['8H 4H', '8S 9C'], null, { S: 2 }); applyPlay(g, 0, '8H'); applyPlay(g, 1, '8S');
+  assert.equal(g.players[0].score, 18); assert.equal(g.players[1].score, 20 + 2 + 2 + 1, 'pair 2 + stolen 2 + own suit 1');
+  const h = mk('comp', ['8H 4H', '8S 9C'], null, { S: 2, H: 1 }); applyPlay(h, 0, '8H'); applyPlay(h, 1, '8S');
+  assert.equal(h.players[0].score, 19, 'one point blocked'); assert.equal(h.players[1].score, 20 + 2 + 1 + 1);
+  const c = mk('coop', ['8H 4H', '8S 9C'], null, { S: 3 }); applyPlay(c, 0, '8H'); applyPlay(c, 1, '8S'); assert.equal(c.players[0].score, 20); assert.equal(c.players[1].score, 20 + 2 + 3 + 1);
+}
+{ // Merchants: fifteen made with a diamond; Saboteurs: next player says go after a club
+  const g = mk('comp', ['5D 4H', 'TS 9C'], null, { D: 2 }); applyPlay(g, 1 - 1, '5D'); g.peg.turn = 1; applyPlay(g, 1, 'TS'); assert.equal(g.players[1].score, 23, 'the rival made the fifteen with a spade: no Merchants');
+  const m = mk('comp', ['TH 4H', '5S 9C'], { S: 0, C: 0, H: 1, D: 1 }, { D: 2 }); m.players[1].hand = ['5D', '9C']; applyPlay(m, 0, 'TH'); applyPlay(m, 1, '5D'); assert.equal(m.players[1].score, 20 + 2 + 2 + 1, 'fifteen 2 + Merchants 2 + own suit 1');
+  const s = mk('comp', ['KH 9D', 'KC QS'], null, { C: 2 }); s.peg.count = 12; s.peg.turn = 1; s.players[0].hand = ['KH']; s.players[1].hand = ['KC', 'QS'];
+  applyPlay(s, 1, 'KC'); assert.equal(s.players[1].score, 20 + 2 + 1, 'Saboteurs 2 when the next player has to say go, then 1 for the go');
+}
+{ // show: Guardians with two hearts, Merchants per fifteen with a diamond (capped at level + 1)
+  const g = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD'], null, { H: 2, D: 1 }); g.phase = 'show'; g.handNo = 1; g.starter = 'KS';
+  g.show = { hands: [{ p: 0, total: 14, cards: [] }, { p: 1, total: 2, cards: [] }], crib: { owner: 1 } }; legacyAfter(g);
+  assert.equal(g.players[0].score, 20 + 3 + 2 + 2, 'own suit 3 + Guardians 2 + Merchants capped at 2');
+  assert.deepEqual(g.leg.pick.q[0][0].opts.map((o) => o.k), ['recruit', 'train', 'wild']);
+  const tr = g.leg.pick.q[0][0].opts[1]; assert.equal(applyLegacy(g, 0, 1), null); assert.equal(g.leg.pw[tr.suit], tr.suit === 'H' ? 3 : 2);
+}
+{ // signature card: 5 once a game for the owner of its suit, protected from wild, recruit and tear
+  const g = mk('comp', ['7H 4H', 'TS 9C']); g.leg.sig['7H'] = { name: 'Old Faithful', by: 'B0', used: 0 }; g.fx = [];
+  applyPlay(g, 0, '7H'); assert.equal(g.players[0].score, 25); assert.ok(g.fx.some((f) => /Old Faithful/.test(f.title)));
+  const h = mk('comp', ['7H 4H', 'TS 9C']); h.leg.sig['7H'] = { name: 'Old Faithful', by: 'B0', used: 1 }; applyPlay(h, 0, '7H'); assert.equal(h.players[0].score, 20, 'already used this game');
+  const r = mk('comp', ['TS 4H', '7H 9C']); r.leg.sig['7H'] = { name: 'Old Faithful', by: 'B0', used: 0 }; applyPlay(r, 0, 'TS'); applyPlay(r, 1, '7H'); assert.equal(r.players[1].score, 20, 'a rival gets nothing from it');
+  for (let k = 0; k < 40; k++) { const x = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD']); for (const c of ['AH', '2H', '3H', '4H', '6H', '7H', '8H', '9H', 'TH', 'JH', 'QH', 'KH', '5H']) x.leg.sig[c] = { name: 'n', by: 'b', used: 0 };
+    x.phase = 'show'; x.handNo = 1; x.show = { hands: [{ p: 0, total: 1, cards: [] }, { p: 1, total: 9, cards: [] }], crib: { owner: 1 } }; legacyAfter(x);
+    for (const set of x.leg.pick.q[1]) for (const o of set.opts) if (['wild', 'tear', 'recruit'].includes(o.k)) assert.notEqual(o.card[1], 'H'); }
+}
+
 // ---- saved campaign: five games on one table, everything changed for good carries over ----
 for (const kind of ['comp', 'coop']) {
   const room = newRoom('CAMP'); const con = ['h0'];
@@ -165,6 +211,7 @@ for (const kind of ['comp', 'coop']) {
     const g = room.game; assert.deepEqual([g.leg.camp.game, g.leg.camp.games], [gm, 5]);
     if (prev) { // the deck and rules come back exactly as the last game left them
       assert.deepEqual(g.leg.suitOwner, prev.suitOwner); assert.deepEqual(g.leg.conv, prev.conv); assert.deepEqual(g.leg.boost, prev.boost); assert.deepEqual(g.leg.torn, prev.torn);
+      assert.deepEqual(g.leg.pw, prev.pw); assert.deepEqual(Object.keys(g.leg.sig), Object.keys(prev.sig)); assert.equal(Object.keys(g.leg.sig).length, 3); assert.deepEqual(legPending(g), [], 'setup only happens once');
       assert.deepEqual(g.leg.rules, prev.rules); for (const r of prev.rules) assert.ok(MOD_KEYS.includes(r.key) ? g.cfg.mods[r.key] : g.leg.flags[r.key]);
       assert.equal(g.leg.rules.length, gm - 1, 'one rule change after each game but the last'); assert.ok(g.leg.book.length >= prev.book.length);
     }
