@@ -1593,9 +1593,9 @@ function doShow(s) {
 }
 
 // ---------- Legacy campaigns ----------
-// A fixed number of hands (laps x players, so everyone deals equally often) in which the game changes for good.
+// A fixed number of hands (laps x players, so everyone deals equally often) in which the game changes permanently.
 // Every player owns a suit (a colour with two players). Scoring with your own suit pays a small capped bonus.
-// After each hand everyone changes a card for good: boost one of their own (it pays them when someone else plays it),
+// After each hand everyone changes a card permanently: boost one of their own (it pays them when someone else plays it),
 // recruit a card into their suit, turn a rival's card wild, or tear one up. Ownership of a card only ever changes
 // through its suit. At the end of each lap the player in last place picks 1 of 3 permanent rule changes. Each hand has
 // a mission, shown before the discard, that earns an extra pick. From the second lap a lap can open with an event.
@@ -1643,7 +1643,7 @@ const BOX_ITEMS = {
   second: ['The Second Seal', 'Every player now chooses and names a second signature card.'],
   mastery: ['Mastery', 'Every suit power rises a level at once, and powers can now be trained to level 4.'],
   heirloom: ['The Heirloom', 'The player at the bottom of the standings may use their signature cards once every hand, not once a game, for the rest of the campaign.'],
-  cache: ['The Cache', 'Supplies for everyone: each player makes an extra change for good.'],
+  cache: ['The Cache', 'Supplies for everyone: each player makes an extra permanent change.'],
 };
 function legBoxInit(s) {
   const items = shuffle(['jokers', 'vault', 'second', 'mastery', 'heirloom']), conds = shuffle(['bighand', 'twowins', 'level3', 'wilds']).concat(['finale']);
@@ -1671,7 +1671,7 @@ function legOpenBox(s, box) {
   legBook(s, `A sealed box opens (${BOX_CONDS[box.cond](s)}): ${BOX_ITEMS[item][0]}. ${BOX_ITEMS[item][1]}${extra}`);
   pushFx(s, 'box', `A sealed box opens: ${BOX_ITEMS[item][0]}`, `${BOX_CONDS[box.cond](s)}.\n\n${BOX_ITEMS[item][1]}${extra}`);
   if (item === 'second') for (let i = 0; i < n; i++) legQueue(s, i, { type: 'sig', title: 'The Second Seal: choose and name a second signature card', opts: null });
-  if (item === 'cache') { const taken = new Set(); for (let i = 0; i < n; i++) { const set = legCardSet(s, i, ['recruit', 'train', 'boost'], 'The Cache: an extra change for good', taken); if (set.opts.length) legQueue(s, i, set); } }
+  if (item === 'cache') { const taken = new Set(); for (let i = 0; i < n; i++) { const set = legCardSet(s, i, ['recruit', 'train', 'boost'], 'The Cache: an extra permanent change', taken); if (set.opts.length) legQueue(s, i, set); } }
 }
 function legBoxCheck(s, ev = {}) {
   const L = s.leg; if (!L.boxes || L.boxBusy || !legHas(s, 'late')) return;
@@ -1694,7 +1694,7 @@ const LEG_NEW = {
   coins: ['Coins and points', 'From now on everything scored before the show is paid in coins, and only the show scores points. The most points wins the game. Coins are for spending: left over at the end, they only break ties.'],
   suits: ['Suits', 'Every player now owns a suit, and its cards are marked with their colour. Owning them does nothing extra yet: the things that arrive over the next hands will use them.'],
   auction: ['The redraw auction', 'After each deal everyone secretly bids coins. The one highest bidder pays their bid and may swap as many cards as they like for new ones. If the top bids tie, nobody redraws and nobody pays.'],
-  draft: ['The draft', 'After every hand a row of changes for good is laid out, one more than there are players. Last place picks first, and what you take the others cannot have. A card in the row is recruited into your suit, or boosted if it is already yours: a boosted card pays its suit’s owner coins whenever another player plays it.'],
+  draft: ['The draft', 'After every hand a row of permanent changes is laid out: one more than there are players.\nLast place picks first. What you take, the others cannot have.\nTake a card to recruit it into your suit. If it is already yours, you boost it instead.\nA boosted card pays coins to the owner of its suit whenever another player plays it.'],
   starter: ['Dealer’s choice', `After the starter is turned, the dealer may pay ${SR_COST} coins to turn a new one, once.`],
   powers: ['Suit powers', 'Every suit is now a faction with its own power. The draft can train it through three levels.'],
   missions: ['Missions', 'Each hand has a mission, shown before the discard. Everyone who completes it picks ahead of the others in the draft.'],
@@ -1889,10 +1889,10 @@ function legSigPlay(s, pi, card, sg, pts) {
 }
 
 const LEG_PICKS = {
-  train: 'Train your suit: its power goes up a level for good.',
+  train: 'Train your suit: its power permanently goes up a level.',
   boost: 'Boost: whenever another player plays this card, its suit’s owner pegs 1 (2 if boosted twice).',
-  recruit: 'Recruit: this card joins your suit for good.',
-  wild: 'Turn wild: both cards count as every player’s own suit for good, so their owners lose the edge.',
+  recruit: 'Recruit: this card permanently joins your suit.',
+  wild: 'Turn wild: both cards permanently count as every player’s own suit, so their owners lose the edge.',
   tear: 'Tear up: this card is removed from every future deal.',
 };
 const MAX_TORN = 6, BOOST_CAP = 4, SUITS4 = ['S', 'H', 'D', 'C'];
@@ -1912,7 +1912,7 @@ function legInit(s, carry) {
   if (n > 2) for (const su of Object.keys(so)) s.leg.pw[su] = 1; // with two players each picks one of their two suits
   const L = s.leg;
   if (c) {
-    // A later game of a saved campaign: everything that was changed for good comes back.
+    // A later game of a saved campaign: everything that was changed permanently comes back.
     Object.assign(L, { suitOwner: { ...c.suitOwner }, conv: { ...c.conv }, boost: { ...c.boost }, torn: c.torn.slice(), rules: c.rules.slice(), flags: { ...c.flags }, scars: c.scars.slice(), book: c.book.slice(), revDone: !!c.revDone, pw: { ...(c.pw || L.pw) }, sig: JSON.parse(JSON.stringify(c.sig || {})), setup: !!c.setup, boxes: c.boxes ? JSON.parse(JSON.stringify(c.boxes)) : null, maxLvl: c.maxLvl || 3, heir: c.heir == null ? null : c.heir });
     for (const b of L.boxes || []) if (b.open) { if (b.item === 'jokers') s.cfg.mods.jokers = true; if (b.item === 'vault') s.cfg.mods.pot = true; }
     for (const r of L.rules) if (MOD_KEYS.includes(r.key)) s.cfg.mods[r.key] = true;
@@ -1934,7 +1934,7 @@ const legChange = (s, text) => { legBook(s, text); s.leg.changes.push(text); };
 function legReveal(s) {
   const L = s.leg;
   if (!L.changes.length || legPending(s).length) return;
-  pushFx(s, 'legacy', 'Changed for good', L.changes.join('\n')); L.changes = [];
+  pushFx(s, 'legacy', 'Permanent changes', L.changes.join('\n')); L.changes = [];
 }
 const legSuitsOf = (s, pi) => SUITS4.filter((su) => s.leg.suitOwner[su] === pi);
 const legSuitsText = (s, pi) => { const m = legSuitsOf(s, pi); return m.length === 2 ? (m.includes('H') ? 'the red suits ♥♦' : 'the black suits ♠♣') : m.map((x) => SUIT_SYM[x]).join(''); };
@@ -2123,7 +2123,7 @@ function legApply(s, pi, o) {
     const [name, desc] = LEG_RULES[o.key];
     if (MOD_KEYS.includes(o.key)) s.cfg.mods[o.key] = true; else L.flags[o.key] = true;
     L.rules.push({ key: o.key, by: pi, hand: s.handNo });
-    legBook(s, `${p.name}, in last place, changes the rules for good: ${name}. ${desc}`);
+    legBook(s, `${p.name}, in last place, makes a permanent rule change: ${name}. ${desc}`);
     pushFx(s, 'legacy', `${p.name} changes the rules: ${name}`, desc + ' This lasts for the rest of the campaign.');
     return;
   }
@@ -2137,7 +2137,7 @@ function legApply(s, pi, o) {
   if (o.k === 'boost') { L.boost[o.card] = Math.min(2, (L.boost[o.card] || 0) + 1); legChange(s, `${p.name} boosts the ${nm}: it pays ${L.boost[o.card]}${legComp(s) ? ' coin' + (L.boost[o.card] === 1 ? '' : 's') : ''} when another player plays it.`); }
   else if (o.k === 'recruit') { L.conv[o.card] = legSuitsOf(s, pi)[0]; legChange(s, `${p.name} recruits ${whose}${nm} into ${legSuitsText(s, pi)}.`); }
   else if (o.k === 'wild') { L.conv[o.card] = 'W'; const two = o.card2 && !L.torn.includes(o.card2) && !L.sig[o.card2]; if (two) L.conv[o.card2] = 'W'; legChange(s, `${p.name} turns ${whose}${nm}${two ? ' and ' + cardName(o.card2) : ''} wild.`); }
-  else if (o.k === 'tear') { L.torn.push(o.card); delete L.conv[o.card]; delete L.boost[o.card]; legChange(s, `${p.name} tears up ${whose}${nm} for good.`); }
+  else if (o.k === 'tear') { L.torn.push(o.card); delete L.conv[o.card]; delete L.boost[o.card]; legChange(s, `${p.name} tears up ${whose}${nm} permanently.`); }
 }
 export function legPending(s) {
   const L = s.leg; if (!L) return [];
@@ -2208,19 +2208,19 @@ export function legacyAfter(s) {
   if (last) return;
   const q = {}, taken = new Set(), can = L.torn.length < MAX_TORN;
   for (let i = 0; i < n; i++) q[i] = [];
-  // End of a lap: the player in last place changes the rules for good.
+  // End of a lap: the player in last place makes a permanent rule change.
   // In a campaign that is the end of each game; in a one-off game, the end of each lap.
   if ((co || legHas(s, 'late')) && (L.camp ? k >= L.total : k % n === 0)) {
     const ht = (i) => { const h = s.show.hands.find((x) => x.p === i); return h ? h.total : 0; };
     const ch = s.players.map((_, i) => i).sort((a, b) => s.players[a].score - s.players[b].score || ht(a) - ht(b) || a - b)[0];
     const opts = shuffle(Object.keys(LEG_RULES).filter((x) => !L.flags[x] && !s.cfg.mods[x] && !(comp && x === 'deeproots'))).slice(0, 3).map((key) => ({ k: 'rule', key, name: LEG_RULES[key][0], desc: LEG_RULES[key][1] }));
-    if (opts.length) q[ch].push({ type: 'rule', title: co ? 'The team is yours to steer: change the rules for good' : 'You are in last place: change the rules for good', opts });
+    if (opts.length) q[ch].push({ type: 'rule', title: co ? 'The team is yours to steer: make a permanent rule change' : 'You are in last place: make a permanent rule change', opts });
   }
   if (comp) { if (legHas(s, 'draft')) legDraftOpen(s); }
   else for (const h of s.show.hands) {
     const win = h.total === hi;
     const kinds = co ? (win ? ['recruit', 'train', 'boost'] : ['boost', 'boost']) : win ? ['recruit', 'train', 'boost'] : h.total === lo && can ? ['boost', 'wild', 'tear'] : ['boost', 'wild', 'boost'];
-    q[h.p].push(legCardSet(s, h.p, kinds, win ? 'Best hand: change a card for good' : 'Change a card for good', taken));
+    q[h.p].push(legCardSet(s, h.p, kinds, win ? 'Best hand: make a permanent change' : 'Make a permanent change', taken));
   }
   if (!comp) for (let i = 0; i < n; i++) if (L.done[i]) q[i].push(legCardSet(s, i, ['recruit', 'train', 'boost'], 'Mission complete: an extra pick', taken));
   for (let i = 0; i < n; i++) q[i] = q[i].filter((x) => x.opts.length);
@@ -2314,12 +2314,12 @@ function legView(s, pi) {
   const feats = comp ? Object.keys(LEG_STEPS).filter(H).map((f) => ({ key: f, name: LEG_NEW[f][0], desc: LEG_NEW[f][1] })) : [];
   const dItem = (o, i) => {
     const own = o.card ? legOwnerOf(s, o.card) : null, can = pi >= 0 && legDraftCan(s, pi, o);
-    const [title, desc] = o.k === 'purse' ? [`Purse: ${o.n} coins`, 'Coins now, nothing for good.']
+    const [title, desc] = o.k === 'purse' ? [`Purse: ${o.n} coins`, 'Coins now, nothing permanently.']
       : o.k === 'train' ? ['Train your suit', pi >= 0 && SUITS4.some((x) => legPower(s, pi, x) && L.pw[x] < L.maxLvl) ? (() => { const su = SUITS4.find((x) => legPower(s, pi, x) && L.pw[x] < L.maxLvl); return `${LEG_POWERS[su][0]} to level ${L.pw[su] + 1}: ${LEG_POWERS[su][1](L.pw[su] + 1, false)}`; })() : 'Your suit has nothing to train.']
-      : o.k === 'wild' ? ['Turn wild', 'These cards count as every suit for good, so their owner loses them.']
+      : o.k === 'wild' ? ['Turn wild', 'These cards permanently count as every suit, so their owner loses them.']
       : o.k === 'tear' ? ['Tear up', 'This card is removed from every future deal.']
       : own === pi && pi >= 0 ? [`Boost your ${cardName(o.card)}`, `It pays you ${Math.min(2, (L.boost[o.card] || 0) + 1)} coin${(L.boost[o.card] || 0) ? 's' : ''} whenever another player plays it.`]
-      : [`Recruit the ${cardName(o.card)}`, `It joins your suit for good${own !== null ? `, leaving ${s.players[own].name}` : ''}.${L.boost[o.card] ? ' It is boosted, so it will pay you.' : ''}`];
+      : [`Recruit the ${cardName(o.card)}`, `It joins your suit permanently${own !== null ? `, leaving ${s.players[own].name}` : ''}.${L.boost[o.card] ? ' It is boosted, so it will pay you.' : ''}`];
     return { i, k: o.k, card: o.card || null, card2: o.card2 || null, title, desc, by: o.by, can };
   };
   return {

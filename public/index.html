@@ -535,7 +535,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-22c';
+const CLIENT_V = '2026-12-22d';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -1031,7 +1031,7 @@ function legacyPanel(g) {
   const sigs = Object.entries(L.sig);
   if (sigs.length) h += `<p style="padding-top:8px"><b>Signature cards</b>${L.comp ? '' : ` <span class="sub">(score ${L.sigPts} once a game when the owner of the suit plays them)</span>`}</p>` + sigs.map(([c, v]) => `<div class="opt"><span class="cards" style="padding:0">${cardHtml(c, 'sm', '', 'disabled')}</span><span class="grow"><b>${esc(v.name)}</b>${v.ab ? ` <span class="pips" style="color:#ffd23f" title="${v.stars} use${v.stars === 1 ? '' : 's'}; it evolves at 3">${'★'.repeat(Math.min(3, v.stars))}${'☆'.repeat(Math.max(0, 3 - v.stars))}</span>` : ''}<span class="sub">${v.ab ? `${esc(v.ab)}: ${esc(v.abDesc)} ` : ''}Named by ${esc(v.by)}. ${v.captured ? 'Captured: it does nothing until its owner next plays it.' : v.ready ? 'Ready this game.' : 'Already used this game.'}</span></span></div>`).join('');
   if (L.boxes.length) h += `<p style="padding-top:8px"><b>Sealed boxes</b> <span class="sub">(what is inside stays secret until it opens)</span></p>` + L.boxes.map((b) => (b.open ? `<div class="lbox open"><span class="ic">🎁</span><span><b>${esc(b.name)}</b> <span class="sub">opened in game ${b.open}. ${esc(b.desc)}</span></span></div>` : `<div class="lbox"><span class="ic">🔒</span><span class="sub">Opens when: ${esc(b.cond.charAt(0).toLowerCase() + b.cond.slice(1))}.</span></div>`)).join('');
-  if (!L.comp || L.has.late) h += `<p style="padding-top:8px"><b>Rules changed for good</b></p>` + (L.rules.length ? L.rules.map((r) => `<p class="sub"><b>${esc(r.name)}</b>: ${esc(r.desc)} <i>Chosen by ${esc(g.players[r.by].name)} after hand ${r.hand}.</i></p>`).join('') : `<p class="sub">None yet. The player in last place picks 1 of 3 at the end of each game (each lap in a one-off game).</p>`);
+  if (!L.comp || L.has.late) h += `<p style="padding-top:8px"><b>Permanent rule changes</b></p>` + (L.rules.length ? L.rules.map((r) => `<p class="sub"><b>${esc(r.name)}</b>: ${esc(r.desc)} <i>Chosen by ${esc(g.players[r.by].name)} after hand ${r.hand}.</i></p>`).join('') : `<p class="sub">None yet. The player in last place picks 1 of 3 at the end of each game (each lap in a one-off game).</p>`);
   if (L.kind === 'coop') h += `<p style="padding-top:8px"><b>Scars</b></p>` + (L.scars.length ? L.scars.map((o) => `<p class="sub">${modName(o.key)} <i>Since hand ${o.hand}.</i></p>`).join('') : '<p class="sub">None yet. The team gains one each time it falls behind its goal.</p>');
   const changed = [...new Set([...Object.keys(L.conv), ...Object.keys(L.boost)])];
   if (!L.comp || L.has.draft) h += `<p style="padding-top:8px"><b>Changed cards</b> <span class="sub">(hover or hold a card for what it does)</span></p>` + (changed.length ? `<div class="cards" style="flex-wrap:wrap">${changed.map((c) => cardHtml(c, 'sm', '', 'disabled')).join('')}</div>` : '<p class="sub">None yet.</p>');
@@ -1082,7 +1082,7 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'aucgo') { send({ t: 'legacy', redraw: aucSel }); aucSel = []; }
   else if (a === 'sryes') send({ t: 'legacy', starter: true });
   else if (a === 'srno') send({ t: 'legacy', starter: false });
-  else if (a === 'campreset') { if (confirm('Abandon this campaign? The deck, suits, rules and history are lost for good.')) send({ t: 'campReset' }); }
+  else if (a === 'campreset') { if (confirm('Abandon this campaign? The deck, suits, rules and history are lost permanently.')) send({ t: 'campReset' }); }
   else if (a === 'token') send({ t: 'token', kind: el.dataset.k });
   else if (a === 'swapstart') { swapMode = true; render(); }
   else if (a === 'swapcancel') { swapMode = false; render(); }

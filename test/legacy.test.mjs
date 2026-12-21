@@ -93,7 +93,7 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
   const g = mk('coop', ['5H 5D TH JD', '2S 4S 8C QD']); g.handNo = 1; g.starter = 'KH'; g.leg.done = { 1: true }; showOf(g, [14, 2]); legacyAfter(g);
   assert.equal(g.players[0].score, 23); const q = g.leg.pick.q; assert.deepEqual(q[0].map((x) => x.opts.map((o) => o.k).join()), ['recruit,boost,boost']); assert.deepEqual(q[1].map((x) => x.opts.map((o) => o.k).join()), ['boost,boost', 'recruit,boost,boost']);
   assert.equal(applyLegacy(g, 0, 9), 'That is not on offer.'); assert.equal(applyLegacy(g, 0, 0), null); assert.equal(applyLegacy(g, 0, 0), 'You have no pick to make.');
-  assert.ok(!g.fx.some((f) => f.title === 'Changed for good')); applyLegacy(g, 1, 0); applyLegacy(g, 1, 0); assert.equal(g.fx.filter((f) => f.title === 'Changed for good').length, 1); assert.deepEqual(g.leg.changes, []);
+  assert.ok(!g.fx.some((f) => f.title === 'Permanent changes')); applyLegacy(g, 1, 0); applyLegacy(g, 1, 0); assert.equal(g.fx.filter((f) => f.title === 'Permanent changes').length, 1); assert.deepEqual(g.leg.changes, []);
 }
 { // co-op powers and the flat signature card
   const c = mk('coop', ['8H 4H', '8S 9C'], null, { S: 3 }); applyPlay(c, 0, '8H'); applyPlay(c, 1, '8S'); assert.equal(c.players[1].score, 20 + 2 + 3 + 1);
@@ -184,8 +184,8 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
   assert.equal(applyLegacy(g, 0, ci), null); assert.ok(mine ? g.leg.boost[card] === 1 : g.leg.conv[card] === 'H'); assert.deepEqual(legPending(g), [1]);
   assert.match(applyLegacy(g, 1, ci), /taken/); const pi = D.row.findIndex((o) => o.k === 'purse');
   if (pi >= 0) { const c = g.players[1].coins; assert.equal(applyLegacy(g, 1, pi), null); assert.equal(g.players[1].coins, c + 3); } else applyLegacy(g, 1, D.row.findIndex((o) => o.by === null));
-  assert.deepEqual(legPending(g), [2]); assert.ok(!g.fx.some((f) => f.title === 'Changed for good')); applyLegacy(g, 2, D.row.findIndex((o) => o.by === null && (o.k !== 'train')));
-  assert.deepEqual(legPending(g), []); assert.equal(g.fx.filter((f) => f.title === 'Changed for good').length, 1); assert.equal(D.row.filter((o) => o.by === null).length, 1, 'one item is left over');
+  assert.deepEqual(legPending(g), [2]); assert.ok(!g.fx.some((f) => f.title === 'Permanent changes')); applyLegacy(g, 2, D.row.findIndex((o) => o.by === null && (o.k !== 'train')));
+  assert.deepEqual(legPending(g), []); assert.equal(g.fx.filter((f) => f.title === 'Permanent changes').length, 1); assert.equal(D.row.filter((o) => o.by === null).length, 1, 'one item is left over');
 }
 { // signature abilities, stars, evolution, capture and winning it back
   const bank = mk('comp', ['7H 4H', 'TS 9C']); bank.leg.sig['7H'] = { name: 'Old Faithful', by: 'B0', used: 0, stars: 0, ab: 'bank' }; applyPlay(bank, 0, '7H'); assert.equal(bank.players[0].coins, 10); assert.equal(bank.leg.sig['7H'].stars, 1);
