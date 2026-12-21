@@ -1687,17 +1687,26 @@ function legBoxCheck(s, ev = {}) {
   L.boxBusy = false;
 }
 // ----- Competitive Legacy grows one step a hand, starting from plain cribbage -----
-const LEG_STEPS = { coins: 2, suits: 3, auction: 4, draft: 5, starter: 6, powers: 7, missions: 8, sig: 9, late: 10 };
+// The order things arrive in. Coins always come first and the sealed boxes last; the rest is shuffled for each
+// campaign, except that suits must come before the things that use them.
+const LEG_ORDER = ['coins', 'suits', 'auction', 'draft', 'starter', 'powers', 'missions', 'sig', 'late'];
+function legNewOrder() {
+  for (;;) {
+    const mid = shuffle(LEG_ORDER.slice(1, -1)), at = (f) => mid.indexOf(f);
+    if (at('suits') < at('draft') && at('suits') < at('powers') && at('suits') < at('sig')) return ['coins', ...mid, 'late'];
+  }
+}
+const legStepOf = (s, f) => s.leg.order.indexOf(f) + 2; // the hand of the campaign in which it arrives
 const LEG_COOP_HAS = { suits: 1, powers: 1, missions: 1, sig: 1, late: 1 };
 const SR_COST = 2, PURSE = 3;
 const LEG_NEW = {
   coins: ['Coins and points', 'From now on everything scored before the show is paid in coins, and only the show scores points. The most points wins the game. Coins are for spending: left over at the end, they only break ties.'],
   suits: ['Suits', 'Every player now owns a suit, and its cards are marked with their colour.\nWhenever another player plays a card of your suit, you collect a toll of 1 coin.'],
   auction: ['The redraw auction', 'After each deal everyone secretly bids coins. The one highest bidder pays their bid and may swap as many cards as they like for new ones. If the top bids tie, nobody redraws and nobody pays.'],
-  draft: ['The draft', 'After every hand a row of permanent changes is laid out: one more than there are players.\nLast place picks first. What you take, the others cannot have.\nTake a card to recruit it into your suit. If it is already yours, you boost it instead.\nA boosted card pays coins to the owner of its suit whenever another player plays it.'],
+  draft: ['The draft', 'After every hand a row of permanent changes is laid out: one more than there are players.\nLast place picks first. What you take, the others cannot have.\nTake a card to recruit it into your suit. If it is already yours, you boost it instead.\nA boosted card pays extra coins to the owner of its suit whenever another player plays it.'],
   starter: ['Dealer’s choice', `After the starter is turned, the dealer may pay ${SR_COST} coins to turn a new one, once.`],
-  powers: ['Suit powers', 'Every suit is now a faction with its own power. The draft can train it through three levels.'],
-  missions: ['Missions', 'Each hand has a mission, shown before the discard. Everyone who completes it picks ahead of the others in the draft.'],
+  powers: ['Suit powers', 'Every suit is now a faction with its own power. Once the draft is open, it can train a power through three levels.'],
+  missions: ['Missions', 'Each hand has a mission, shown before the discard. Everyone who completes it picks ahead of the others in the draft, once the draft is open.'],
   sig: ['Signature cards', 'Every player names one card of their suit and gives it an ability, which works once a game when the owner of its suit plays it. Each use earns a star, and at three stars it evolves. A rival who holds your signature card at the show captures it for 3 points, and it does nothing until you next play it.'],
   late: ['The sealed boxes', 'Five sealed boxes now wait for things to happen at the table: you can see what opens each, not what is inside. From here on the player in last place also changes a rule at the end of each game, and a lap can open with an event.'],
 };
@@ -1707,7 +1716,7 @@ export const LEG_ABIL = {
   bank: ['Banker', 'Pays 5 coins (8 once evolved).'],
 };
 const legComp = (s) => s.leg.kind === 'comp';
-export const legHas = (s, f) => (legComp(s) ? s.leg.step >= LEG_STEPS[f] : !!LEG_COOP_HAS[f]);
+export const legHas = (s, f) => (legComp(s) ? s.leg.step >= legStepOf(s, f) : !!LEG_COOP_HAS[f]);
 const legCoinsOn = (s) => !!s.leg && legComp(s) && legHas(s, 'coins');
 function legCoin(s, pi, pts, why) {
   const p = s.players[pi];
@@ -1907,6 +1916,7 @@ function legInit(s, carry) {
     mission: null, done: {}, event: null, revDone: false, pegB: {}, inc: {}, notes: [], pick: null, camp: carry && carry.camp ? carry.camp : null,
     pw: {}, sig: {}, setup: false, pwUse: {}, shield: {}, boxes: null, maxLvl: 3, heir: null, changes: [],
     step: carry && carry.camp ? (c ? c.step || 0 : 0) : 99, draft: null, auc: null, sr: null, inShow: false, aucLast: null, lastSig: {},
+    order: c && Array.isArray(c.order) && c.order.length === LEG_ORDER.length ? c.order.slice() : c ? LEG_ORDER.slice() : legNewOrder(),
   };
   for (const p of s.players) p.coins = 0;
   if (n > 2) for (const su of Object.keys(so)) s.leg.pw[su] = 1; // with two players each picks one of their two suits
@@ -1925,7 +1935,7 @@ function legInit(s, carry) {
 // What a campaign keeps between games.
 export function legCarry(s) {
   const L = s.leg;
-  return { suitOwner: { ...L.suitOwner }, conv: { ...L.conv }, boost: { ...L.boost }, torn: L.torn.slice(), rules: L.rules.slice(), flags: { ...L.flags }, scars: L.scars.slice(), book: L.book.slice(-300), revDone: L.revDone, pw: { ...L.pw }, sig: JSON.parse(JSON.stringify(L.sig)), setup: L.setup, boxes: L.boxes ? JSON.parse(JSON.stringify(L.boxes)) : null, maxLvl: L.maxLvl, heir: L.heir, step: L.step };
+  return { suitOwner: { ...L.suitOwner }, conv: { ...L.conv }, boost: { ...L.boost }, torn: L.torn.slice(), rules: L.rules.slice(), flags: { ...L.flags }, scars: L.scars.slice(), book: L.book.slice(-300), revDone: L.revDone, pw: { ...L.pw }, sig: JSON.parse(JSON.stringify(L.sig)), setup: L.setup, boxes: L.boxes ? JSON.parse(JSON.stringify(L.boxes)) : null, maxLvl: L.maxLvl, heir: L.heir, step: L.step, order: L.order.slice() };
 }
 const legMore = (s) => !!(s.leg.camp && s.leg.camp.game < s.leg.camp.games); // another game of the campaign follows this one
 const legBook = (s, text) => { s.leg.book.push({ game: s.leg.camp ? s.leg.camp.game : 0, hand: s.handNo, text }); log(s, text); };
@@ -2020,7 +2030,7 @@ function legStartHand(s) {
   L.pegB = {}; L.inc = {}; L.done = {}; L.pick = null; L.draft = null; L.event = null; L.pwUse = {}; L.shield = {}; L.inShow = false; L.auc = null; L.sr = null; L.mission = null;
   if (legComp(s)) {
     L.step++;
-    for (const f of Object.keys(LEG_STEPS)) if (LEG_STEPS[f] === L.step) legArrive(s, f);
+    for (const f of L.order) if (legStepOf(s, f) === L.step) legArrive(s, f);
     if (L.step >= 99 && !L.setup) legSetup(s); // a one-off game has everything from the first hand
   } else if (!L.setup) legSetup(s);
   if (k === 1 && legHas(s, 'late')) legBoxCheck(s);
@@ -2312,7 +2322,7 @@ export function pendingPlayers(s) {
 function legView(s, pi) {
   const L = s.leg, k = s.handNo, set = pi >= 0 ? legFront(s, pi) : null, caps = legCaps(s), co = L.kind === 'coop', comp = !co;
   const H = (f) => legHas(s, f), suitsOn = H('suits'), D = L.draft, A = L.auc;
-  const feats = comp ? Object.keys(LEG_STEPS).filter(H).map((f) => ({ key: f, name: LEG_NEW[f][0], desc: LEG_NEW[f][1] })) : [];
+  const feats = comp ? L.order.filter(H).map((f) => ({ key: f, name: LEG_NEW[f][0], desc: LEG_NEW[f][1] })) : [];
   const dItem = (o, i) => {
     const own = o.card ? legOwnerOf(s, o.card) : null, can = pi >= 0 && legDraftCan(s, pi, o);
     const [title, desc] = o.k === 'purse' ? [`Purse: ${o.n} coins`, 'Coins now, but no permanent change.']
@@ -2325,7 +2335,7 @@ function legView(s, pi) {
   };
   return {
     kind: L.kind, laps: s.cfg.legacy.laps, total: L.total, hand: k, camp: L.camp, torn: L.torn.slice(), scars: L.scars.slice(), hist: L.hist.slice(),
-    comp, step: L.step, feats, has: Object.fromEntries(Object.keys(LEG_STEPS).map((f) => [f, H(f)])), more: comp && L.step < LEG_STEPS.late,
+    comp, step: L.step, feats, has: Object.fromEntries(LEG_ORDER.map((f) => [f, H(f)])), more: comp && L.step < legStepOf(s, 'late'),
     coins: comp && H('coins') ? s.players.map((p) => p.coins || 0) : null, srCost: SR_COST,
     auc: s.phase === 'legauc' && A ? { stage: A.stage, bid: pi in A.bids ? A.bids[pi] : null, winner: A.winner, waiting: legPhasePending(s).map((i) => s.players[i].name) } : null, aucLast: L.aucLast,
     sr: s.phase === 'legstart' && L.sr ? { p: L.sr.p } : null,

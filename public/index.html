@@ -199,6 +199,56 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 @keyframes toastout{to{opacity:0;transform:translateY(-14px)}}
 @keyframes shake{0%,100%{transform:none}15%{transform:translate(-8px,3px)}30%{transform:translate(7px,-4px)}45%{transform:translate(-6px,-3px)}60%{transform:translate(5px,4px)}80%{transform:translate(-3px,1px)}}
 #app.shake{animation:shake .6s}
+
+/* ---------- look and feel pass ---------- */
+:root{--panel:rgba(6,26,15,.55);--line:rgba(255,255,255,.13);--gold:#f4c95d;--gold2:#d9a531;--shadow:0 8px 24px rgba(0,0,0,.35)}
+body{background:
+  radial-gradient(1200px 700px at 50% -10%,rgba(255,255,255,.10),transparent 60%),
+  radial-gradient(900px 900px at 50% 120%,rgba(0,0,0,.55),transparent 60%),
+  repeating-linear-gradient(45deg,rgba(255,255,255,.018) 0 2px,transparent 2px 5px),
+  repeating-linear-gradient(-45deg,rgba(0,0,0,.035) 0 2px,transparent 2px 5px),
+  linear-gradient(180deg,#17603a,#0d3520) fixed;background-attachment:fixed}
+h1{font-family:Georgia,'Times New Roman',serif;font-weight:700;letter-spacing:.01em;font-size:1.75rem;background:linear-gradient(180deg,#ffe9a8,#e0ab3a);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 2px 10px rgba(0,0,0,.25)}
+h2{font-family:Georgia,'Times New Roman',serif;font-size:1.12rem;letter-spacing:.02em;padding-bottom:6px;margin-bottom:.6em;border-bottom:1px solid rgba(244,201,93,.28)}
+.panel{background:linear-gradient(180deg,rgba(10,38,22,.72),rgba(5,22,13,.66));border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.07);backdrop-filter:blur(3px)}
+.code{font-family:Georgia,'Times New Roman',serif;letter-spacing:.22em;text-shadow:0 2px 8px rgba(0,0,0,.4)}
+button{background:linear-gradient(180deg,#ffd978,var(--gold2));box-shadow:0 2px 0 #a67a17,0 4px 10px rgba(0,0,0,.3);border-radius:10px;transition:transform .08s ease,box-shadow .08s ease,filter .12s ease}
+button:not(:disabled):hover{filter:brightness(1.07)}
+button:not(:disabled):active{transform:translateY(2px);box-shadow:0 0 0 #a67a17,0 2px 5px rgba(0,0,0,.3)}
+button.ghost{background:rgba(255,255,255,.05);box-shadow:none;border:1px solid rgba(255,255,255,.2)}
+button.ghost:not(:disabled):hover{background:rgba(255,255,255,.12);filter:none}
+button.ghost:not(:disabled):active{box-shadow:none}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+input[type=text],select{background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.18);border-radius:10px;box-shadow:inset 0 2px 4px rgba(0,0,0,.35)}
+input[type=checkbox]{accent-color:var(--gold2)}
+.seat{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:10px}
+.tag{background:rgba(0,0,0,.25)}
+.opt{border-top-color:rgba(255,255,255,.08)}
+.sc{background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 10px;transition:border-color .2s,box-shadow .2s}
+.sc.act{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 0 16px rgba(244,201,93,.35)}
+.dot{width:12px;height:12px;box-shadow:0 0 0 2px rgba(0,0,0,.25)}
+.bar{height:12px;background:rgba(0,0,0,.4);box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
+.bar i{background:linear-gradient(180deg,#ffe08a,#d9a531);box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+.num{font-size:1.25rem;color:#fff3cf;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.card{border-radius:9px;border:1px solid #cfc6ab;background:linear-gradient(155deg,#ffffff 0%,#fbf6e6 55%,#efe6cc 100%);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 2px 3px rgba(0,0,0,.25),0 6px 12px rgba(0,0,0,.28)}
+.card.red{color:#c62f22}
+button.card:not(:disabled):hover{transform:translateY(-5px);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 10px 18px rgba(0,0,0,.45);filter:none}
+button.card:not(:disabled):active{transform:translateY(-2px)}
+button.card{font-weight:inherit}
+.card.sel{transform:translateY(-12px);outline:3px solid var(--gold);box-shadow:0 12px 20px rgba(0,0,0,.5),0 0 14px rgba(244,201,93,.6)}
+.back{background-color:#7d1d2b;background-image:radial-gradient(circle at 50% 50%,rgba(255,220,150,.22) 0 18%,transparent 19%),repeating-linear-gradient(45deg,rgba(255,255,255,.12) 0 2px,transparent 2px 7px),repeating-linear-gradient(-45deg,rgba(255,255,255,.12) 0 2px,transparent 2px 7px);border:3px solid #fbf6e6;box-shadow:0 2px 3px rgba(0,0,0,.25),0 6px 12px rgba(0,0,0,.3)}
+.cards{gap:8px}
+@keyframes dealin{from{opacity:0;transform:translateY(14px) rotate(-3deg)}to{opacity:1;transform:none}}
+.crest,.lrow,.lbox{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.03));border-top:1px solid rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.06)}
+.coin{box-shadow:0 1px 0 rgba(0,0,0,.4)}
+dialog{background:linear-gradient(180deg,#134a2b,#0b2c1a);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.6);border:1px solid rgba(244,201,93,.35)}
+dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:blur(2px)}
+.toast{background:linear-gradient(180deg,#fff0a8,#f3d35c);border:1px solid #b88d1d;border-radius:14px;box-shadow:0 8px 22px rgba(0,0,0,.5)}
+details>summary{cursor:pointer}
+::selection{background:rgba(244,201,93,.4)}
+*{scrollbar-color:rgba(244,201,93,.5) rgba(0,0,0,.25)}
+@media (min-width:760px){#app{padding-top:22px}.panel{padding:18px}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
@@ -536,7 +586,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-22f';
+const CLIENT_V = '2026-12-22h';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -721,7 +771,7 @@ function lobbyHtml() {
   <div class="panel"><h2>Seats (${S.seats.length} of 4)</h2>${seats}
     ${host ? `<div class="row" style="margin-top:8px"><button class="ghost" data-a="addbot" ${S.seats.length >= 4 ? 'disabled' : ''}>Add a bot</button><span class="grow"></span><button data-a="start" ${S.seats.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p class="sub">Waiting for the host to start the game.</p>'}</div>
   ${campPanel(host)}<div class="panel"><h2>Game</h2>${modes}
-    <div class="opt stack"><span class="grow"><b>Legacy campaign</b><span class="sub">A saved campaign of 5 short games at this table. Competitive starts as plain cribbage and gains one thing every hand: first pegging turns into coins and the show into points, then suits that collect a toll, a secret auction to redraw your hand, a draft of permanent changes, the dealer’s paid redraw of the starter, suit powers, missions, signature cards and finally sealed boxes, rule changes and events. Most points wins each game, and most games wins the campaign, with the last game worth two. Co-op has everything from the first hand: the team shares a total that has to keep up with a rising goal, and each miss adds a scar.</span></span><select id="legkind" ${dis} ${S.camp && !S.camp.done && S.camp.played ? 'disabled title="Locked while a campaign is running"' : ''}>${[['off', 'Off'], ['comp', 'Competitive'], ['coop', 'Co-op']].map(([k, v]) => `<option value="${k}" ${(cfg.legacy || {}).kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="opt stack"><span class="grow"><b>Legacy campaign</b><span class="sub">A saved campaign of 5 short games at this table. Competitive starts as plain cribbage and gains one thing every hand. First pegging turns into coins and the show into points. Then, in an order shuffled for each campaign, come suits that collect a toll, a secret auction to redraw your hand, a draft of permanent changes, the dealer’s paid redraw of the starter, suit powers, missions and signature cards. Sealed boxes, rule changes and events come last. Most points wins each game, and most games wins the campaign, with the last game worth two. Co-op has everything from the first hand: the team shares a total that has to keep up with a rising goal, and each miss adds a scar.</span></span><select id="legkind" ${dis} ${S.camp && !S.camp.done && S.camp.played ? 'disabled title="Locked while a campaign is running"' : ''}>${[['off', 'Off'], ['comp', 'Competitive'], ['coop', 'Co-op']].map(([k, v]) => `<option value="${k}" ${(cfg.legacy || {}).kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     ${(cfg.legacy || {}).kind && cfg.legacy.kind !== 'off' ? `<div class="opt stack"><span class="grow"><b>Deals each</b><span class="sub">The campaign lasts this many deals per player.</span></span><select id="leglaps" ${dis}>${[2, 3, 4].map((t) => `<option ${cfg.legacy.laps === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : `<div class="opt"><span class="grow"><b>Play to</b></span><select id="target" ${dis}>${[31, 61, 121, 181, 241].map((t) => `<option ${cfg.target === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`}</div>
   <div class="panel"><h2>Variants</h2>${selBar(cfg, host)}${host ? `<div class="opt"><span class="grow"><b>Random variants</b><span class="sub">Switches every variant off, then turns on this many at random. ${Object.values(cfg.mods).filter(Boolean).length} on now.</span></span><input type="number" id="randn" min="0" max="${MODS.length}" value="${randN}" style="width:4.5em"> <button class="ghost small" data-a="randmods">Pick</button></div>` : '<p class="sub">Only the host can change these.</p>'}${mods}</div><div id="conn"></div>`;
 }

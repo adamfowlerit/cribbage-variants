@@ -69,6 +69,7 @@ const botOrHuman = (room, g, con) => {
   while (legPending(g).length && g.phase !== 'legstart' && g.phase !== 'legauc') { const before = JSON.stringify(g.leg.pick && g.leg.pick.q) + legPending(g); handle(room, 'h0', { t: 'legacy', idx: 0 }, con); if (!legPending(g).includes(0)) break; if (before === JSON.stringify(g.leg.pick && g.leg.pick.q) + legPending(g)) { handle(room, 'h0', { t: 'legacy', idx: (g.leg.draft ? g.leg.draft.row.findIndex((o) => o.by === null && o.k !== 'train') : 0) }, con); break; } }
   if (g.phase === 'legauc') { if (g.leg.auc.stage === 'bid') handle(room, 'h0', { t: 'legacy', bid: 0 }, con); else handle(room, 'h0', { t: 'legacy', redraw: [] }, con); return; }
   if (g.phase === 'legstart') { handle(room, 'h0', { t: 'legacy', starter: false }, con); return; }
+  if (g.phase === 'show') { if (needsBot(room)) botStep(room); else { handle(room, 'h0', { t: 'ready' }, con); settle(room, con); } return; } // the next hand must start with the human as a human
   g.players[0].bot = true; if (needsBot(room)) botStep(room); else { handle(room, 'h0', { t: 'ready' }, con); settle(room, con); } g.players[0].bot = false;
 };
 // ---- helpers for rule tests ----
@@ -220,14 +221,16 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
   const room = newRoom('G'), con = ['h0'];
   handle(room, 'h0', { t: 'join', id: 'h0', name: 'Adam' }, con); handle(room, 'h0', { t: 'addBot' }, con);
   handle(room, 'h0', { t: 'config', cfg: { legacy: { kind: 'comp', laps: 2 }, mods: {} } }, con);
-  const want = ['coins', 'suits', 'auction', 'draft', 'starter', 'powers', 'missions', 'sig', 'late'], seenAt = {}; let step = 0;
+  let want = null; const seenAt = {}; let step = 0;
   for (let gm = 1; gm <= 3; gm++) {
     handle(room, 'h0', { t: 'start' }, con); const g = room.game; let last = 0, guard = 0;
     while (!g.over && ++guard < 20000) {
       if (g.handNo !== last) {
         last = g.handNo; step++; assert.equal(g.leg.step, step, 'one step per hand, carried between games');
+        if (!want) { want = g.leg.order.slice(); assert.equal(want[0], 'coins'); assert.equal(want[8], 'late'); assert.equal(new Set(want).size, 9); for (const f of ['draft', 'powers', 'sig']) assert.ok(want.indexOf('suits') < want.indexOf(f), 'suits come before ' + f); }
+        assert.deepEqual(g.leg.order, want, 'the order is fixed for the campaign');
         const v = viewFor(g, 0).legacy; assert.deepEqual(v.feats.map((f) => f.key), want.slice(0, Math.max(0, step - 1)));
-        if (step === 9) { assert.deepEqual(legPending(g), [0]); const pk = viewFor(g, 0).legacy.pick; assert.equal(pk.type, 'sig'); assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0, name: 'Old Faithful' }, con), null); assert.equal(viewFor(g, 0).legacy.pick.type, 'ab'); assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0 }, con), null); assert.deepEqual(legPending(g), []); assert.equal(g.leg.sig[pk.opts[0].card].ab, 'double'); }
+        if (want[step - 2] === 'sig') { assert.deepEqual(legPending(g), [0]); const pk = viewFor(g, 0).legacy.pick; assert.equal(pk.type, 'sig'); assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0, name: 'Old Faithful' }, con), null); assert.equal(viewFor(g, 0).legacy.pick.type, 'ab'); assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0 }, con), null); assert.deepEqual(legPending(g), []); assert.equal(g.leg.sig[pk.opts[0].card].ab, 'double'); }
         if (step === 1) { assert.equal(v.coins, null); assert.deepEqual(v.suits, [[], []]); assert.deepEqual(legPending(g), []); assert.equal(v.mission, null); assert.deepEqual(v.powers, []); assert.deepEqual(v.sig, {}); }
         if (step >= 2) { const f = want[step - 2]; if (f && !seenAt[f]) { seenAt[f] = step; assert.ok(g.fx.some((x) => x.title.startsWith('New this hand')), 'each arrival is announced'); } }
       }
@@ -302,4 +305,9 @@ for (let k = 0; k < 60; k++) {
   for (const l of Object.values(carry.pw)) assert.ok(l >= 1 && l <= carry.maxLvl);
 }
 console.log('boxes opened per campaign:', (opened / camps).toFixed(1), 'of 5');
+{ // the order differs between campaigns, and an older saved campaign keeps the original order
+  const mkc = (carry) => newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2), carry).leg.order.join();
+  const camp = { game: 1, games: 5, wins: [0, 0], points: [0, 0], teamWins: 0 }, seen = new Set(); for (let k = 0; k < 40; k++) seen.add(mkc({ camp })); assert.ok(seen.size > 5);
+  const old = legCarry(newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2), { camp })); delete old.order; assert.equal(mkc({ ...old, camp }), 'coins,suits,auction,draft,starter,powers,missions,sig,late');
+}
 console.log('legacy ok:', done, 'fuzz games; co-op bot wins', coopWins, 'of 60');
