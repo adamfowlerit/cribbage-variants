@@ -47,7 +47,8 @@ for (const [n, laps] of [[2, 3], [3, 2], [4, 2], [2, 4]]) {
   const g = run({ mode: 'standard', legacy: { kind: 'comp', laps }, mods: {} }, n);
   assert.equal(g.handNo, n * laps); assert.deepEqual(Object.values(g._deals), Array(n).fill(laps));
   const max = Math.max(...g.players.map((p) => p.score));
-  assert.deepEqual(g.winners, g.players.map((p, i) => (p.score === max ? i : -1)).filter((i) => i >= 0));
+  const top = g.players.map((p, i) => (p.score === max ? i : -1)).filter((i) => i >= 0), rich = Math.max(...top.map((i) => g.players[i].coins));
+  assert.deepEqual(g.winners, top.filter((i) => g.players[i].coins === rich), 'most points wins, coins break a tie');
   assert.equal(g.leg.rules.length, laps - 1, 'one rule change per lap');
 }
 // co-op: everyone wins or loses together
