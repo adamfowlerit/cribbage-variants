@@ -180,7 +180,7 @@ function handleInner(room, pid, msg, connected) {
 // Advance things that do not need a human: next hand once everyone is ready.
 // Bumped with every release. The page carries the same value and offers a reload when the two differ,
 // so a tab left open never runs old screens against new rules.
-export const VERSION = '2026-12-21b';
+export const VERSION = '2026-12-21d';
 const CAMP_GAMES = 5;
 const campActive = (room) => !!(room.camp && !room.camp.done);
 const campStarted = (room) => campActive(room) && room.camp.played > 0;

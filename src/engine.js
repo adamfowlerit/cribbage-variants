@@ -1666,7 +1666,7 @@ function legOpenBox(s, box) {
   legBook(s, `A sealed box opens (${BOX_CONDS[box.cond](s)}): ${BOX_ITEMS[item][0]}. ${BOX_ITEMS[item][1]}${extra}`);
   pushFx(s, 'box', `A sealed box opens: ${BOX_ITEMS[item][0]}`, `${BOX_CONDS[box.cond](s)}.\n\n${BOX_ITEMS[item][1]}${extra}`);
   if (item === 'second') for (let i = 0; i < n; i++) legQueue(s, i, { type: 'sig', title: 'The Second Seal: choose and name a second signature card', opts: null });
-  if (item === 'cache') { const taken = new Set(); for (let i = 0; i < n; i++) { const set = legCardSet(s, i, co ? ['recruit', 'train', 'boost'] : ['recruit', 'train', 'wild'], 'The Cache: an extra change for good', taken); if (set.opts.length) legQueue(s, i, set); } }
+  if (item === 'cache') { const taken = new Set(); for (let i = 0; i < n; i++) { const set = legCardSet(s, i, ['recruit', 'train', 'boost'], 'The Cache: an extra change for good', taken); if (set.opts.length) legQueue(s, i, set); } }
 }
 function legBoxCheck(s, ev = {}) {
   const L = s.leg; if (!L.boxes || L.boxBusy) return;
@@ -1685,7 +1685,7 @@ const LEG_PICKS = {
   train: 'Train your suit: its power goes up a level for good.',
   boost: 'Boost: whenever another player plays this card, its suit’s owner pegs 1 (2 if boosted twice).',
   recruit: 'Recruit: this card joins your suit for good.',
-  wild: 'Turn wild: this card counts as every player’s own suit for good, so its owner loses the edge.',
+  wild: 'Turn wild: both cards count as every player’s own suit for good, so their owners lose the edge.',
   tear: 'Tear up: this card is removed from every future deal.',
 };
 const MAX_TORN = 6, BOOST_CAP = 4, SUITS4 = ['S', 'H', 'D', 'C'];
@@ -1894,6 +1894,8 @@ function legOffer(s, pi, kind, taken) {
     : live.find((x) => !sig(x) && !wild(x) && own(x) !== null && own(x) !== pi);
   if (!c) return null;
   taken.add(c);
+  // Turning wild hits two of a rival's cards at once: it is the tool of the players who did not win the hand.
+  if (kind === 'wild') { const c2 = live.find((x) => !taken.has(x) && !sig(x) && !wild(x) && own(x) !== null && own(x) !== pi); if (c2) taken.add(c2); return { k: kind, card: c, card2: c2 || null, desc: LEG_PICKS[kind] }; }
   return { k: kind, card: c, desc: LEG_PICKS[kind] };
 }
 const legCardSet = (s, pi, kinds, title, taken) => ({ type: 'card', title, opts: kinds.map((k) => legOffer(s, pi, k, taken)).filter(Boolean) });
@@ -1915,7 +1917,7 @@ function legApply(s, pi, o) {
   const owner = legOwnerOf(s, o.card), whose = owner !== null && owner !== pi ? `${s.players[owner].name}'s ` : 'the ';
   if (o.k === 'boost') { L.boost[o.card] = Math.min(2, (L.boost[o.card] || 0) + 1); legChange(s, `${p.name} boosts the ${nm}: it pays ${L.boost[o.card]} when another player plays it.`); }
   else if (o.k === 'recruit') { L.conv[o.card] = legSuitsOf(s, pi)[0]; legChange(s, `${p.name} recruits ${whose}${nm} into ${legSuitsText(s, pi)}.`); }
-  else if (o.k === 'wild') { L.conv[o.card] = 'W'; legChange(s, `${p.name} turns ${whose}${nm} wild.`); }
+  else if (o.k === 'wild') { L.conv[o.card] = 'W'; const two = o.card2 && !L.torn.includes(o.card2) && !L.sig[o.card2]; if (two) L.conv[o.card2] = 'W'; legChange(s, `${p.name} turns ${whose}${nm}${two ? ' and ' + cardName(o.card2) : ''} wild.`); }
   else if (o.k === 'tear') { L.torn.push(o.card); delete L.conv[o.card]; delete L.boost[o.card]; legChange(s, `${p.name} tears up ${whose}${nm} for good.`); }
 }
 export const legPending = (s) => (s.leg && s.leg.pick ? Object.keys(s.leg.pick.q).map(Number).filter((i) => s.leg.pick.q[i].length) : []);
@@ -1978,10 +1980,10 @@ export function legacyAfter(s) {
   }
   for (const h of s.show.hands) {
     const win = h.total === hi;
-    const kinds = co ? (win ? ['recruit', 'train', 'boost'] : ['boost', 'boost']) : win ? ['recruit', 'train', 'wild'] : h.total === lo && can ? ['boost', 'wild', 'tear'] : ['boost', 'wild', 'boost'];
+    const kinds = co ? (win ? ['recruit', 'train', 'boost'] : ['boost', 'boost']) : win ? ['recruit', 'train', 'boost'] : h.total === lo && can ? ['boost', 'wild', 'tear'] : ['boost', 'wild', 'boost'];
     q[h.p].push(legCardSet(s, h.p, kinds, win ? 'Best hand: change a card for good' : 'Change a card for good', taken));
   }
-  for (let i = 0; i < n; i++) if (L.done[i]) q[i].push(legCardSet(s, i, co ? ['recruit', 'train', 'boost'] : ['recruit', 'train', 'wild'], 'Mission complete: an extra pick', taken));
+  for (let i = 0; i < n; i++) if (L.done[i]) q[i].push(legCardSet(s, i, ['recruit', 'train', 'boost'], 'Mission complete: an extra pick', taken));
   for (let i = 0; i < n; i++) q[i] = q[i].filter((x) => x.opts.length);
   L.pick = { q };
   for (let i = 0; i < n; i++) if (s.players[i].bot) while (q[i].length) { const set = q[i].shift(); legApply(s, i, set.opts[rnd(set.opts.length)]); }

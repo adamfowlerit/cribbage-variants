@@ -99,15 +99,16 @@ const mk = (kind, hands, so, pw) => {
   g.show = { hands: [{ p: 0, total: 14, cards: [] }, { p: 1, total: 2, cards: [] }], crib: { owner: 1 } };
   legacyAfter(g);
   assert.equal(g.players[0].score, 23, 'four scoring own-suit cards, capped at 3'); assert.equal(g.players[1].score, 20);
-  const q = g.leg.pick.q; assert.deepEqual(q[0].map((x) => x.opts.map((o) => o.k).join()), ['recruit,boost,wild']);
-  assert.deepEqual(q[1].map((x) => x.opts.map((o) => o.k).join()), ['boost,wild,tear', 'recruit,boost,wild']);
-  const cards = [...q[0], ...q[1]].flatMap((x) => x.opts.map((o) => o.card)); assert.equal(new Set(cards).size, cards.length, 'no card offered twice');
-  const [rec, bo, wi] = q[0][0].opts; assert.notEqual(g.leg.suitOwner[rec.card[1]], 0); assert.equal(g.leg.suitOwner[bo.card[1]], 0); assert.equal(g.leg.suitOwner[wi.card[1]], 1);
+  const q = g.leg.pick.q; assert.deepEqual(q[0].map((x) => x.opts.map((o) => o.k).join()), ['recruit,boost,boost']);
+  assert.deepEqual(q[1].map((x) => x.opts.map((o) => o.k).join()), ['boost,wild,tear', 'recruit,boost,boost']);
+  const cards = [...q[0], ...q[1]].flatMap((x) => x.opts.flatMap((o) => [o.card, o.card2].filter(Boolean))); assert.equal(new Set(cards).size, cards.length, 'no card offered twice');
+  const [rec, bo] = q[0][0].opts, wi = q[1][0].opts[1]; assert.notEqual(g.leg.suitOwner[rec.card[1]], 0); assert.equal(g.leg.suitOwner[bo.card[1]], 0); assert.equal(g.leg.suitOwner[wi.card[1]], 0); assert.ok(wi.card2 && g.leg.suitOwner[wi.card2[1]] === 0 && wi.card2 !== wi.card, 'wild hits two rival cards');
   assert.equal(applyLegacy(g, 0, 9), 'That is not on offer.'); assert.equal(applyLegacy(g, 0, 0), null); assert.ok(['H', 'D'].includes(g.leg.conv[rec.card]));
   assert.equal(applyLegacy(g, 0, 0), 'You have no pick to make.');
   const v = viewFor(g, 1).legacy; assert.equal(v.pick.more, 1); assert.equal(v.pick.type, 'card'); assert.deepEqual(v.waiting, []);
   const t = q[1][0].opts[2]; assert.equal(applyLegacy(g, 1, 2), null); assert.ok(g.leg.torn.includes(t.card)); assert.deepEqual(legPending(g), [1]);
-  assert.equal(applyLegacy(g, 1, 2), null); assert.equal(g.leg.conv[q[1].length ? '' : cards[cards.length - 1]], 'W'); assert.deepEqual(legPending(g), []);
+  assert.equal(applyLegacy(g, 1, 2), null); assert.deepEqual(legPending(g), []);
+  { const x = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD']); x.phase = 'show'; x.handNo = 1; x.starter = 'KH'; x.show = { hands: [{ p: 0, total: 14, cards: [] }, { p: 1, total: 2, cards: [] }], crib: { owner: 1 } }; legacyAfter(x); const w = x.leg.pick.q[1][0].opts[1]; applyLegacy(x, 1, 1); assert.equal(x.leg.conv[w.card], 'W'); assert.equal(x.leg.conv[w.card2], 'W'); }
 }
 { // end of a lap: last place overall picks 1 of 3 permanent rules, and everyone is told in a popup
   const g = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD']); g.phase = 'show'; g.handNo = 2; g.players[1].score = 5; g.fx = [];
@@ -189,7 +190,7 @@ const mk = (kind, hands, so, pw) => {
   const g = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD'], null, { H: 2, D: 1 }); g.phase = 'show'; g.handNo = 1; g.starter = 'KS';
   g.show = { hands: [{ p: 0, total: 14, cards: [] }, { p: 1, total: 2, cards: [] }], crib: { owner: 1 } }; legacyAfter(g);
   assert.equal(g.players[0].score, 20 + 3 + 2 + 2, 'own suit 3 + Guardians 2 + Merchants capped at 2');
-  assert.deepEqual(g.leg.pick.q[0][0].opts.map((o) => o.k), ['recruit', 'train', 'wild']);
+  assert.deepEqual(g.leg.pick.q[0][0].opts.map((o) => o.k), ['recruit', 'train', 'boost']);
   const tr = g.leg.pick.q[0][0].opts[1]; assert.equal(applyLegacy(g, 0, 1), null); assert.equal(g.leg.pw[tr.suit], tr.suit === 'H' ? 3 : 2);
 }
 { // signature card: 5 once a game for the owner of its suit, protected from wild, recruit and tear
@@ -199,7 +200,7 @@ const mk = (kind, hands, so, pw) => {
   const r = mk('comp', ['TS 4H', '7H 9C']); r.leg.sig['7H'] = { name: 'Old Faithful', by: 'B0', used: 0 }; applyPlay(r, 0, 'TS'); applyPlay(r, 1, '7H'); assert.equal(r.players[1].score, 20, 'a rival gets nothing from it');
   for (let k = 0; k < 40; k++) { const x = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD']); for (const c of ['AH', '2H', '3H', '4H', '6H', '7H', '8H', '9H', 'TH', 'JH', 'QH', 'KH', '5H']) x.leg.sig[c] = { name: 'n', by: 'b', used: 0 };
     x.phase = 'show'; x.handNo = 1; x.show = { hands: [{ p: 0, total: 1, cards: [] }, { p: 1, total: 9, cards: [] }], crib: { owner: 1 } }; legacyAfter(x);
-    for (const set of x.leg.pick.q[1]) for (const o of set.opts) if (['wild', 'tear', 'recruit'].includes(o.k)) assert.notEqual(o.card[1], 'H'); }
+    for (const set of x.leg.pick.q[1]) for (const o of set.opts) if (['wild', 'tear', 'recruit'].includes(o.k)) { assert.notEqual(o.card[1], 'H'); if (o.card2) assert.notEqual(o.card2[1], 'H'); } }
 }
 
 // ---- sealed boxes, bounty, reveal ----
