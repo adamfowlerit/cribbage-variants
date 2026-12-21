@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, legCarry, applyLegBid, applyRedraw, applyStarter, legBotAct, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
+import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, legCarry, legEpilogue, applyLegBid, applyRedraw, applyStarter, legBotAct, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -86,7 +86,7 @@ function handleInner(room, pid, msg, connected) {
         if (!campActive(room) || room.camp.n !== n) room.camp = { kind: room.cfg.legacy.kind, n, games: CAMP_GAMES, played: 0, wins: Array(n).fill(0), points: Array(n).fill(0), teamWins: 0, results: [], carry: null, done: false, champs: [] };
         const c = room.camp;
         room.cfg.legacy.kind = c.kind;
-        room.game = newGame(room.cfg, room.seats, { ...(c.carry || {}), camp: { game: c.played + 1, games: c.games, wins: c.wins.slice(), points: c.points.slice(), teamWins: c.teamWins } });
+        room.game = newGame(room.cfg, room.seats, { ...(c.carry || {}), camp: { game: c.played + 1, games: c.games, wins: c.wins.slice(), points: c.points.slice(), teamWins: c.teamWins, prev: c.results.length ? c.results[c.results.length - 1] : null } });
       } else room.game = newGame(room.cfg, room.seats);
       return null;
     case 'campReset':
@@ -184,7 +184,7 @@ function handleInner(room, pid, msg, connected) {
 // Advance things that do not need a human: next hand once everyone is ready.
 // Bumped with every release. The page carries the same value and offers a reload when the two differ,
 // so a tab left open never runs old screens against new rules.
-export const VERSION = '2026-12-22i';
+export const VERSION = '2026-12-22j';
 const CAMP_GAMES = 5;
 const campActive = (room) => !!(room.camp && !room.camp.done);
 const campStarted = (room) => campActive(room) && room.camp.played > 0;
@@ -200,7 +200,7 @@ export function campRecord(room) {
   c.results.push({ game: c.played, scores: g.players.map((p) => p.score), winners: g.winners.slice() });
   c.carry = legCarry(g);
   if (c.played >= c.games) {
-    c.done = true;
+    c.done = true; c.epi = legEpilogue(g);
     if (c.kind === 'coop') c.champs = c.teamWins >= 3 ? g.players.map((_, i) => i) : [];
     else { const key = (i) => c.wins[i] * 100000 + c.points[i], best = Math.max(...g.players.map((_, i) => key(i))); c.champs = g.players.map((_, i) => i).filter((i) => key(i) === best); }
     const text = c.kind === 'coop' ? `The campaign is over: the team won ${c.teamWins} of ${c.games} games and ${c.champs.length ? 'wins' : 'loses'} the campaign.` : `The campaign is over: ${c.champs.map((i) => g.players[i].name).join(' and ')} win${c.champs.length > 1 ? '' : 's'} it with ${c.wins[c.champs[0]]} game${c.wins[c.champs[0]] === 1 ? '' : 's'} and ${c.points[c.champs[0]]} points.`;
@@ -295,7 +295,7 @@ export function stateFor(room, pid, connected, now) {
     seats: room.seats.map((x) => ({ name: x.name, bot: x.bot, you: x.id === pid, on: x.bot || connected.includes(x.id) })),
     v: VERSION,
     game: room.game ? viewFor(room.game, i) : null,
-    camp: room.camp ? { kind: room.camp.kind, n: room.camp.n, games: room.camp.games, played: room.camp.played, wins: room.camp.wins, points: room.camp.points, teamWins: room.camp.teamWins, results: room.camp.results, done: room.camp.done, champs: room.camp.champs } : null,
+    camp: room.camp ? { kind: room.camp.kind, n: room.camp.n, games: room.camp.games, played: room.camp.played, wins: room.camp.wins, points: room.camp.points, teamWins: room.camp.teamWins, results: room.camp.results, epi: room.camp.epi || null, done: room.camp.done, champs: room.camp.champs } : null,
     clockMs: room.clock && now ? Math.max(0, room.clock.due - now) : null,
   };
 }

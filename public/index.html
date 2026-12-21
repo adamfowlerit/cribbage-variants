@@ -453,7 +453,7 @@ function setConn(t) { const c = $('conn'); if (c) c.textContent = t; }
 // Hovering (or long-pressing) any card with a change explains it: stickers, owners and their powers.
 function legCard(c) {
   if (!LEG || !c || c === '??' || c[0] === 'X' || !SUITCH.includes(c[1])) return null;
-  const cv = LEG.conv[c], wild = cv === 'W' || (c[0] === '5' && LEG.wildFives), su = cv && cv !== 'W' ? cv : c[1];
+  const cv = LEG.conv[c], wild = cv === 'W' || (c[0] === '5' && LEG.wildFives) || (LEG.wildRank && c[0] === LEG.wildRank), su = cv && cv !== 'W' ? cv : c[1];
   if (LEG.reset) { const o = LEG.reset === 'open' && !wild ? LEG.claim[c] : null; return { wild, su: c[1], recruited: false, owner: o == null ? null : o, boost: LEG.boost[c] || 0, free: LEG.reset === 'open' && !wild && o == null }; }
   const owner = wild ? null : LEG.suitOwner[su];
   return { wild, su, recruited: !!cv && cv !== 'W', owner: owner == null ? null : owner, boost: LEG.boost[c] || 0 };
@@ -589,7 +589,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-22i';
+const CLIENT_V = '2026-12-22j';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -746,6 +746,22 @@ function selBar(cfg, host) {
   return h;
 }
 
+function campEpilogue(c, names) {
+  const e = c.epi, R = e.records, line = (ic, t) => `<div class="lrow"><span class="ic">${ic}</span><span class="grow">${t}</span></div>`;
+  let h = `<h2 style="margin-top:14px">How it ended</h2>`;
+  h += `<p class="sub">Who held the deck at the end${e.cleanSlate ? ', after the Clean Slate' : ''}:</p><div class="opt" style="display:block">${names.map((n, i) => `<div class="row" style="gap:8px"><span class="dot" style="background:${PCOL[i]}"></span><span class="grow">${n}</span><div class="bar" style="flex:2"><i style="width:${Math.round((e.territory[i] / 52) * 100)}%;background:${PCOL[i]}"></i></div><b>${e.territory[i]} cards</b></div>`).join('')}<p class="sub">${e.free} unowned, ${e.wild} wild, ${e.torn} torn up.</p></div>`;
+  if (e.powers.length) h += `<p style="padding-top:8px"><b>Suit powers</b></p>` + e.powers.map((p) => line(`<span class="sy2">${SUITSYM[p.suit]}</span>`, `<b>${esc(p.name)}</b> level ${p.lvl}${p.owner ? `, held by ${esc(p.owner)}` : ''}`)).join('');
+  if (e.sigs.length) h += `<p style="padding-top:8px"><b>Signature cards</b></p>` + e.sigs.map((x) => line('♛', `<b>${esc(x.name)}</b> (${cardNameJs(x.card)})${x.ab ? `, ${esc(x.ab)} ${'★'.repeat(Math.min(3, x.stars))}` : ''}<span class="sub" style="display:block">Named by ${esc(x.by)}${x.owner && x.owner !== x.by ? `, ended with ${esc(x.owner)}` : ''}${x.ab ? `. Used ${x.stars} time${x.stars === 1 ? '' : 's'}, captured ${x.caps} time${x.caps === 1 ? '' : 's'}` : ''}.</span>`)).join('');
+  if (e.rules.length) h += `<p style="padding-top:8px"><b>Rules that were changed</b></p>` + e.rules.map((x) => line('⚖️', `<b>${esc(x.name)}</b><span class="sub" style="display:block">${esc(x.by || '?')}${x.game ? `, after game ${x.game}` : ''}.</span>`)).join('');
+  h += `<p style="padding-top:8px"><b>Sealed boxes</b></p>` + (e.boxes.length ? e.boxes.map((x) => line('🎁', `<b>${esc(x.name)}</b> <span class="sub">opened in game ${x.game}</span>`)).join('') : '') + (e.sealed ? line('🔒', `<span class="sub">${e.sealed} box${e.sealed === 1 ? '' : 'es'} never opened.</span>`) : '');
+  const recs = [];
+  if (R.play) recs.push(line('💥', `<b>Biggest single play:</b> ${esc(R.play.who)}, ${R.play.n} with the ${esc(R.play.card)} in game ${R.play.game}<span class="sub" style="display:block">${esc(R.play.what)}</span>`));
+  if (R.hand) recs.push(line('🖐️', `<b>Best hand:</b> ${esc(R.hand.who)}, ${R.hand.n} in game ${R.hand.game}`));
+  if (R.stolen) recs.push(line('🕵️', `<b>Most stolen from:</b> ${esc(R.stolen.who)}, ${R.stolen.n} coins`));
+  if (R.spent) recs.push(line('🔨', `<b>Biggest auction spender:</b> ${esc(R.spent.who)}, ${R.spent.n} coins`));
+  if (recs.length) h += `<p style="padding-top:8px"><b>Records</b></p>` + recs.join('');
+  return h;
+}
 // The saved campaign at this table: standings, results and what comes next.
 function campPanel(host) {
   const c = S.camp;
@@ -759,6 +775,7 @@ function campPanel(host) {
     h += `<div class="opt" style="display:block">${names.map((n, i) => `<div class="row" style="gap:8px"><span class="dot" style="background:${PCOL[i]}"></span><span class="grow">${n}</span>${co ? '' : `<b>${c.wins[i]} win${c.wins[i] === 1 ? '' : 's'}</b>`}<span class="sub">${c.points[i]} points</span></div>`).join('')}</div>`;
     h += `<details><summary class="sub">Results so far</summary>${c.results.map((r) => `<p class="sub">Game ${r.game}: ${r.scores.map((sc, i) => `${names[i] || '?'} ${sc}`).join(', ')}. ${co ? (r.winners.length ? 'Team won.' : 'Team lost.') : 'Won by ' + r.winners.map((i) => names[i]).join(' and ') + '.'}</p>`).join('')}</details>`;
   }
+  if (c.done && c.epi) h += campEpilogue(c, names);
   if (host && !c.done) h += `<div class="row" style="margin-top:8px"><button class="ghost small" data-a="campreset">Abandon this campaign</button></div>`;
   return h + '</div>';
 }
@@ -774,7 +791,7 @@ function lobbyHtml() {
   <div class="panel"><h2>Seats (${S.seats.length} of 4)</h2>${seats}
     ${host ? `<div class="row" style="margin-top:8px"><button class="ghost" data-a="addbot" ${S.seats.length >= 4 ? 'disabled' : ''}>Add a bot</button><span class="grow"></span><button data-a="start" ${S.seats.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p class="sub">Waiting for the host to start the game.</p>'}</div>
   ${campPanel(host)}<div class="panel"><h2>Game</h2>${modes}
-    <div class="opt stack"><span class="grow"><b>Legacy campaign</b><span class="sub">A saved campaign of 5 short games at this table. Competitive starts as plain cribbage and gains one thing every hand. First pegging turns into coins and the show into points. Then, in an order shuffled for each campaign, come suits that collect a toll, a secret auction to redraw your hand, a draft of permanent changes, the dealer’s paid redraw of the starter, suit powers, missions and signature cards. Sealed boxes, rule changes and events come last. Most points wins each game, and most games wins the campaign, with the last game worth two. Co-op has everything from the first hand: the team shares a total that has to keep up with a rising goal, and each miss adds a scar.</span></span><select id="legkind" ${dis} ${S.camp && !S.camp.done && S.camp.played ? 'disabled title="Locked while a campaign is running"' : ''}>${[['off', 'Off'], ['comp', 'Competitive'], ['coop', 'Co-op']].map(([k, v]) => `<option value="${k}" ${(cfg.legacy || {}).kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="opt stack"><span class="grow"><b>Legacy campaign</b><span class="sub">A saved campaign of 5 short games at this table. Competitive starts as plain cribbage and gains one thing every hand. First pegging turns into coins and the show into points. Then, in an order shuffled for each campaign, come suits that collect a toll, a secret auction to redraw your hand, a draft of permanent changes, the dealer’s paid redraw of the starter, suit powers, missions and signature cards. Sealed boxes, rule changes and events come last: events can turn a variant on for a hand, reshuffle who owns what, or wipe ownership clean. The winner of each game carries a burden into the next, chosen by whoever came last, and the campaign ends with a summary of how it went. Most points wins each game, and most games wins the campaign, with the last game worth two. Co-op has everything from the first hand: the team shares a total that has to keep up with a rising goal, and each miss adds a scar.</span></span><select id="legkind" ${dis} ${S.camp && !S.camp.done && S.camp.played ? 'disabled title="Locked while a campaign is running"' : ''}>${[['off', 'Off'], ['comp', 'Competitive'], ['coop', 'Co-op']].map(([k, v]) => `<option value="${k}" ${(cfg.legacy || {}).kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     ${(cfg.legacy || {}).kind && cfg.legacy.kind !== 'off' ? `<div class="opt stack"><span class="grow"><b>Deals each</b><span class="sub">The campaign lasts this many deals per player.</span></span><select id="leglaps" ${dis}>${[2, 3, 4].map((t) => `<option ${cfg.legacy.laps === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : `<div class="opt"><span class="grow"><b>Play to</b></span><select id="target" ${dis}>${[31, 61, 121, 181, 241].map((t) => `<option ${cfg.target === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`}</div>
   <div class="panel"><h2>Variants</h2>${selBar(cfg, host)}${host ? `<div class="opt"><span class="grow"><b>Random variants</b><span class="sub">Switches every variant off, then turns on this many at random. ${Object.values(cfg.mods).filter(Boolean).length} on now.</span></span><input type="number" id="randn" min="0" max="${MODS.length}" value="${randN}" style="width:4.5em"> <button class="ghost small" data-a="randmods">Pick</button></div>` : '<p class="sub">Only the host can change these.</p>'}${mods}</div><div id="conn"></div>`;
 }
@@ -1013,7 +1030,7 @@ function legPickHtml(g) {
   const KIND = { boost: 'Boost this card', recruit: 'Recruit this card into your suit', wild: 'Turn these cards wild', tear: 'Tear this card up', sig: 'Make this your signature card' };
   return `<p><b>${esc(P.title)}</b>${P.more ? ` <span class="sub">(${P.more} more choice${P.more === 1 ? '' : 's'} after this)</span>` : ''}</p>` + P.opts.map((o, i) => {
     const btn = `<button class="small" data-a="legacy" data-i="${i}" ${o.k === 'sig' ? 'data-sig="1"' : ''}>Pick</button>`;
-    if (o.k === 'rule') return `<div class="opt"><span class="grow"><b>${esc(o.name)}</b><span class="sub">${esc(o.desc)}</span></span>${btn}</div>`;
+    if (o.k === 'rule' || o.k === 'burden') return `<div class="opt"><span class="grow"><b>${esc(o.name)}</b><span class="sub">${esc(o.desc)}</span></span>${btn}</div>`;
     if (o.k === 'ab') return `<div class="opt"><span class="cards" style="padding:0">${cardHtml(o.card, 'sm', '', 'disabled')}</span><span class="grow"><b>${esc(o.name)}</b><span class="sub">${esc(o.desc)}</span></span>${btn}</div>`;
     if (o.k === 'power') return `<div class="opt"><span class="sy2">${SUITSYM[o.suit]}</span><span class="grow"><b>${esc(o.name)}</b><span class="sub">${esc(o.desc)}</span></span>${btn}</div>`;
     if (o.k === 'train') return `<div class="opt"><span class="sy2">${SUITSYM[o.suit]}</span><span class="grow"><b>${esc(o.name || 'Train your suit')}</b><span class="sub">${esc(o.desc)}</span></span>${btn}</div>`;
@@ -1061,6 +1078,7 @@ function legacyBar(g) {
   else if (mine.length) h += row(`<span class="stag big" style="background:${PCOL[me]}">${mine.map((x) => SUITSYM[x]).join('')}</span>`, 'Your suit', `+1 each time it scores (pegging max ${L.caps.peg}, show max ${L.caps.show}).${L.wildFives ? ' Fives are wild.' : ''}`, '', `+1 when you score in pegging with one of your cards (up to ${L.caps.peg} a hand), and +1 at the show for each of your cards in a scoring combination (up to ${L.caps.show}).`);
   if (L.mission) h += row('🎯', `Mission: ${esc(L.mission.text)}`, `${L.comp ? (L.has.draft ? 'Everyone who does it picks first in the draft.' : 'It pays off once the draft is open: you pick first.') : 'Extra pick for everyone who does it.'}${L.mission.done.length ? ' Done: ' + L.mission.done.map((i) => esc(g.players[i].name)).join(', ') + '.' : ''}`, 'gold');
   if (L.event) h += row('📜', `Event: ${esc(L.event.name)}`, esc(L.event.desc), 'gold');
+  if (L.burden) h += row('🎒', `${L.burden.p === me ? 'Your burden' : esc(g.players[L.burden.p].name) + '’s burden'}: ${esc(L.burden.name)}`, `${esc(L.burden.desc)} Chosen by ${esc(g.players[L.burden.by].name)}.`, L.burden.p === me ? 'gold' : '');
   if (L.finale) h += row('🏁', 'Finale', 'This game counts as two wins.');
   if (L.leader !== null && L.leader !== undefined) h += row('👑', 'Bounty', L.leader === me ? 'You lead the campaign. Any hand that beats yours at the show scores 2.' : `${esc(g.players[L.leader].name)} leads the campaign. Beat their hand at the show for 2.`);
   if (L.heir === me && me >= 0) h += row('🗝️', 'Heirloom', 'Your signature cards work once every hand.');
