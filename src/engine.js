@@ -1692,7 +1692,7 @@ const LEG_COOP_HAS = { suits: 1, powers: 1, missions: 1, sig: 1, late: 1 };
 const SR_COST = 2, PURSE = 3;
 const LEG_NEW = {
   coins: ['Coins and points', 'From now on everything scored before the show is paid in coins, and only the show scores points. The most points wins the game. Coins are for spending: left over at the end, they only break ties.'],
-  suits: ['Suits', 'Every player now owns a suit, and its cards are marked with their colour. Owning them does nothing extra yet: the things that arrive over the next hands will use them.'],
+  suits: ['Suits', 'Every player now owns a suit, and its cards are marked with their colour.\nWhenever another player plays a card of your suit, you collect a toll of 1 coin.'],
   auction: ['The redraw auction', 'After each deal everyone secretly bids coins. The one highest bidder pays their bid and may swap as many cards as they like for new ones. If the top bids tie, nobody redraws and nobody pays.'],
   draft: ['The draft', 'After every hand a row of permanent changes is laid out: one more than there are players.\nLast place picks first. What you take, the others cannot have.\nTake a card to recruit it into your suit. If it is already yours, you boost it instead.\nA boosted card pays coins to the owner of its suit whenever another player plays it.'],
   starter: ['Dealer’s choice', `After the starter is turned, the dealer may pay ${SR_COST} coins to turn a new one, once.`],
@@ -2077,6 +2077,7 @@ function legPlay(s, pi, card, pts) {
   if (co && scored && legOwns(s, pi, card) && (L.pegB[pi] || 0) < legCaps(s).peg) { L.pegB[pi] = (L.pegB[pi] || 0) + 1; pts.push(['own suit', 1]); }
   if (F.suitaces && card[0] === 'A' && legOwns(s, pi, card)) pts.push(['suit ace', 1]);
   if (owner !== null && owner !== pi) {
+    if (legComp(s) && legHas(s, 'suits')) legCoin(s, owner, 1, `toll on the ${cardName(card)}`);
     if (L.boost[card]) { const g = legPay(s, owner, L.boost[card], 'boosted card'); if (g) pushToast(s, '⭐', `${s.players[pi].name} plays the boosted ${cardName(card)}: ${s.players[owner].name} gets ${g}`); }
     if (F.trespass && scored) legPay(s, owner, 1, 'trespass');
   }

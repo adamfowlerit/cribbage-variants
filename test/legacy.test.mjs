@@ -127,7 +127,8 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
   const v = viewFor(s, 0).legacy; assert.deepEqual(v.coins, [5, 5]); assert.equal(v.comp, true); assert.equal(v.leader, null);
 }
 { // boosted cards and Thieves move coins; Guardians block a theft
-  const b = mk('comp', ['KS 4H', '8D 9C']); b.leg.boost['8D'] = 2; applyPlay(b, 0, 'KS'); applyPlay(b, 1, '8D'); assert.equal(b.players[0].coins, 7); assert.equal(b.players[0].score, 20);
+  const b = mk('comp', ['KS 4H', '8D 9C']); b.leg.boost['8D'] = 2; applyPlay(b, 0, 'KS'); assert.equal(b.players[1].coins, 6, 'toll: a rival played your card'); applyPlay(b, 1, '8D'); assert.equal(b.players[0].coins, 8, 'boost 2 + toll 1'); assert.equal(b.players[0].score, 20);
+  const w = mk('comp', ['KS 4H', '8D 9C']); w.leg.conv.KS = 'W'; applyPlay(w, 0, 'KS'); assert.equal(w.players[1].coins, 5, 'a wild card pays no toll'); const own = mk('comp', ['KH 4H', '8D 9C']); applyPlay(own, 0, 'KH'); assert.deepEqual(own.players.map((p) => p.coins), [5, 5], 'no toll on your own card');
   const t = mk('comp', ['8H 4H', '8S 9C'], null, { S: 2 }); applyPlay(t, 0, '8H'); applyPlay(t, 1, '8S'); assert.equal(t.players[0].coins, 3); assert.equal(t.players[1].coins, 5 + 2 + 2);
   const h = mk('comp', ['8H 4H', '8S 9C'], null, { S: 2, H: 1 }); applyPlay(h, 0, '8H'); applyPlay(h, 1, '8S'); assert.equal(h.players[0].coins, 4); assert.equal(h.players[1].coins, 5 + 2 + 1);
 }
