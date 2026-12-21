@@ -946,7 +946,7 @@ function legacyBar(g) {
   if (L.pick && g.phase !== 'show') h += `<div style="border:2px solid #ffd23f;border-radius:10px;padding:8px;margin-bottom:8px">${legPickHtml(g)}</div>`;
   else if (g.phase !== 'show' && L.waiting.length && L.hand === 1) h += `<p class="sub">Waiting for ${esc(L.waiting.join(' and '))} to make their opening choices.</p>`;
   for (const p of L.powers) if (p.owner === me) h += legCrest(g, p, true);
-  if (mine.length) h += `<p><b>Your suit: ${mine.map((x) => SUITSYM[x]).join(' ')}</b> <span class="sub">+1 when you score in pegging with one of your cards (up to ${L.caps.peg} a hand), and +1 at the show for each of your cards in a scoring combination (up to ${L.caps.show}).${L.wildFives ? ' Fives are wild.' : ''}</span></p>`;
+  if (mine.length) h += `<p title="+1 when you score in pegging with one of your cards (up to ${L.caps.peg} a hand), and +1 at the show for each of your cards in a scoring combination (up to ${L.caps.show})."><b>Your suit: ${mine.map((x) => SUITSYM[x]).join(' ')}</b> <span class="sub">+1 each time it scores (pegging max ${L.caps.peg}, show max ${L.caps.show}).${L.wildFives ? ' Fives are wild.' : ''}</span></p>`;
   if (L.finale) h += `<p><b>🏁 Finale:</b> <span class="sub">this game counts as two wins.</span></p>`;
   if (L.leader !== null && L.leader !== undefined) h += `<p><b>👑 Bounty:</b> <span class="sub">${L.leader === me ? 'you lead the campaign. Anyone whose hand beats yours at the show scores 2.' : `${esc(g.players[L.leader].name)} leads the campaign. Beat their hand at the show for 2.`}</span></p>`;
   if (L.heir === me && me >= 0) h += `<p><b>🗝️ Heirloom:</b> <span class="sub">your signature cards work once every hand.</span></p>`;
