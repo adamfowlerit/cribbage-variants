@@ -2314,7 +2314,7 @@ function legView(s, pi) {
   const feats = comp ? Object.keys(LEG_STEPS).filter(H).map((f) => ({ key: f, name: LEG_NEW[f][0], desc: LEG_NEW[f][1] })) : [];
   const dItem = (o, i) => {
     const own = o.card ? legOwnerOf(s, o.card) : null, can = pi >= 0 && legDraftCan(s, pi, o);
-    const [title, desc] = o.k === 'purse' ? [`Purse: ${o.n} coins`, 'Coins now, nothing permanently.']
+    const [title, desc] = o.k === 'purse' ? [`Purse: ${o.n} coins`, 'Coins now, but no permanent change.']
       : o.k === 'train' ? ['Train your suit', pi >= 0 && SUITS4.some((x) => legPower(s, pi, x) && L.pw[x] < L.maxLvl) ? (() => { const su = SUITS4.find((x) => legPower(s, pi, x) && L.pw[x] < L.maxLvl); return `${LEG_POWERS[su][0]} to level ${L.pw[su] + 1}: ${LEG_POWERS[su][1](L.pw[su] + 1, false)}`; })() : 'Your suit has nothing to train.']
       : o.k === 'wild' ? ['Turn wild', 'These cards permanently count as every suit, so their owner loses them.']
       : o.k === 'tear' ? ['Tear up', 'This card is removed from every future deal.']
