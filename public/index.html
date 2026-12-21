@@ -110,6 +110,7 @@ button.card:not(:disabled):active{transform:translateY(-3px)}
 #fx.reveal #fxTitle{font-size:1.5rem;color:#ffd23f}
 #fx.reveal #fxText{text-align:left;font-size:1.02rem;line-height:1.5}
 #fx.reveal #fxIcon{font-size:5rem}
+#fx.reveal .rline{padding:7px 10px;margin:5px 0;border-radius:8px;background:rgba(0,0,0,.28);border-left:4px solid #ffd23f}
 #fx.box #fxIcon{animation:boxopen 1.1s ease}
 @keyframes revealin{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes boxopen{0%{transform:scale(.4) rotate(-12deg)}40%{transform:scale(1.25) rotate(8deg)}60%{transform:scale(.95) rotate(-5deg)}100%{transform:scale(1) rotate(0)}}
@@ -202,6 +203,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <button id="critter" hidden></button>
 <div id="slot" hidden><div class="slotbox"><div id="slotTitle" class="tot"></div><div class="slotlights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div id="slotMachine"><div id="slotReels"></div><div id="slotLever"><div class="arm"></div><div class="knob"></div></div></div><div id="slotResult"></div><div class="sub">Tap to close</div></div></div>
 <div id="fx" hidden><div class="slotbox"><div id="fxIcon"></div><div id="fxTitle" class="tot"></div><div id="fxText"></div><div class="sub">Tap to close</div></div></div>
+<div id="newver" hidden style="position:fixed;left:0;right:0;top:0;z-index:20;background:#ffd23f;color:#111;padding:8px 12px;text-align:center;font-weight:700">The game has been updated and this page is out of date. <button onclick="location.reload()" style="margin-left:8px">Reload</button></div>
 <div id="namebox" hidden><div class="slotbox" style="max-width:24rem;width:100%;border:2px solid #ffd23f"><div class="tot" style="color:#ffd23f">Name your signature card</div><div id="nameCard" class="cards" style="justify-content:center;padding:10px 0"></div><input id="nameIn" maxlength="20" placeholder="Up to 20 characters" style="width:100%;font-size:1.1rem;padding:8px;border-radius:8px;border:1px solid #888;text-align:center"><div class="row" style="gap:8px;justify-content:center;margin-top:10px"><button class="ghost" id="nameCancel">Cancel</button><button id="nameOk">Sign it</button></div></div></div>
 <div id="whack" hidden><div class="sub" style="text-align:center;padding-bottom:4px">Whack the card!</div><div id="whackGrid"></div></div>
 <div id="trivia" hidden></div>
@@ -520,6 +522,13 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
+const CLIENT_V = '2026-12-21a';
+function versionCheck() {
+  if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
+  let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
+  if (tried !== S.v) { try { sessionStorage.setItem('crib.reload', S.v); } catch (e) {} location.reload(); return; }
+  $('newver').hidden = false;
+}
 function updateFx() {
   if (!S || !S.game) { fxSeen = -1; return; }
   const list = S.game.fx || [], max = list.reduce((a, x) => Math.max(a, x.id), 0);
@@ -537,6 +546,7 @@ function nextFx() {
   $('fxTitle').textContent = f.title; $('fxText').textContent = f.text;
   $('fx').hidden = false; void ic.offsetWidth; ic.className = f.icon;
   const big = f.icon === 'legacy' || f.icon === 'box';
+  if (big) $('fxText').innerHTML = f.text.split('\n').filter((x) => x.trim()).map((x) => `<div class="rline">${esc(x)}</div>`).join('');
   $('fx').className = big ? 'reveal ' + f.icon : '';
   fxTimer = setTimeout(closeFx, big ? 120000 : 3600);
 }
@@ -635,7 +645,7 @@ function render() {
   updateCritter();
   updateSnap();
   updateSlots();
-  updateFx();
+  versionCheck(); updateFx();
   updateToasts();
   updateWhack();
   updateTrivia();

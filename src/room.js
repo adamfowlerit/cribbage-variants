@@ -178,6 +178,9 @@ function handleInner(room, pid, msg, connected) {
 }
 
 // Advance things that do not need a human: next hand once everyone is ready.
+// Bumped with every release. The page carries the same value and offers a reload when the two differ,
+// so a tab left open never runs old screens against new rules.
+export const VERSION = '2026-12-21a';
 const CAMP_GAMES = 5;
 const campActive = (room) => !!(room.camp && !room.camp.done);
 const campStarted = (room) => campActive(room) && room.camp.played > 0;
@@ -285,6 +288,7 @@ export function stateFor(room, pid, connected, now) {
   return {
     t: 'state', you: pid, code: room.code, host: hostId(room, connected), cfg: room.cfg,
     seats: room.seats.map((x) => ({ name: x.name, bot: x.bot, you: x.id === pid, on: x.bot || connected.includes(x.id) })),
+    v: VERSION,
     game: room.game ? viewFor(room.game, i) : null,
     camp: room.camp ? { kind: room.camp.kind, n: room.camp.n, games: room.camp.games, played: room.camp.played, wins: room.camp.wins, points: room.camp.points, teamWins: room.camp.teamWins, results: room.camp.results, done: room.camp.done, champs: room.camp.champs } : null,
     clockMs: room.clock && now ? Math.max(0, room.clock.due - now) : null,

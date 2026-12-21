@@ -1909,7 +1909,7 @@ function legApply(s, pi, o) {
   }
   if (o.k === 'power') { L.pw[o.suit] = 1; legBook(s, `${p.name} makes ${SUIT_SYM[o.suit]} their power suit: the ${LEG_POWERS[o.suit][0]}.`); return; }
   if (o.k === 'train') { L.pw[o.suit] = Math.min(L.maxLvl, (L.pw[o.suit] || 1) + 1); legChange(s, `${p.name} trains the ${LEG_POWERS[o.suit][0]} (${SUIT_SYM[o.suit]}) to level ${L.pw[o.suit]}.`); return; }
-  if (o.k === 'sig') { const name = legSigName(o.name) || `${p.name}'s ${nm}`; L.sig[o.card] = { name, by: p.name, used: 0 }; legChange(s, `${p.name} names the ${nm} as a signature card: ${name}.`); return; }
+  if (o.k === 'sig') { const given = legSigName(o.name), name = given || `${p.name}'s ${nm}`; L.sig[o.card] = { name, by: p.name, used: 0 }; legChange(s, given ? `${p.name}'s signature card: the ${nm}, named “${given}”.` : `${p.name}'s signature card: the ${nm}.`); return; }
   // Picks made in the same hand can collide (the card was torn up first): the later pick is lost.
   if (L.torn.includes(o.card)) { log(s, `${p.name}'s pick came too late: the ${nm} is gone.`); return; }
   const owner = legOwnerOf(s, o.card), whose = owner !== null && owner !== pi ? `${s.players[owner].name}'s ` : 'the ';
