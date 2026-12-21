@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, legCarry, legEpilogue, applyLegBid, applyRedraw, applyStarter, legBotAct, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
+import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, legCarry, legEpilogue, applyFlip, useGame, applyLegBid, applyRedraw, applyStarter, legBotAct, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -23,6 +23,7 @@ function cleanName(n) {
 // Returns an error string for the sender, or null.
 const GAME_ACTIONS = ['vote', 'draw', 'gift', 'discard', 'pick', 'play', 'pass', 'go', 'gamble', 'cut', 'rps', 'snap', 'bid', 'draft', 'wheel'];
 export function handle(room, pid, msg, connected) {
+  useGame(room.game);
   const err = handleInner(room, pid, msg, connected);
   campRecord(room);
   // A successful game action may make the gopher appear, or run down its time.
@@ -104,6 +105,7 @@ function handleInner(room, pid, msg, connected) {
       return applyGo(g, i);
     case 'legacy':
       if (!g || i < 0) return 'You are not in this game.';
+      if ('flip' in msg) return applyFlip(g, i);
       if ('bid' in msg) return applyLegBid(g, i, msg.bid);
       if ('redraw' in msg) return applyRedraw(g, i, msg.redraw);
       if ('starter' in msg) return applyStarter(g, i, !!msg.starter);
@@ -184,7 +186,7 @@ function handleInner(room, pid, msg, connected) {
 // Advance things that do not need a human: next hand once everyone is ready.
 // Bumped with every release. The page carries the same value and offers a reload when the two differ,
 // so a tab left open never runs old screens against new rules.
-export const VERSION = '2026-12-22j';
+export const VERSION = '2026-12-22k';
 const CAMP_GAMES = 5;
 const campActive = (room) => !!(room.camp && !room.camp.done);
 const campStarted = (room) => campActive(room) && room.camp.played > 0;
@@ -209,6 +211,7 @@ export function campRecord(room) {
 }
 
 export function settle(room, connected) {
+  useGame(room.game);
   campRecord(room);
   const g = room.game;
   if (!g || g.phase !== 'show') return;
@@ -217,6 +220,7 @@ export function settle(room, connected) {
 }
 
 export function needsBot(room) {
+  useGame(room.game);
   const g = room.game;
   if (!g || g.over) return false;
   return pendingPlayers(g).some((i) => g.players[i].bot);
@@ -224,6 +228,7 @@ export function needsBot(room) {
 
 // Perform one bot step. Returns true if something happened.
 export function botStep(room) {
+  useGame(room.game);
   const g = room.game;
   if (!needsBot(room)) return false;
   const phase = g.phase;
@@ -281,6 +286,7 @@ export function armClock(room, now) {
   return room.clock.due;
 }
 export function fireClock(room, now) {
+  useGame(room.game);
   const k = clockKey(room);
   if (!k || !room.clock || room.clock.key !== k || now < room.clock.due) return false;
   applyTimeout(room.game);
@@ -289,6 +295,7 @@ export function fireClock(room, now) {
 }
 
 export function stateFor(room, pid, connected, now) {
+  useGame(room.game);
   const i = seatOf(room, pid);
   return {
     t: 'state', you: pid, code: room.code, host: hostId(room, connected), cfg: room.cfg,

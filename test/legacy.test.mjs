@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { newGame, cleanCfg, MOD_KEYS, LEG_RULES, LEG_SCARS, LEG_POWERS, legCarry, pendingPlayers, applyRedraw, applyGo, nextHand, viewFor, applyLegacy, legPending, legGoal, legacyAfter, applyPlay, legSuit, legScoringCards } from '../src/engine.js';
+import { newGame, cleanCfg, MOD_KEYS, LEG_RULES, LEG_SCARS, LEG_POWERS, legCarry, pendingPlayers, applyRedraw, applyFlip, useGame, rankOf, scoreShow, applyDiscard, applyGo, nextHand, viewFor, applyLegacy, legPending, legGoal, legacyAfter, applyPlay, legSuit, legScoringCards } from '../src/engine.js';
 import { readFileSync } from 'node:fs';
 import { VERSION } from '../src/room.js';
 assert.ok(readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').includes(`const CLIENT_V = '${VERSION}';`), 'the page and the server carry the same version');
@@ -339,9 +339,7 @@ console.log('boxes opened per campaign:', (opened / camps).toFixed(1), 'of 5');
       if (tmp && g.handNo !== h0 && !g.over) { seen++; if (!(g.leg.temp && g.leg.temp.mods && g.leg.temp.mods[0] === tmp.mods?.[0])) { if (tmp.mods) assert.equal(g.cfg.mods[tmp.mods[0]], false, 'the variant is off again next hand'); } if (!g.leg.temp || !g.leg.temp.mode) assert.equal(g.cfg.mode, 'standard'); } } }
   assert.ok(seen >= 6, 'one-hand variant events turn up');
 }
-{ // new permanent rules: a second deck deals duplicates, and the redraw copes with them
-  const g = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2)); g.leg.flags.twodecks = true; nextHandFresh(g);
-  assert.equal(g.deck.length + g.players[0].hand.length + g.players[1].hand.length + g.crib.length + (g.starter ? 1 : 0), 104 - g.leg.torn.length * 2);
+{ // the redraw swaps one copy when a hand holds the same card twice
   const d = mk('comp', ['5H 5H 8C 9C', '2S 4S']); d.phase = 'legauc'; d.leg.auc = { stage: 'redraw', bids: { 0: 1, 1: 0 }, winner: 0 }; d.leg.aucLast = ''; d.deck = ['AS', '2D', '3D', '4D', '5C', '6C', '7C', '8D', '9D', 'TD', 'JD', 'QD'];
   assert.equal(applyRedraw(d, 0, ['5H']), null); assert.deepEqual(d.players[0].hand, ['5H', '8C', '9C', 'AS'], 'only one copy is swapped');
 }
@@ -355,6 +353,27 @@ console.log('boxes opened per campaign:', (opened / camps).toFixed(1), 'of 5');
   const toll = mk('comp', ['KS 4H', '8D 9C']); toll.leg.burden = { p: 0, key: 'doubletoll', by: 1, left: 0 }; applyPlay(toll, 0, 'KS'); assert.equal(toll.players[1].coins, 7);
   const np = mk('comp', ['8H 4H', '8S 9C'], null, { S: 2 }); np.handNo = 1; np.leg.burden = { p: 1, key: 'nopower', by: 0, left: 0 }; applyPlay(np, 0, '8H'); applyPlay(np, 1, '8S'); assert.equal(np.players[0].coins, 5, 'no Thieves in the first lap');
   const lp = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD', 'AC 2C 3C 9C'], { H: 0, S: 1, C: 2 }); lp.handNo = 1; lp.starter = 'KD'; lp.players[0].score = 1; lp.leg.burden = { p: 0, key: 'lastpick', by: 1, left: 0 }; showOf(lp, [9, 4, 6]); legacyAfter(lp); assert.equal(lp.leg.draft.order[2], 0);
+}
+{ // two-faced cards: a second value written on a card, used when its holder flips their hand before discarding
+  const g = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2, false)); const L = g.leg;
+  while (legPending(g).length) for (const i of legPending(g)) applyLegacy(g, i, 0);
+  assert.equal(g.phase, 'discard'); const mine = g.players[0].hand, c = mine[0], other = g.players[1].hand[0];
+  assert.match(applyFlip(g, 0), /two-faced/, 'nothing to flip yet'); assert.equal(viewFor(g, 0).legacy.canFlip, false);
+  const alt = c[0] === 'K' ? 'A' : 'K'; L.alt[c] = alt; L.alt[other] = '5';
+  const before = rankOf(c); assert.equal(viewFor(g, 0).legacy.canFlip, true); assert.equal(applyFlip(g, 0), null);
+  assert.equal(rankOf(c), alt === 'K' ? 13 : 1); assert.notEqual(rankOf(c), before); assert.equal(L.face[c], alt); assert.equal(L.face[other], undefined, 'only your own hand flips');
+  const v0 = viewFor(g, 0).legacy, v1 = viewFor(g, 1).legacy; assert.equal(v0.face[c], alt); assert.equal(v0.flipped, true); assert.deepEqual(v1.face, {}, 'a rival is not told which hidden card is flipped'); assert.equal(v1.alt[c], alt, 'which cards are two-faced is public');
+  assert.equal(applyFlip(g, 0), null); assert.equal(rankOf(c), before); assert.equal(applyFlip(g, 0), null);
+  const need = mine.length - 4; assert.equal(applyDiscard(g, 0, mine.filter((x) => x !== c).slice(0, need)), null); assert.match(applyFlip(g, 0), /before you discard/); assert.equal(L.face[c], alt, 'the choice is locked');
+  // scoring really uses the flipped value, and another game is not affected
+  const s2 = mk('comp', ['5H 6D 9C JS', '2S 4S 8C QD']); s2.leg.alt['6D'] = '5'; assert.equal(scoreShow(['5H', '6D', '9C', 'JS'], 'KD', {}).total, scoreShow(['5H', '6D', '9C', 'JS'], 'KD', {}).total);
+  useGame(s2); const plain = scoreShow(['5H', '6D', '9C', 'JS'], 'KD', {}).total; s2.leg.face['6D'] = '5'; const flipped = scoreShow(['5H', '6D', '9C', 'JS'], 'KD', {}).total;
+  assert.equal(plain, 4 + 2, 'two fifteens (5+J, 5+K) and 6+9'); assert.equal(flipped, 2 + 8, 'pair of fives, four fifteens');
+  const s3 = mk('comp', ['5H 6D', '2S 4S']); useGame(s3); assert.equal(rankOf('6D'), 6, 'flips belong to one game');
+  useGame(g); nextHandFresh(g); assert.deepEqual(L.face, {}, 'every card starts the next hand on its own value'); assert.equal(L.alt[c], alt);
+  // the draft item writes the value permanently, and it carries over
+  const d = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD']); d.handNo = 1; d.starter = 'KS'; showOf(d, [9, 4]); legacyAfter(d); d.leg.draft.row = [{ k: 'twoface', card: '7C', rank: '3', by: null }, { k: 'purse', n: 3, by: null }, { k: 'purse', n: 3, by: null }];
+  const it = viewFor(d, d.leg.draft.order[0]).legacy.draft.row[0]; assert.match(it.title, /Write 3 on the 7♣/); assert.equal(applyLegacy(d, d.leg.draft.order[0], 0), null); assert.equal(d.leg.alt['7C'], '3'); assert.equal(legCarry(d).alt['7C'], '3');
 }
 { // the order differs between campaigns, and an older saved campaign keeps the original order
   const mkc = (carry) => newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2), carry).leg.order.join();
