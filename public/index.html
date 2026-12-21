@@ -535,7 +535,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-22b';
+const CLIENT_V = '2026-12-22c';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -1002,7 +1002,7 @@ function legacyBar(g) {
   else if (L.aucLast && (g.phase === 'discard' || g.phase === 'peg')) h += `<p class="sub">🔨 ${esc(L.aucLast)}</p>`;
   for (const p of L.powers) if (p.owner === me) h += legCrest(g, p, true);
   const row = (ic, title, text, cls = '', tip = '') => `<div class="lrow ${cls}" ${tip ? `title="${esc(tip)}"` : ''}><span class="ic">${ic}</span><span class="grow"><b>${title}</b>${text ? `<span class="sub" style="display:block">${text}</span>` : ''}</span></div>`;
-  if (mine.length && L.comp) h += row(`<span class="stag big" style="background:${PCOL[me]}">${mine.map((x) => SUITSYM[x]).join('')}</span>`, 'Your suit', (L.has.draft ? 'Recruit cards into it and boost them in the draft.' : 'Only a badge for now.') + (L.wildFives ? ' Fives are wild.' : ''));
+  if (mine.length && L.comp) h += row(`<span class="stag big" style="background:${PCOL[me]}">${mine.map((x) => SUITSYM[x]).join('')}</span>`, 'Your suit', (L.has.draft ? 'Recruit cards into it and boost them in the draft.' : 'These cards are yours. They do nothing extra yet: the draft, arriving soon, lets you boost them and recruit more.') + (L.wildFives ? ' Fives are wild.' : ''));
   else if (mine.length) h += row(`<span class="stag big" style="background:${PCOL[me]}">${mine.map((x) => SUITSYM[x]).join('')}</span>`, 'Your suit', `+1 each time it scores (pegging max ${L.caps.peg}, show max ${L.caps.show}).${L.wildFives ? ' Fives are wild.' : ''}`, '', `+1 when you score in pegging with one of your cards (up to ${L.caps.peg} a hand), and +1 at the show for each of your cards in a scoring combination (up to ${L.caps.show}).`);
   if (L.mission) h += row('🎯', `Mission: ${esc(L.mission.text)}`, `Extra pick for everyone who does it.${L.mission.done.length ? ' Done: ' + L.mission.done.map((i) => esc(g.players[i].name)).join(', ') + '.' : ''}`, 'gold');
   if (L.event) h += row('📜', `Event: ${esc(L.event.name)}`, esc(L.event.desc), 'gold');

@@ -1692,7 +1692,7 @@ const LEG_COOP_HAS = { suits: 1, powers: 1, missions: 1, sig: 1, late: 1 };
 const SR_COST = 2, PURSE = 3;
 const LEG_NEW = {
   coins: ['Coins and points', 'From now on everything scored before the show is paid in coins, and only the show scores points. The most points wins the game. Coins are for spending: left over at the end, they only break ties.'],
-  suits: ['Suits', 'Every player now owns a suit. For the moment it is only a badge.'],
+  suits: ['Suits', 'Every player now owns a suit, and its cards are marked with their colour. Owning them does nothing extra yet: the things that arrive over the next hands will use them.'],
   auction: ['The redraw auction', 'After each deal everyone secretly bids coins. The one highest bidder pays their bid and may swap as many cards as they like for new ones. If the top bids tie, nobody redraws and nobody pays.'],
   draft: ['The draft', 'After every hand a row of changes for good is laid out, one more than there are players. Last place picks first, and what you take the others cannot have. A card in the row is recruited into your suit, or boosted if it is already yours: a boosted card pays its suit’s owner coins whenever another player plays it.'],
   starter: ['Dealer’s choice', `After the starter is turned, the dealer may pay ${SR_COST} coins to turn a new one, once.`],
