@@ -535,7 +535,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-22a';
+const CLIENT_V = '2026-12-22b';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -975,8 +975,8 @@ function legAucHtml(g) {
     return box(`<p><b>🔨 Redraw auction: bid in secret</b></p><p class="sub">The one highest bidder pays their bid and may swap as many cards as they like. A tie for highest means nobody redraws and nobody pays. You have ${c} coin${c === 1 ? '' : 's'}.</p><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${Array.from({ length: Math.min(c, 12) + 1 }, (_, n) => `<button class="${n ? '' : 'ghost'} small" data-a="aucbid" data-n="${n}">${n ? n : 'Pass (0)'}</button>`).join('')}</div>`);
   }
   if (A.winner !== me) return box(`<p><b>🔨 Redraw auction</b></p><p class="sub">${esc(L.aucLast || '')} Waiting for ${esc(g.players[A.winner].name)} to choose cards.</p>`);
-  const key = g.hand.join(); if (key !== aucHand) { aucHand = key; aucSel = []; }
-  return box(`<p><b>🔨 You won the redraw</b></p><p class="sub">Tap the cards to swap for new ones. You must keep whatever you draw.</p><div class="cards" style="flex-wrap:wrap">${g.hand.map((c) => cardHtml(c, aucSel.includes(c) ? 'sel' : '', '', `data-a="aucsel" data-c="${c}"`)).join('')}</div><div class="row" style="margin-top:6px"><button data-a="aucgo">${aucSel.length ? `Swap ${aucSel.length} card${aucSel.length === 1 ? '' : 's'}` : 'Keep them all'}</button></div>`);
+  const key = g.hand.slice().sort().join(); if (key !== aucHand) { aucHand = key; aucSel = []; }
+  return box(`<p><b>🔨 You won the redraw</b></p><p class="sub">Tap the cards to swap for new ones. You must keep whatever you draw.</p><div class="cards" style="flex-wrap:wrap">${handOrder(g.hand).map((c) => cardHtml(c, aucSel.includes(c) ? 'sel' : '', '', `data-a="aucsel" data-c="${c}"`)).join('')}</div><div class="row" style="margin-top:6px"><button data-a="aucgo">${aucSel.length ? `Swap ${aucSel.length} card${aucSel.length === 1 ? '' : 's'}` : 'Keep them all'}</button></div>`);
 }
 function legStarterHtml(g) {
   const L = g.legacy, box = (x) => `<div style="border:2px solid #ffd23f;border-radius:10px;padding:8px;margin-bottom:8px">${x}</div>`;
