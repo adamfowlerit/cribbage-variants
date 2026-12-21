@@ -119,6 +119,7 @@ button.card:not(:disabled):active{transform:translateY(-3px)}
 @keyframes revealin{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes boxopen{0%{transform:scale(.4) rotate(-12deg)}40%{transform:scale(1.25) rotate(8deg)}60%{transform:scale(.95) rotate(-5deg)}100%{transform:scale(1) rotate(0)}}
 .card.wildc{box-shadow:0 0 0 2px #ff6b6b,0 0 0 4px #ffd23f,0 0 0 6px #6bb5ff}
+.coin{display:inline-block;font-weight:700;font-size:.95rem;padding:0 7px;border-radius:99px;background:#3a2f00;color:#ffd23f;border:1px solid #ffd23f;vertical-align:middle}
 .stag{display:inline-block;font-size:1.25rem;line-height:1.25;font-weight:700;padding:0 8px;border-radius:8px;color:#111;vertical-align:middle;letter-spacing:1px}
 .stag.big{font-size:1.7rem;padding:2px 9px}
 .lrow{display:flex;gap:10px;align-items:center;padding:6px 8px;margin:4px 0;border-radius:10px;background:rgba(255,255,255,.05)}
@@ -410,11 +411,11 @@ function cardTip(c) {
   const tips = [], o = legCard(c);
   if (o) {
     const nm = (i) => (i === LEGME ? 'you' : PNAMES[i] || 'a player');
-    if (LEG.sig[c]) tips.push(`Signature card “${LEG.sig[c].name}”: scores ${LEG.sigPts} once a game when the owner of its suit plays it${LEG.sig[c].ready ? '' : ' (already used this game)'}.`);
+    if (LEG.sig[c]) { const g0 = LEG.sig[c]; tips.push(g0.ab ? `Signature card “${g0.name}”, ${g0.ab}${'★'.repeat(Math.min(3, g0.stars))}: ${g0.abDesc} Once a game, when the owner of its suit plays it${g0.captured ? '. Captured: it does nothing until its owner next plays it' : g0.ready ? '' : ' (already used this game)'}.` : `Signature card “${g0.name}”: scores ${LEG.sigPts} once a game when the owner of its suit plays it${g0.ready ? '' : ' (already used this game)'}.`); }
     if (o.wild) tips.push('Wild: counts as every player’s own suit.');
     else if (o.owner !== null) tips.push(`${o.recruited ? 'Recruited: now counts as ' + SUITSYM[o.su] + ', owned by ' : 'Owned by '}${nm(o.owner)}.`);
-    if (o.boost) tips.push(o.wild ? 'Boosted, but a wild card has no owner to pay.' : `Boosted: when anyone other than its owner plays it, the owner pegs ${o.boost}.`);
-    if (o.wild || o.owner === LEGME) tips.push('Yours: +1 when you score with it in pegging, +1 at the show if it is in a scoring combination.');
+    if (o.boost) tips.push(o.wild ? 'Boosted, but a wild card has no owner to pay.' : `Boosted: when anyone other than its owner plays it, the owner gets ${o.boost}${LEG.comp ? ' coin' + (o.boost === 1 ? '' : 's') : ''}.`);
+    if (!LEG.comp && (o.wild || o.owner === LEGME)) tips.push('Yours: +1 when you score with it in pegging, +1 at the show if it is in a scoring combination.');
   }
   if (ENH[c]) tips.push(ENHDESC[ENH[c]] || ENH[c]);
   return tips.join(' | ');
@@ -534,7 +535,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-21d';
+const CLIENT_V = '2026-12-22a';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -719,7 +720,7 @@ function lobbyHtml() {
   <div class="panel"><h2>Seats (${S.seats.length} of 4)</h2>${seats}
     ${host ? `<div class="row" style="margin-top:8px"><button class="ghost" data-a="addbot" ${S.seats.length >= 4 ? 'disabled' : ''}>Add a bot</button><span class="grow"></span><button data-a="start" ${S.seats.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p class="sub">Waiting for the host to start the game.</p>'}</div>
   ${campPanel(host)}<div class="panel"><h2>Game</h2>${modes}
-    <div class="opt stack"><span class="grow"><b>Legacy campaign</b><span class="sub">A saved campaign of 5 short games at this table, in which the game changes for good and carries over from one game to the next. Every player owns a suit (a colour with 2 players) and earns a little extra for scoring with it. Each suit is a faction with its own power (Thieves, Guardians, Merchants, Saboteurs) that can be trained through three levels, and every player names a signature card. After each hand everyone makes a change for good. The best hand can recruit a card into their suit, train their suit or boost a card; everyone else can boost a card, turn two of a rival’s cards wild or, from last place, tear one up. Each hand has a mission that earns an extra pick. At the end of each game the player in last place picks 1 of 3 permanent rule changes, and a lap can open with an event such as a Cribbage Revolution that passes the suits on. Five sealed boxes wait for things to happen at the table: you can see what opens each one, but not what is inside. The campaign leader carries a bounty, and the final game counts as two wins. Competitive: the best total wins each game, and most games wins the campaign. Co-op: everyone shares a total that has to keep up with a rising goal, each miss adds a scar, and the team needs 3 games of 5.</span></span><select id="legkind" ${dis} ${S.camp && !S.camp.done && S.camp.played ? 'disabled title="Locked while a campaign is running"' : ''}>${[['off', 'Off'], ['comp', 'Competitive'], ['coop', 'Co-op']].map(([k, v]) => `<option value="${k}" ${(cfg.legacy || {}).kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="opt stack"><span class="grow"><b>Legacy campaign</b><span class="sub">A saved campaign of 5 short games at this table. Competitive starts as plain cribbage and gains one thing every hand: first pegging turns into coins and the show into points, then suits, a secret auction to redraw your hand, a draft of permanent changes, the dealer’s paid redraw of the starter, suit powers, missions, signature cards and finally sealed boxes, rule changes and events. Most points wins each game, and most games wins the campaign, with the last game worth two. Co-op has everything from the first hand: the team shares a total that has to keep up with a rising goal, and each miss adds a scar.</span></span><select id="legkind" ${dis} ${S.camp && !S.camp.done && S.camp.played ? 'disabled title="Locked while a campaign is running"' : ''}>${[['off', 'Off'], ['comp', 'Competitive'], ['coop', 'Co-op']].map(([k, v]) => `<option value="${k}" ${(cfg.legacy || {}).kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     ${(cfg.legacy || {}).kind && cfg.legacy.kind !== 'off' ? `<div class="opt stack"><span class="grow"><b>Deals each</b><span class="sub">The campaign lasts this many deals per player.</span></span><select id="leglaps" ${dis}>${[2, 3, 4].map((t) => `<option ${cfg.legacy.laps === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : `<div class="opt"><span class="grow"><b>Play to</b></span><select id="target" ${dis}>${[31, 61, 121, 181, 241].map((t) => `<option ${cfg.target === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`}</div>
   <div class="panel"><h2>Variants</h2>${selBar(cfg, host)}${host ? `<div class="opt"><span class="grow"><b>Random variants</b><span class="sub">Switches every variant off, then turns on this many at random. ${Object.values(cfg.mods).filter(Boolean).length} on now.</span></span><input type="number" id="randn" min="0" max="${MODS.length}" value="${randN}" style="width:4.5em"> <button class="ghost small" data-a="randmods">Pick</button></div>` : '<p class="sub">Only the host can change these.</p>'}${mods}</div><div id="conn"></div>`;
 }
@@ -796,7 +797,7 @@ function tableHtml() {
   const key = g.handNo + ':' + g.phase;
   if (key !== selKey) { sel = {}; selKey = key; }
   const acting = (i) => g.pending.includes(i);
-  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${g.legacy && g.legacy.leader === i ? '<span title="Campaign leader: there is a bounty on this hand">👑</span> ' : ''}${g.legacy ? legSuitTag(g, i) : ''}${p.role ? `<span class="tag">${esc(p.role)}</span>` : ''}${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${g.hot === i ? '<span class="tag off">Hot seat</span>' : ''}${g.shop ? `<span class="tag">${g.shop.coins[i]} coins</span>` : ''}${g.shop && g.shop.perks[i].length ? `<div class="sub" style="white-space:normal;font-size:.75rem">${g.shop.perks[i].map((k) => esc(g.catalog.perks[k][0])).join(', ')}</div>` : ''}${g.levels && Object.values(g.levels[i]).some((v) => v) ? `<div class="sub" style="white-space:normal;font-size:.75rem">${Object.entries(g.levels[i]).filter(([, v]) => v).map(([k, v]) => `${k} Lv${v}`).join(', ')}</div>` : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num"><span data-fl="s${i}" style="display:inline-block">${p.score}</span>${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
+  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${g.legacy && g.legacy.leader === i ? '<span title="Campaign leader: there is a bounty on this hand">👑</span> ' : ''}${g.legacy ? legSuitTag(g, i) : ''}${g.legacy && g.legacy.coins ? `<span class="coin" title="Coins: earned in pegging, spent on the auction and the starter. Left over, they only break ties.">🪙 ${g.legacy.coins[i]}</span>` : ''}${p.role ? `<span class="tag">${esc(p.role)}</span>` : ''}${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${g.hot === i ? '<span class="tag off">Hot seat</span>' : ''}${g.shop ? `<span class="tag">${g.shop.coins[i]} coins</span>` : ''}${g.shop && g.shop.perks[i].length ? `<div class="sub" style="white-space:normal;font-size:.75rem">${g.shop.perks[i].map((k) => esc(g.catalog.perks[k][0])).join(', ')}</div>` : ''}${g.levels && Object.values(g.levels[i]).some((v) => v) ? `<div class="sub" style="white-space:normal;font-size:.75rem">${Object.entries(g.levels[i]).filter(([, v]) => v).map(([k, v]) => `${k} Lv${v}`).join(', ')}</div>` : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num"><span data-fl="s${i}" style="display:inline-block">${p.score}</span>${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
 
   let prompt = '', action = '';
   if (g.over) {
@@ -959,29 +960,57 @@ function legPickHtml(g) {
   return `<p><b>${esc(P.title)}</b>${P.more ? ` <span class="sub">(${P.more} more choice${P.more === 1 ? '' : 's'} after this)</span>` : ''}</p>` + P.opts.map((o, i) => {
     const btn = `<button class="small" data-a="legacy" data-i="${i}" ${o.k === 'sig' ? 'data-sig="1"' : ''}>Pick</button>`;
     if (o.k === 'rule') return `<div class="opt"><span class="grow"><b>${esc(o.name)}</b><span class="sub">${esc(o.desc)}</span></span>${btn}</div>`;
+    if (o.k === 'ab') return `<div class="opt"><span class="cards" style="padding:0">${cardHtml(o.card, 'sm', '', 'disabled')}</span><span class="grow"><b>${esc(o.name)}</b><span class="sub">${esc(o.desc)}</span></span>${btn}</div>`;
     if (o.k === 'power') return `<div class="opt"><span class="sy2">${SUITSYM[o.suit]}</span><span class="grow"><b>${esc(o.name)}</b><span class="sub">${esc(o.desc)}</span></span>${btn}</div>`;
     if (o.k === 'train') return `<div class="opt"><span class="sy2">${SUITSYM[o.suit]}</span><span class="grow"><b>${esc(o.name || 'Train your suit')}</b><span class="sub">${esc(o.desc)}</span></span>${btn}</div>`;
     return `<div class="opt"><span class="cards" style="padding:0">${cardHtml(o.card, 'sm', '', 'disabled')}${o.card2 ? cardHtml(o.card2, 'sm', '', 'disabled') : ''}</span><span class="grow"><b>${o.k === 'wild' && !o.card2 ? 'Turn this card wild' : KIND[o.k]}</b><span class="sub">${esc(o.desc)} ${o.k === 'sig' ? 'You will be asked to name it.' : esc(cardTip(o.card).split(' | ')[0] || 'Nobody owns this card.')}</span></span>${btn}</div>`;
   }).join('');
+}
+let aucSel = [], aucHand = '';
+function legAucHtml(g) {
+  const L = g.legacy, A = L.auc, me = g.me, box = (x) => `<div style="border:2px solid #ffd23f;border-radius:10px;padding:8px;margin-bottom:8px">${x}</div>`;
+  if (A.stage === 'bid') {
+    if (me < 0 || A.bid !== null) return box(`<p><b>🔨 Redraw auction</b></p><p class="sub">${A.bid !== null ? `You bid ${A.bid}. ` : ''}Waiting for ${esc(A.waiting.join(' and '))}.</p>`);
+    const c = L.coins[me];
+    return box(`<p><b>🔨 Redraw auction: bid in secret</b></p><p class="sub">The one highest bidder pays their bid and may swap as many cards as they like. A tie for highest means nobody redraws and nobody pays. You have ${c} coin${c === 1 ? '' : 's'}.</p><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${Array.from({ length: Math.min(c, 12) + 1 }, (_, n) => `<button class="${n ? '' : 'ghost'} small" data-a="aucbid" data-n="${n}">${n ? n : 'Pass (0)'}</button>`).join('')}</div>`);
+  }
+  if (A.winner !== me) return box(`<p><b>🔨 Redraw auction</b></p><p class="sub">${esc(L.aucLast || '')} Waiting for ${esc(g.players[A.winner].name)} to choose cards.</p>`);
+  const key = g.hand.join(); if (key !== aucHand) { aucHand = key; aucSel = []; }
+  return box(`<p><b>🔨 You won the redraw</b></p><p class="sub">Tap the cards to swap for new ones. You must keep whatever you draw.</p><div class="cards" style="flex-wrap:wrap">${g.hand.map((c) => cardHtml(c, aucSel.includes(c) ? 'sel' : '', '', `data-a="aucsel" data-c="${c}"`)).join('')}</div><div class="row" style="margin-top:6px"><button data-a="aucgo">${aucSel.length ? `Swap ${aucSel.length} card${aucSel.length === 1 ? '' : 's'}` : 'Keep them all'}</button></div>`);
+}
+function legStarterHtml(g) {
+  const L = g.legacy, box = (x) => `<div style="border:2px solid #ffd23f;border-radius:10px;padding:8px;margin-bottom:8px">${x}</div>`;
+  if (L.sr.p !== g.me) return box(`<p><b>🔄 Dealer’s choice</b></p><p class="sub">${esc(g.players[L.sr.p].name)} is deciding whether to pay ${L.srCost} coins for a new starter.</p>`);
+  return box(`<p><b>🔄 Dealer’s choice</b></p><p class="sub">The starter is the ${cardNameJs(g.starter)}. Pay ${L.srCost} coins to turn a new one? You must keep the new one.</p><div class="row" style="gap:8px;margin-top:6px"><button class="ghost" data-a="srno">Keep it</button><button data-a="sryes">Pay ${L.srCost} and redraw</button></div>`);
+}
+function legDraftHtml(g) {
+  const L = g.legacy, D = L.draft, me = g.me, mine = D.turn === me && me >= 0;
+  let h = `<p><b>The draft</b> <span class="sub">${D.turn < 0 ? 'Finished.' : mine ? 'Your pick. What you take, the others cannot have.' : `Waiting for ${esc(g.players[D.turn].name)}.`} Order: ${D.order.map((i) => esc(g.players[i].name)).join(', ')}.</span></p>`;
+  h += D.row.map((o) => `<div class="opt" style="${o.by !== null ? 'opacity:.45' : ''}"><span class="cards" style="padding:0;min-width:3.2rem;justify-content:center">${o.card ? cardHtml(o.card, 'sm', '', 'disabled') + (o.card2 ? cardHtml(o.card2, 'sm', '', 'disabled') : '') : `<span class="sy2">${o.k === 'purse' ? '🪙' : '⬆️'}</span>`}</span><span class="grow"><b>${esc(o.title)}</b><span class="sub">${o.by !== null ? `Taken by ${esc(g.players[o.by].name)}.` : esc(o.desc)}</span></span>${mine && o.by === null ? `<button class="small" data-a="legacy" data-i="${o.i}" ${o.can ? '' : 'disabled'}>Take</button>` : ''}</div>`).join('');
+  return h;
 }
 // The strip above your hand: what is yours, this hand's mission and event, and the rules now in force.
 function legacyBar(g) {
   const L = g.legacy;
   if (!L || g.over) return '';
   const me = g.me, mine = me >= 0 ? L.suits[me] : [];
-  let h = '<div class="panel" style="padding:10px 12px">';
+  let h = '';
   if (L.pick && g.phase !== 'show') h += `<div style="border:2px solid #ffd23f;border-radius:10px;padding:8px;margin-bottom:8px">${legPickHtml(g)}</div>`;
   else if (g.phase !== 'show' && L.waiting.length && L.hand === 1) h += `<p class="sub">Waiting for ${esc(L.waiting.join(' and '))} to make their opening choices.</p>`;
+  if (L.auc) h += legAucHtml(g);
+  else if (L.sr) h += legStarterHtml(g);
+  else if (L.aucLast && (g.phase === 'discard' || g.phase === 'peg')) h += `<p class="sub">🔨 ${esc(L.aucLast)}</p>`;
   for (const p of L.powers) if (p.owner === me) h += legCrest(g, p, true);
   const row = (ic, title, text, cls = '', tip = '') => `<div class="lrow ${cls}" ${tip ? `title="${esc(tip)}"` : ''}><span class="ic">${ic}</span><span class="grow"><b>${title}</b>${text ? `<span class="sub" style="display:block">${text}</span>` : ''}</span></div>`;
-  if (mine.length) h += row(`<span class="stag big" style="background:${PCOL[me]}">${mine.map((x) => SUITSYM[x]).join('')}</span>`, 'Your suit', `+1 each time it scores (pegging max ${L.caps.peg}, show max ${L.caps.show}).${L.wildFives ? ' Fives are wild.' : ''}`, '', `+1 when you score in pegging with one of your cards (up to ${L.caps.peg} a hand), and +1 at the show for each of your cards in a scoring combination (up to ${L.caps.show}).`);
+  if (mine.length && L.comp) h += row(`<span class="stag big" style="background:${PCOL[me]}">${mine.map((x) => SUITSYM[x]).join('')}</span>`, 'Your suit', (L.has.draft ? 'Recruit cards into it and boost them in the draft.' : 'Only a badge for now.') + (L.wildFives ? ' Fives are wild.' : ''));
+  else if (mine.length) h += row(`<span class="stag big" style="background:${PCOL[me]}">${mine.map((x) => SUITSYM[x]).join('')}</span>`, 'Your suit', `+1 each time it scores (pegging max ${L.caps.peg}, show max ${L.caps.show}).${L.wildFives ? ' Fives are wild.' : ''}`, '', `+1 when you score in pegging with one of your cards (up to ${L.caps.peg} a hand), and +1 at the show for each of your cards in a scoring combination (up to ${L.caps.show}).`);
   if (L.mission) h += row('🎯', `Mission: ${esc(L.mission.text)}`, `Extra pick for everyone who does it.${L.mission.done.length ? ' Done: ' + L.mission.done.map((i) => esc(g.players[i].name)).join(', ') + '.' : ''}`, 'gold');
   if (L.event) h += row('📜', `Event: ${esc(L.event.name)}`, esc(L.event.desc), 'gold');
   if (L.finale) h += row('🏁', 'Finale', 'This game counts as two wins.');
   if (L.leader !== null && L.leader !== undefined) h += row('👑', 'Bounty', L.leader === me ? 'You lead the campaign. Any hand that beats yours at the show scores 2.' : `${esc(g.players[L.leader].name)} leads the campaign. Beat their hand at the show for 2.`);
   if (L.heir === me && me >= 0) h += row('🗝️', 'Heirloom', 'Your signature cards work once every hand.');
   if (L.rules.length) h += row('⚖️', 'Rules in force', L.rules.map((r) => `<span class="tag" title="${esc(r.desc)}" style="text-decoration:underline dotted">${esc(r.name)}</span>`).join(' '));
-  return h + '</div>';
+  return h ? `<div class="panel" style="padding:10px 12px">${h}</div>` : '';
 }
 function legacyPanel(g) {
   const L = g.legacy;
@@ -990,19 +1019,22 @@ function legacyPanel(g) {
   let h = `<div class="panel"><h2>Legacy campaign</h2><p class="sub">${L.camp ? `Game ${L.camp.game} of ${L.camp.games}. ` : ''}Hand ${L.hand} of ${L.total}. ${L.kind === 'coop' ? `Team total <b>${L.team}</b>, goal so far <b>${L.goal}</b>, goal at the end <b>${L.finalGoal}</b>. ${L.team >= L.goal ? 'On track.' : 'Behind.'}` : 'The highest total at the end wins.'}</p>`;
   if (L.pick && g.phase === 'show') {
     h += legPickHtml(g);
+  } else if (L.draft) {
+    h += legDraftHtml(g);
   } else if (g.phase === 'show' && L.waiting.length) h += `<p class="sub">Waiting for ${esc(L.waiting.join(' and '))} to pick.</p>`;
   if (L.notes.length && (g.phase === 'show' || g.over)) h += `<p style="padding-top:8px"><b>Legacy points this hand</b></p>` + L.notes.map((x) => `<p class="sub">${esc(x)}</p>`).join('');
-  h += `<p style="padding-top:8px"><b>Suits</b></p><p class="sub">${g.players.map((p, i) => `${legSuitTag(g, i)} ${esc(p.name)}`).join(' &nbsp; ')}${SUITCH.split('').filter((x) => L.suitOwner[x] == null).map((x) => ` &nbsp; ${SUITSYM[x]} nobody`).join('')}</p>`;
+  if (L.comp && L.camp) h += `<p style="padding-top:8px"><b>How the game has grown</b></p>` + (L.feats.length ? L.feats.map((f) => `<details><summary class="sub"><b>${esc(f.name)}</b></summary><p class="sub">${esc(f.desc)}</p></details>`).join('') : '<p class="sub">Nothing yet: this is plain cribbage.</p>') + (L.more ? '<p class="sub">Something new arrives next hand.</p>' : '');
+  if (L.suits.some((x) => x.length)) h += `<p style="padding-top:8px"><b>Suits</b></p><p class="sub">${g.players.map((p, i) => `${legSuitTag(g, i)} ${esc(p.name)}`).join(' &nbsp; ')}${SUITCH.split('').filter((x) => L.suitOwner[x] == null).map((x) => ` &nbsp; ${SUITSYM[x]} nobody`).join('')}</p>`;
   const now = L.book.filter((b) => b.hand === L.hand && L.hand > 0 && (!L.camp || b.game === L.camp.game));
   if (now.length && (g.phase === 'show' || g.over)) h += `<p style="padding-top:8px"><b>What changed this hand</b></p>` + now.map((b) => `<p class="sub">${esc(b.text)}</p>`).join('');
   if (L.powers.length) h += `<p style="padding-top:8px"><b>Suit powers</b></p>` + L.powers.map((p) => legCrest(g, p, false)).join('');
   const sigs = Object.entries(L.sig);
-  if (sigs.length) h += `<p style="padding-top:8px"><b>Signature cards</b> <span class="sub">(score ${L.sigPts} once a game when the owner of the suit plays them)</span></p>` + sigs.map(([c, v]) => `<div class="opt"><span class="cards" style="padding:0">${cardHtml(c, 'sm', '', 'disabled')}</span><span class="grow"><b>${esc(v.name)}</b><span class="sub">Named by ${esc(v.by)}. ${v.ready ? 'Ready this game.' : 'Already used this game.'}</span></span></div>`).join('');
+  if (sigs.length) h += `<p style="padding-top:8px"><b>Signature cards</b>${L.comp ? '' : ` <span class="sub">(score ${L.sigPts} once a game when the owner of the suit plays them)</span>`}</p>` + sigs.map(([c, v]) => `<div class="opt"><span class="cards" style="padding:0">${cardHtml(c, 'sm', '', 'disabled')}</span><span class="grow"><b>${esc(v.name)}</b>${v.ab ? ` <span class="pips" style="color:#ffd23f" title="${v.stars} use${v.stars === 1 ? '' : 's'}; it evolves at 3">${'★'.repeat(Math.min(3, v.stars))}${'☆'.repeat(Math.max(0, 3 - v.stars))}</span>` : ''}<span class="sub">${v.ab ? `${esc(v.ab)}: ${esc(v.abDesc)} ` : ''}Named by ${esc(v.by)}. ${v.captured ? 'Captured: it does nothing until its owner next plays it.' : v.ready ? 'Ready this game.' : 'Already used this game.'}</span></span></div>`).join('');
   if (L.boxes.length) h += `<p style="padding-top:8px"><b>Sealed boxes</b> <span class="sub">(what is inside stays secret until it opens)</span></p>` + L.boxes.map((b) => (b.open ? `<div class="lbox open"><span class="ic">🎁</span><span><b>${esc(b.name)}</b> <span class="sub">opened in game ${b.open}. ${esc(b.desc)}</span></span></div>` : `<div class="lbox"><span class="ic">🔒</span><span class="sub">Opens when: ${esc(b.cond.charAt(0).toLowerCase() + b.cond.slice(1))}.</span></div>`)).join('');
-  h += `<p style="padding-top:8px"><b>Rules changed for good</b></p>` + (L.rules.length ? L.rules.map((r) => `<p class="sub"><b>${esc(r.name)}</b>: ${esc(r.desc)} <i>Chosen by ${esc(g.players[r.by].name)} after hand ${r.hand}.</i></p>`).join('') : `<p class="sub">None yet. The player in last place picks 1 of 3 at the end of each game (each lap in a one-off game).</p>`);
+  if (!L.comp || L.has.late) h += `<p style="padding-top:8px"><b>Rules changed for good</b></p>` + (L.rules.length ? L.rules.map((r) => `<p class="sub"><b>${esc(r.name)}</b>: ${esc(r.desc)} <i>Chosen by ${esc(g.players[r.by].name)} after hand ${r.hand}.</i></p>`).join('') : `<p class="sub">None yet. The player in last place picks 1 of 3 at the end of each game (each lap in a one-off game).</p>`);
   if (L.kind === 'coop') h += `<p style="padding-top:8px"><b>Scars</b></p>` + (L.scars.length ? L.scars.map((o) => `<p class="sub">${modName(o.key)} <i>Since hand ${o.hand}.</i></p>`).join('') : '<p class="sub">None yet. The team gains one each time it falls behind its goal.</p>');
   const changed = [...new Set([...Object.keys(L.conv), ...Object.keys(L.boost)])];
-  h += `<p style="padding-top:8px"><b>Changed cards</b> <span class="sub">(hover or hold a card for what it does)</span></p>` + (changed.length ? `<div class="cards" style="flex-wrap:wrap">${changed.map((c) => cardHtml(c, 'sm', '', 'disabled')).join('')}</div>` : '<p class="sub">None yet.</p>');
+  if (!L.comp || L.has.draft) h += `<p style="padding-top:8px"><b>Changed cards</b> <span class="sub">(hover or hold a card for what it does)</span></p>` + (changed.length ? `<div class="cards" style="flex-wrap:wrap">${changed.map((c) => cardHtml(c, 'sm', '', 'disabled')).join('')}</div>` : '<p class="sub">None yet.</p>');
   if (L.torn.length) h += `<p class="sub">Torn up: ${L.torn.map(cardNameJs).join(', ')}.</p>`;
   if (L.book.length) h += `<details ${g.over ? 'open' : ''} style="padding-top:8px"><summary><b>History book</b></summary>${L.book.slice().reverse().map((b) => `<p class="sub">${b.game ? 'Game ' + b.game + ', ' : ''}${b.hand ? 'hand ' + b.hand : 'start'}: ${esc(b.text)}</p>`).join('')}</details>`;
   return h + '</div>';
@@ -1045,6 +1077,11 @@ document.addEventListener('click', async (ev) => {
     if (el.dataset.sig) { nameIdx = +el.dataset.i; $('nameCard').innerHTML = cardHtml(S.game.legacy.pick.opts[nameIdx].card, '', '', 'disabled'); $('nameIn').value = ''; $('namebox').hidden = false; $('nameIn').focus(); }
     else send({ t: 'legacy', idx: +el.dataset.i });
   }
+  else if (a === 'aucbid') send({ t: 'legacy', bid: +el.dataset.n });
+  else if (a === 'aucsel') { const c = el.dataset.c; aucSel = aucSel.includes(c) ? aucSel.filter((x) => x !== c) : aucSel.concat([c]); render(); }
+  else if (a === 'aucgo') { send({ t: 'legacy', redraw: aucSel }); aucSel = []; }
+  else if (a === 'sryes') send({ t: 'legacy', starter: true });
+  else if (a === 'srno') send({ t: 'legacy', starter: false });
   else if (a === 'campreset') { if (confirm('Abandon this campaign? The deck, suits, rules and history are lost for good.')) send({ t: 'campReset' }); }
   else if (a === 'token') send({ t: 'token', kind: el.dataset.k });
   else if (a === 'swapstart') { swapMode = true; render(); }

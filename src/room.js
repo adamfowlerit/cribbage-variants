@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, legCarry, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
+import { newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, legCarry, applyLegBid, applyRedraw, applyStarter, legBotAct, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -32,6 +32,7 @@ export function handle(room, pid, msg, connected) {
 function handleInner(room, pid, msg, connected) {
   const g = room.game, i = seatOf(room, pid), isHost = hostId(room, connected) === pid;
   if (g && i >= 0 && g.phase !== 'show' && GAME_ACTIONS.includes(msg.t) && legPending(g).includes(i)) return 'Make your Legacy choices first.';
+  if (g && i >= 0 && GAME_ACTIONS.includes(msg.t) && (g.phase === 'legauc' || g.phase === 'legstart')) return g.phase === 'legauc' ? 'The redraw auction comes first.' : 'The dealer is deciding about the starter.';
   switch (msg.t) {
     case 'join': {
       const name = cleanName(msg.name);
@@ -103,6 +104,9 @@ function handleInner(room, pid, msg, connected) {
       return applyGo(g, i);
     case 'legacy':
       if (!g || i < 0) return 'You are not in this game.';
+      if ('bid' in msg) return applyLegBid(g, i, msg.bid);
+      if ('redraw' in msg) return applyRedraw(g, i, msg.redraw);
+      if ('starter' in msg) return applyStarter(g, i, !!msg.starter);
       return applyLegacy(g, i, msg.idx, typeof msg.name === 'string' ? msg.name : null);
     case 'buy':
       if (!g || i < 0) return 'You are not in this game.';
@@ -180,7 +184,7 @@ function handleInner(room, pid, msg, connected) {
 // Advance things that do not need a human: next hand once everyone is ready.
 // Bumped with every release. The page carries the same value and offers a reload when the two differ,
 // so a tab left open never runs old screens against new rules.
-export const VERSION = '2026-12-21d';
+export const VERSION = '2026-12-22a';
 const CAMP_GAMES = 5;
 const campActive = (room) => !!(room.camp && !room.camp.done);
 const campStarted = (room) => campActive(room) && room.camp.played > 0;
@@ -223,6 +227,7 @@ export function botStep(room) {
   const g = room.game;
   if (!needsBot(room)) return false;
   const phase = g.phase;
+  if (g.leg) { const stuck = pendingPlayers(g).find((i) => g.players[i].bot && (phase === 'legauc' || phase === 'legstart' || (phase === 'show' && legPending(g).includes(i)))); if (stuck != null) return legBotAct(g, stuck); }
   // Bots go for the gopher too: each one that has not tapped the golden gopher has an even chance per step.
   if (g.critter) {
     const id = g.critter.id, gold = g.critter.kind === 'gold';
