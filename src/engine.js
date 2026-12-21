@@ -1795,7 +1795,7 @@ export const legQuota = (s, j) => Math.round(s.players.length * ((s.players.leng
 export const legGoal = (s, k) => { let g = 0; for (let j = 1; j <= k; j++) g += legQuota(s, j); return g; };
 const teamTotal = (s) => s.players.reduce((a, p) => a + p.score, 0);
 function legMissionText(m) {
-  return { run3: 'Peg a run of 3 or more', pair: 'Peg a pair', count: `Land the count on exactly ${m.n}`, limit: `Land the pegging count exactly on its limit (${m.n} unless a variant moves it)`, hand: `Score ${m.n} or more with your hand at the show` }[m.key];
+  return { run3: 'Peg a run of 3 or more', pair: 'Peg a pair', count: `Land the count on exactly ${m.n}`, limit: `Hit the pegging limit exactly (normally ${m.n})`, hand: `Score ${m.n} or more with your hand at the show` }[m.key];
 }
 function legMissionDone(s, pi) {
   const L = s.leg; if (!L.mission || L.done[pi]) return;
@@ -1820,7 +1820,7 @@ function legStartHand(s) {
       L.revDone = true;
       const min = Math.min(...s.players.map((p) => p.score)), lows = s.players.map((p, i) => (p.score === min ? i : -1)).filter((i) => i >= 0);
       if (lows.length === 1 && rnd(2) && L.kind !== 'coop') { ev.cond = 'lastwins'; ev.who = lows[0]; ev.condText = `${s.players[lows[0]].name}, in last place, has the best hand outright at the show`; }
-      else { ev.cond = 'limit'; ev.condText = `someone lands the pegging count exactly on its limit (${lim} unless a variant moves it)`; }
+      else { ev.cond = 'limit'; ev.condText = `someone hits the pegging limit exactly (normally ${lim})`; }
     }
     L.event = ev;
     const text = LEG_EVENTS[ev.key][1] + (ev.condText ? ` Condition: ${ev.condText}.` : '');

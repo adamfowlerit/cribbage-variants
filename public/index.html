@@ -66,8 +66,8 @@ button.card:not(:disabled):active{transform:translateY(-3px)}
 .card .sigm{position:absolute;top:1px;right:3px;font-size:.8rem;color:#c8960a;text-shadow:0 0 3px #fff}
 .card.sigc{box-shadow:0 0 0 2px #ffd23f,0 0 10px 2px rgba(255,210,63,.7)}
 .crest{display:flex;gap:10px;align-items:center;padding:6px 8px;margin:4px 0;border-radius:10px;border-left:5px solid var(--c);background:rgba(255,255,255,.05)}
-.crest .sy{font-size:1.5rem;width:1.6em;height:1.6em;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--c);color:#111;flex:none}
-.crest.big .sy{font-size:2rem}
+.crest .sy{font-size:1.8rem;width:1.6em;height:1.6em;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--c);color:#111;flex:none}
+.crest.big .sy{font-size:2.4rem}
 .crest .pips{color:#ffd23f;letter-spacing:2px}
 .sy2{font-size:1.6rem;width:1.5em;text-align:center}
 .card .own{position:absolute;bottom:2px;left:2px;right:2px;min-height:5px;font:800 .5rem system-ui,sans-serif;line-height:1.1;padding:0 2px;border-radius:3px;color:#111;white-space:nowrap;overflow:hidden;text-align:center}
@@ -114,6 +114,11 @@ button.card:not(:disabled):active{transform:translateY(-3px)}
 @keyframes revealin{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes boxopen{0%{transform:scale(.4) rotate(-12deg)}40%{transform:scale(1.25) rotate(8deg)}60%{transform:scale(.95) rotate(-5deg)}100%{transform:scale(1) rotate(0)}}
 .card.wildc{box-shadow:0 0 0 2px #ff6b6b,0 0 0 4px #ffd23f,0 0 0 6px #6bb5ff}
+.stag{display:inline-block;font-size:1.25rem;line-height:1.25;font-weight:700;padding:0 8px;border-radius:8px;color:#111;vertical-align:middle;letter-spacing:1px}
+.stag.big{font-size:1.7rem;padding:2px 9px}
+.lrow{display:flex;gap:10px;align-items:center;padding:6px 8px;margin:4px 0;border-radius:10px;background:rgba(255,255,255,.05)}
+.lrow.gold{border-left:5px solid #ffd23f}
+.lrow .ic{font-size:1.6rem;min-width:2.4rem;text-align:center;flex:none}
 .lbox{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;margin:4px 0;border-radius:10px;background:rgba(255,255,255,.05)}
 .lbox.open{border-left:5px solid #ffd23f}
 .lbox .ic{font-size:1.4rem;flex:none}
@@ -918,7 +923,7 @@ const LEGTXT = { bonus: 'Bonus: 2 extra at the show for whoever counts it.', gol
 const SUITSYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
 function legSuitTag(g, i) {
   const L = g.legacy, m = L.suits[i] || [];
-  return m.length ? `<span class="tag" style="background:${PCOL[i]};color:#111" title="${esc(g.players[i].name)}'s own suit${m.length > 1 ? 's' : ''}">${m.map((x) => SUITSYM[x]).join('')}</span>` : '';
+  return m.length ? `<span class="stag" style="background:${PCOL[i]}" title="${esc(g.players[i].name)}'s own suit${m.length > 1 ? 's' : ''}">${m.map((x) => SUITSYM[x]).join('')}</span>` : '';
 }
 const PIPS = (l) => '●'.repeat(l) + '○'.repeat(Math.max(0, ((LEG && LEG.maxLvl) || 3) - l));
 const L0 = (g) => g.legacy;
@@ -946,13 +951,14 @@ function legacyBar(g) {
   if (L.pick && g.phase !== 'show') h += `<div style="border:2px solid #ffd23f;border-radius:10px;padding:8px;margin-bottom:8px">${legPickHtml(g)}</div>`;
   else if (g.phase !== 'show' && L.waiting.length && L.hand === 1) h += `<p class="sub">Waiting for ${esc(L.waiting.join(' and '))} to make their opening choices.</p>`;
   for (const p of L.powers) if (p.owner === me) h += legCrest(g, p, true);
-  if (mine.length) h += `<p title="+1 when you score in pegging with one of your cards (up to ${L.caps.peg} a hand), and +1 at the show for each of your cards in a scoring combination (up to ${L.caps.show})."><b>Your suit: ${mine.map((x) => SUITSYM[x]).join(' ')}</b> <span class="sub">+1 each time it scores (pegging max ${L.caps.peg}, show max ${L.caps.show}).${L.wildFives ? ' Fives are wild.' : ''}</span></p>`;
-  if (L.finale) h += `<p><b>🏁 Finale:</b> <span class="sub">this game counts as two wins.</span></p>`;
-  if (L.leader !== null && L.leader !== undefined) h += `<p><b>👑 Bounty:</b> <span class="sub">${L.leader === me ? 'you lead the campaign. Anyone whose hand beats yours at the show scores 2.' : `${esc(g.players[L.leader].name)} leads the campaign. Beat their hand at the show for 2.`}</span></p>`;
-  if (L.heir === me && me >= 0) h += `<p><b>🗝️ Heirloom:</b> <span class="sub">your signature cards work once every hand.</span></p>`;
-  if (L.mission) h += `<p><b>🎯 Mission:</b> ${esc(L.mission.text)}. <span class="sub">Everyone who does it gets an extra pick.${L.mission.done.length ? ' Done: ' + L.mission.done.map((i) => esc(g.players[i].name)).join(', ') + '.' : ''}</span></p>`;
-  if (L.event) h += `<p><b>📜 Event: ${esc(L.event.name)}.</b> <span class="sub">${esc(L.event.desc)}</span></p>`;
-  if (L.rules.length) h += `<p><b>Rules in force:</b> ${L.rules.map((r) => `<span class="tag" title="${esc(r.desc)}" style="text-decoration:underline dotted">${esc(r.name)}</span>`).join(' ')}</p>`;
+  const row = (ic, title, text, cls = '', tip = '') => `<div class="lrow ${cls}" ${tip ? `title="${esc(tip)}"` : ''}><span class="ic">${ic}</span><span class="grow"><b>${title}</b>${text ? `<span class="sub" style="display:block">${text}</span>` : ''}</span></div>`;
+  if (mine.length) h += row(`<span class="stag big" style="background:${PCOL[me]}">${mine.map((x) => SUITSYM[x]).join('')}</span>`, 'Your suit', `+1 each time it scores (pegging max ${L.caps.peg}, show max ${L.caps.show}).${L.wildFives ? ' Fives are wild.' : ''}`, '', `+1 when you score in pegging with one of your cards (up to ${L.caps.peg} a hand), and +1 at the show for each of your cards in a scoring combination (up to ${L.caps.show}).`);
+  if (L.mission) h += row('🎯', `Mission: ${esc(L.mission.text)}`, `Extra pick for everyone who does it.${L.mission.done.length ? ' Done: ' + L.mission.done.map((i) => esc(g.players[i].name)).join(', ') + '.' : ''}`, 'gold');
+  if (L.event) h += row('📜', `Event: ${esc(L.event.name)}`, esc(L.event.desc), 'gold');
+  if (L.finale) h += row('🏁', 'Finale', 'This game counts as two wins.');
+  if (L.leader !== null && L.leader !== undefined) h += row('👑', 'Bounty', L.leader === me ? 'You lead the campaign. Any hand that beats yours at the show scores 2.' : `${esc(g.players[L.leader].name)} leads the campaign. Beat their hand at the show for 2.`);
+  if (L.heir === me && me >= 0) h += row('🗝️', 'Heirloom', 'Your signature cards work once every hand.');
+  if (L.rules.length) h += row('⚖️', 'Rules in force', L.rules.map((r) => `<span class="tag" title="${esc(r.desc)}" style="text-decoration:underline dotted">${esc(r.name)}</span>`).join(' '));
   return h + '</div>';
 }
 function legacyPanel(g) {
