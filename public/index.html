@@ -454,6 +454,7 @@ function setConn(t) { const c = $('conn'); if (c) c.textContent = t; }
 function legCard(c) {
   if (!LEG || !c || c === '??' || c[0] === 'X' || !SUITCH.includes(c[1])) return null;
   const cv = LEG.conv[c], wild = cv === 'W' || (c[0] === '5' && LEG.wildFives), su = cv && cv !== 'W' ? cv : c[1];
+  if (LEG.reset) { const o = LEG.reset === 'open' && !wild ? LEG.claim[c] : null; return { wild, su: c[1], recruited: false, owner: o == null ? null : o, boost: LEG.boost[c] || 0, free: LEG.reset === 'open' && !wild && o == null }; }
   const owner = wild ? null : LEG.suitOwner[su];
   return { wild, su, recruited: !!cv && cv !== 'W', owner: owner == null ? null : owner, boost: LEG.boost[c] || 0 };
 }
@@ -462,6 +463,8 @@ function cardTip(c) {
   if (o) {
     const nm = (i) => (i === LEGME ? 'you' : PNAMES[i] || 'a player');
     if (LEG.sig[c]) { const g0 = LEG.sig[c]; tips.push(g0.ab ? `Signature card “${g0.name}”, ${g0.ab}${'★'.repeat(Math.min(3, g0.stars))}: ${g0.abDesc} Once a game, when the owner of its suit plays it${g0.captured ? '. Captured: it does nothing until its owner next plays it' : g0.ready ? '' : ' (already used this game)'}.` : `Signature card “${g0.name}”: scores ${LEG.sigPts} once a game when the owner of its suit plays it${g0.ready ? '' : ' (already used this game)'}.`); }
+    if (o.free) tips.push('Unclaimed: the first player to score in pegging with it owns it.');
+    if (LEG.reset === 'blank') tips.push('Clean Slate: this hand no card belongs to anyone.');
     if (o.wild) tips.push('Wild: counts as every player’s own suit.');
     else if (o.owner !== null) tips.push(`${o.recruited ? 'Recruited: now counts as ' + SUITSYM[o.su] + ', owned by ' : 'Owned by '}${nm(o.owner)}.`);
     if (LEG.comp && !o.wild && o.owner !== null) tips.push('Toll: its owner collects 1 coin when another player plays it.');
@@ -586,7 +589,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-22h';
+const CLIENT_V = '2026-12-22i';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -1053,9 +1056,10 @@ function legacyBar(g) {
   else if (L.aucLast && (g.phase === 'discard' || g.phase === 'peg')) h += `<p class="sub">🔨 ${esc(L.aucLast)}</p>`;
   for (const p of L.powers) if (p.owner === me) h += legCrest(g, p, true);
   const row = (ic, title, text, cls = '', tip = '') => `<div class="lrow ${cls}" ${tip ? `title="${esc(tip)}"` : ''}><span class="ic">${ic}</span><span class="grow"><b>${title}</b>${text ? `<span class="sub" style="display:block">${text}</span>` : ''}</span></div>`;
-  if (mine.length && L.comp) h += row(`<span class="stag big" style="background:${PCOL[me]}">${mine.map((x) => SUITSYM[x]).join('')}</span>`, 'Your suit', 'You collect 1 coin whenever another player plays one of your cards.' + (L.has.draft ? ' Recruit and boost cards in the draft.' : '') + (L.wildFives ? ' Fives are wild.' : ''));
+  if (L.reset && me >= 0) { const n = Object.values(L.claim).filter((x) => x === me).length; h += row('🚩', L.reset === 'blank' ? 'Clean Slate' : 'Land grab', L.reset === 'blank' ? 'This hand no card belongs to anyone. From the next hand, score in pegging with an unclaimed card to own it.' : `Score in pegging with an unclaimed card to own it. You own ${n} card${n === 1 ? '' : 's'}, and collect 1 coin whenever another player plays one.`, 'gold'); }
+  else if (mine.length && L.comp) h += row(`<span class="stag big" style="background:${PCOL[me]}">${mine.map((x) => SUITSYM[x]).join('')}</span>`, 'Your suit', 'You collect 1 coin whenever another player plays one of your cards.' + (L.has.draft ? ' Recruit and boost cards in the draft.' : '') + (L.wildFives ? ' Fives are wild.' : ''));
   else if (mine.length) h += row(`<span class="stag big" style="background:${PCOL[me]}">${mine.map((x) => SUITSYM[x]).join('')}</span>`, 'Your suit', `+1 each time it scores (pegging max ${L.caps.peg}, show max ${L.caps.show}).${L.wildFives ? ' Fives are wild.' : ''}`, '', `+1 when you score in pegging with one of your cards (up to ${L.caps.peg} a hand), and +1 at the show for each of your cards in a scoring combination (up to ${L.caps.show}).`);
-  if (L.mission) h += row('🎯', `Mission: ${esc(L.mission.text)}`, `Extra pick for everyone who does it.${L.mission.done.length ? ' Done: ' + L.mission.done.map((i) => esc(g.players[i].name)).join(', ') + '.' : ''}`, 'gold');
+  if (L.mission) h += row('🎯', `Mission: ${esc(L.mission.text)}`, `${L.comp ? (L.has.draft ? 'Everyone who does it picks first in the draft.' : 'It pays off once the draft is open: you pick first.') : 'Extra pick for everyone who does it.'}${L.mission.done.length ? ' Done: ' + L.mission.done.map((i) => esc(g.players[i].name)).join(', ') + '.' : ''}`, 'gold');
   if (L.event) h += row('📜', `Event: ${esc(L.event.name)}`, esc(L.event.desc), 'gold');
   if (L.finale) h += row('🏁', 'Finale', 'This game counts as two wins.');
   if (L.leader !== null && L.leader !== undefined) h += row('👑', 'Bounty', L.leader === me ? 'You lead the campaign. Any hand that beats yours at the show scores 2.' : `${esc(g.players[L.leader].name)} leads the campaign. Beat their hand at the show for 2.`);

@@ -1619,6 +1619,7 @@ export const LEG_EVENTS = {
   revolution: ['Cribbage Revolution', 'Unless the condition is met this hand, every suit passes to the next player afterwards. Boosts, recruits and wilds stay on the cards.'],
   wildfives: ['Wild Fives', 'For this hand only, every five is wild and counts as every player’s own suit.'],
   highstakes: ['High Stakes', 'For this hand only, the own-suit bonus limits are doubled.'],
+  reset: ['Clean Slate', 'This hand no card belongs to anyone: no tolls, no boost payouts, and suit powers and signature cards do nothing.\nFrom the next hand on, suits no longer own cards. The first player to score in pegging with an unclaimed card owns it for the rest of the campaign.\nSignature cards go back to their owners and boost stars stay on the cards. Earlier recruits and wild cards are undone.'],
   boom: ['Boom Time', 'For this hand only, every coin earned is doubled.'],
 };
 // Each suit is a faction with its own power, which grows through three levels.
@@ -1916,6 +1917,7 @@ function legInit(s, carry) {
     mission: null, done: {}, event: null, revDone: false, pegB: {}, inc: {}, notes: [], pick: null, camp: carry && carry.camp ? carry.camp : null,
     pw: {}, sig: {}, setup: false, pwUse: {}, shield: {}, boxes: null, maxLvl: 3, heir: null, changes: [],
     step: carry && carry.camp ? (c ? c.step || 0 : 0) : 99, draft: null, auc: null, sr: null, inShow: false, aucLast: null, lastSig: {},
+    reset: c && c.reset ? { ...c.reset } : null, claim: c && c.claim ? { ...c.claim } : {}, resetDone: !!(c && c.resetDone),
     order: c && Array.isArray(c.order) && c.order.length === LEG_ORDER.length ? c.order.slice() : c ? LEG_ORDER.slice() : legNewOrder(),
   };
   for (const p of s.players) p.coins = 0;
@@ -1935,7 +1937,7 @@ function legInit(s, carry) {
 // What a campaign keeps between games.
 export function legCarry(s) {
   const L = s.leg;
-  return { suitOwner: { ...L.suitOwner }, conv: { ...L.conv }, boost: { ...L.boost }, torn: L.torn.slice(), rules: L.rules.slice(), flags: { ...L.flags }, scars: L.scars.slice(), book: L.book.slice(-300), revDone: L.revDone, pw: { ...L.pw }, sig: JSON.parse(JSON.stringify(L.sig)), setup: L.setup, boxes: L.boxes ? JSON.parse(JSON.stringify(L.boxes)) : null, maxLvl: L.maxLvl, heir: L.heir, step: L.step, order: L.order.slice() };
+  return { suitOwner: { ...L.suitOwner }, conv: { ...L.conv }, boost: { ...L.boost }, torn: L.torn.slice(), rules: L.rules.slice(), flags: { ...L.flags }, scars: L.scars.slice(), book: L.book.slice(-300), revDone: L.revDone, pw: { ...L.pw }, sig: JSON.parse(JSON.stringify(L.sig)), setup: L.setup, boxes: L.boxes ? JSON.parse(JSON.stringify(L.boxes)) : null, maxLvl: L.maxLvl, heir: L.heir, step: L.step, order: L.order.slice(), reset: L.reset ? { ...L.reset } : null, claim: { ...L.claim }, resetDone: L.resetDone };
 }
 const legMore = (s) => !!(s.leg.camp && s.leg.camp.game < s.leg.camp.games); // another game of the campaign follows this one
 const legBook = (s, text) => { s.leg.book.push({ game: s.leg.camp ? s.leg.camp.game : 0, hand: s.handNo, text }); log(s, text); };
@@ -1955,13 +1957,20 @@ export function legSuit(s, c) {
   if (cv === 'W' || (c[0] === '5' && SUIT_SYM[c[1]] && legWildFives(s))) return 'W';
   return cv || c[1];
 }
-const legOwnerOf = (s, c) => { const o = s.leg.suitOwner[legSuit(s, c)]; return o == null ? null : o; };
-const legOwns = (s, pi, c) => { const su = legSuit(s, c); return su === 'W' || s.leg.suitOwner[su] === pi; };
+// After the Clean Slate event, suits no longer own cards: a card belongs to whoever claimed it (L.claim).
+// During the event's own hand nothing belongs to anyone.
+const legBlank = (s) => !!(s.leg.reset && s.leg.reset.stage === 'blank');
+const legOwnerOf = (s, c) => {
+  const L = s.leg;
+  if (L.reset) { if (legBlank(s) || legSuit(s, c) === 'W') return null; const o = L.claim[c]; return o == null ? null : o; }
+  const o = L.suitOwner[legSuit(s, c)]; return o == null ? null : o;
+};
+const legOwns = (s, pi, c) => { const su = legSuit(s, c); if (s.leg.reset) return !legBlank(s) && (su === 'W' || s.leg.claim[c] === pi); return su === 'W' || s.leg.suitOwner[su] === pi; };
 const legCaps = (s) => { const d = s.leg.event && s.leg.event.key === 'highstakes' ? 2 : 1; return { peg: 2 * d, show: (s.leg.flags.deeproots ? 4 : 3) * d }; };
 // Two-player hands score more (six cards dealt, half the deck is your colour), so the goal per player is higher.
 // The power suits a player commands right now, and whether a card belongs to one of them.
 const legPower = (s, pi, su) => (legHas(s, 'powers') && s.leg.suitOwner[su] === pi && s.leg.pw[su] ? s.leg.pw[su] : 0);
-const legIs = (s, c, su) => { const x = legSuit(s, c); return x === su || x === 'W'; };
+const legIs = (s, c, su, pi) => { const x = legSuit(s, c); if (s.leg.reset) return !legBlank(s) && (x === 'W' || s.leg.claim[c] === pi); return x === su || x === 'W'; }; // does this card count for the power of suit `su` held by player pi
 // The campaign leader coming into this game: most wins, then most points. Nobody if it is level.
 function legLeader(s) {
   const c = s.leg.camp; if (!c || c.game < 2 || s.leg.kind === 'coop') return null;
@@ -1986,7 +1995,7 @@ function legGo(s, pi) {
   const pg = s.peg, lastPlay = pg.seq[pg.seq.length - 1];
   if (!lastPlay || lastPlay.p === pi || pg.passed.length !== 1) return;
   const lvl = legPower(s, lastPlay.p, 'C');
-  if (lvl && legIs(s, lastPlay.card, 'C') && legUse(s, lastPlay.p, 'C')) { addScore(s, lastPlay.p, lvl, 'Saboteurs'); pushToast(s, '♣', `Saboteurs: ${s.players[lastPlay.p].name} scores ${lvl}`); }
+  if (lvl && legIs(s, lastPlay.card, 'C', lastPlay.p) && legUse(s, lastPlay.p, 'C')) { addScore(s, lastPlay.p, lvl, 'Saboteurs'); pushToast(s, '♣', `Saboteurs: ${s.players[lastPlay.p].name} scores ${lvl}`); }
 }
 // Start of a campaign: with two players choose a power suit, and everyone names a signature card.
 function legSetup(s) {
@@ -2027,6 +2036,7 @@ function legMissionDone(s, pi) {
 function legStartHand(s) {
   const L = s.leg, n = s.players.length, k = s.handNo;
   L.starting = true;
+  if (L.reset && L.reset.stage === 'blank') { L.reset.stage = 'open'; legBook(s, 'The land grab begins: score in pegging with an unclaimed card to own it.'); pushFx(s, 'legacy', 'The land grab begins', 'Suits no longer own cards.\nThe first player to score in pegging with an unclaimed card owns it for the rest of the campaign.\nYour suit power now works on any card you own.'); }
   L.pegB = {}; L.inc = {}; L.done = {}; L.pick = null; L.draft = null; L.event = null; L.pwUse = {}; L.shield = {}; L.inShow = false; L.auc = null; L.sr = null; L.mission = null;
   if (legComp(s)) {
     L.step++;
@@ -2041,13 +2051,17 @@ function legStartHand(s) {
     L.mission.text = legMissionText(L.mission);
   }
   if (legHas(s, 'late') && k > 1 && (k - 1) % n === 0 && k <= L.total) {
-    const pool = [legComp(s) ? 'boom' : 'highstakes']; if (!L.flags.wildfives) pool.push('wildfives'); if (!L.revDone) pool.push('revolution', 'revolution');
+    const pool = [legComp(s) ? 'boom' : 'highstakes']; if (!L.flags.wildfives) pool.push('wildfives'); if (!L.revDone) pool.push('revolution', 'revolution'); if (legComp(s) && !L.resetDone) pool.push('reset', 'reset');
     const ev = { key: pool[rnd(pool.length)], met: false };
     if (ev.key === 'revolution') {
       L.revDone = true;
       const min = Math.min(...s.players.map((p) => p.score)), lows = s.players.map((p, i) => (p.score === min ? i : -1)).filter((i) => i >= 0);
       if (lows.length === 1 && rnd(2) && L.kind !== 'coop') { ev.cond = 'lastwins'; ev.who = lows[0]; ev.condText = `${s.players[lows[0]].name}, in last place, has the best hand outright at the show`; }
       else { ev.cond = 'limit'; ev.condText = `someone hits the pegging limit exactly (normally ${lim})`; }
+    }
+    if (ev.key === 'reset') { // signature cards keep their owners; everything else starts unclaimed after this hand
+      L.resetDone = true; const keep = {}; for (const c of Object.keys(L.sig)) { const o = legOwnerOf(s, c); if (o !== null) keep[c] = o; }
+      L.conv = {}; L.claim = keep; L.reset = { stage: 'blank' };
     }
     L.event = ev;
     const text = LEG_EVENTS[ev.key][1] + (ev.condText ? ` Condition: ${ev.condText}.` : '');
@@ -2073,14 +2087,14 @@ function legPlay(s, pi, card, pts) {
   }
   if (L.event && L.event.cond === 'limit' && pg.count === s.limit) L.event.met = true;
   const co = L.kind === 'coop', sp = legPower(s, pi, 'S'), dm = legPower(s, pi, 'D'), sg = L.sig[card];
-  if (sp && legIs(s, card, 'S') && pts.some((x) => /^run|pair|of a kind/.test(x[0])) && legUse(s, pi, 'S')) {
+  if (sp && legIs(s, card, 'S', pi) && pts.some((x) => /^run|pair|of a kind/.test(x[0])) && legUse(s, pi, 'S')) {
     if (co) pts.push(['Thieves', sp]);
     else {
       const v = legRichest(s, pi), take = v >= 0 ? Math.min(sp, s.players[v].coins) : 0, got = take ? legShield(s, v, take) : 0;
       if (got > 0) { s.players[v].coins -= got; log(s, `${s.players[v].name} -${got} coin${got === 1 ? '' : 's'} (Thieves)`); pts.push(['Thieves', got]); pushToast(s, '♠', `Thieves: ${s.players[pi].name} steals ${got} coin${got === 1 ? '' : 's'} from ${s.players[v].name}`); }
     }
   }
-  if (dm && legIs(s, card, 'D') && pg.count === 15 && pts.length) pts.push(['Merchants', dm]);
+  if (dm && legIs(s, card, 'D', pi) && pg.count === 15 && pts.length) pts.push(['Merchants', dm]);
   const sgKey = L.heir === pi ? `${legGameNo(s)}:${s.handNo}` : legGameNo(s);
   if (sg && legComp(s)) { if (legHas(s, 'sig') && legOwnerOf(s, card) === pi) legSigPlay(s, pi, card, sg, pts); }
   else if (sg && sg.used !== sgKey && legOwnerOf(s, card) === pi) { sg.used = sgKey; pts.push([sg.name, SIG_PTS]); pushFx(s, 'legacy', `${sg.name}!`, `${s.players[pi].name} plays the signature card ${sg.name} (${cardName(card)}) for ${SIG_PTS}. It can do this once a ${L.heir === pi ? 'hand, thanks to the Heirloom' : 'game'}.`); }
@@ -2090,6 +2104,9 @@ function legPlay(s, pi, card, pts) {
     if (legComp(s) && legHas(s, 'suits')) legCoin(s, owner, 1, `toll on the ${cardName(card)}`);
     if (L.boost[card]) { const g = legPay(s, owner, L.boost[card], 'boosted card'); if (g) pushToast(s, '⭐', `${s.players[pi].name} plays the boosted ${cardName(card)}: ${s.players[owner].name} gets ${g}`); }
     if (F.trespass && scored) legPay(s, owner, 1, 'trespass');
+  }
+  if (L.reset && L.reset.stage === 'open' && scored && owner === null && SUIT_SYM[card[1]] && legSuit(s, card) !== 'W' && L.claim[card] == null) {
+    L.claim[card] = pi; log(s, `${s.players[pi].name} claims the ${cardName(card)}.`); pushToast(s, '🚩', `${s.players[pi].name} claims the ${cardName(card)}`);
   }
 }
 function legFifteens(kept, starter) {
@@ -2141,14 +2158,14 @@ function legApply(s, pi, o) {
   if (o.k === 'power') { L.pw[o.suit] = 1; legBook(s, `${p.name} makes ${SUIT_SYM[o.suit]} their power suit: the ${LEG_POWERS[o.suit][0]}.`); return; }
   if (o.k === 'train') { L.pw[o.suit] = Math.min(L.maxLvl, (L.pw[o.suit] || 1) + 1); legChange(s, `${p.name} trains the ${LEG_POWERS[o.suit][0]} (${SUIT_SYM[o.suit]}) to level ${L.pw[o.suit]}.`); return; }
   if (o.k === 'ab') { const sg = L.sig[o.card]; if (sg) { sg.ab = o.ab; legChange(s, `${sg.name} is a ${LEG_ABIL[o.ab][0]}: ${LEG_ABIL[o.ab][1]}`); } return; }
-  if (o.k === 'sig') { const given = legSigName(o.name), name = given || `${p.name}'s ${nm}`; L.sig[o.card] = { name, by: p.name, used: 0, stars: 0, captured: false, ab: legComp(s) ? 'bank' : null }; if (legComp(s) && L.pick && L.pick.q[pi]) L.pick.q[pi].unshift(legAbSet(o.card)); legChange(s, given ? `${p.name}'s signature card: the ${nm}, named “${given}”.` : `${p.name}'s signature card: the ${nm}.`); return; }
+  if (o.k === 'sig') { const given = legSigName(o.name), name = given || `${p.name}'s ${nm}`; L.sig[o.card] = { name, by: p.name, used: 0, stars: 0, captured: false, ab: legComp(s) ? 'bank' : null }; if (L.reset) L.claim[o.card] = pi; if (legComp(s) && L.pick && L.pick.q[pi]) L.pick.q[pi].unshift(legAbSet(o.card)); legChange(s, given ? `${p.name}'s signature card: the ${nm}, named “${given}”.` : `${p.name}'s signature card: the ${nm}.`); return; }
   // Picks made in the same hand can collide (the card was torn up first): the later pick is lost.
   if (L.torn.includes(o.card)) { log(s, `${p.name}'s pick came too late: the ${nm} is gone.`); return; }
   const owner = legOwnerOf(s, o.card), whose = owner !== null && owner !== pi ? `${s.players[owner].name}'s ` : 'the ';
   if (o.k === 'boost') { L.boost[o.card] = Math.min(2, (L.boost[o.card] || 0) + 1); legChange(s, `${p.name} boosts the ${nm}: it pays ${L.boost[o.card]}${legComp(s) ? ' coin' + (L.boost[o.card] === 1 ? '' : 's') : ''} when another player plays it.`); }
-  else if (o.k === 'recruit') { L.conv[o.card] = legSuitsOf(s, pi)[0]; legChange(s, `${p.name} recruits ${whose}${nm} into ${legSuitsText(s, pi)}.`); }
+  else if (o.k === 'recruit') { if (L.reset) { L.claim[o.card] = pi; legChange(s, `${p.name} takes ${whose}${nm}.`); } else { L.conv[o.card] = legSuitsOf(s, pi)[0]; legChange(s, `${p.name} recruits ${whose}${nm} into ${legSuitsText(s, pi)}.`); } }
   else if (o.k === 'wild') { L.conv[o.card] = 'W'; const two = o.card2 && !L.torn.includes(o.card2) && !L.sig[o.card2]; if (two) L.conv[o.card2] = 'W'; legChange(s, `${p.name} turns ${whose}${nm}${two ? ' and ' + cardName(o.card2) : ''} wild.`); }
-  else if (o.k === 'tear') { L.torn.push(o.card); delete L.conv[o.card]; delete L.boost[o.card]; legChange(s, `${p.name} tears up ${whose}${nm} permanently.`); }
+  else if (o.k === 'tear') { L.torn.push(o.card); delete L.conv[o.card]; delete L.boost[o.card]; delete L.claim[o.card]; legChange(s, `${p.name} tears up ${whose}${nm} permanently.`); }
 }
 export function legPending(s) {
   const L = s.leg; if (!L) return [];
@@ -2171,8 +2188,8 @@ export function legacyAfter(s) {
     const kept = p.kept || [], mine = legScoringCards(kept, s.starter).filter((c) => legOwns(s, i, c)).length;
     if (mine && !comp) note(i, Math.min(mine, caps.show), `own suit (${mine} scoring card${mine === 1 ? '' : 's'}${mine > caps.show ? ', limit ' + caps.show : ''})`);
     const hl = legPower(s, i, 'H'), dl = legPower(s, i, 'D');
-    if (hl && kept.filter((c) => legIs(s, c, 'H')).length >= 2) note(i, hl, 'Guardians (two hearts held)');
-    if (dl) { const f = legFifteens(kept, s.starter).filter((sub) => sub.some((c) => legIs(s, c, 'D'))).length; if (f) note(i, Math.min(f, dl + 1), `Merchants (${f} fifteen${f === 1 ? '' : 's'} with a diamond)`); }
+    if (hl && kept.filter((c) => legIs(s, c, 'H', i)).length >= 2) note(i, hl, 'Guardians (two hearts held)');
+    if (dl) { const f = legFifteens(kept, s.starter).filter((sub) => sub.some((c) => legIs(s, c, 'D', i))).length; if (f) note(i, Math.min(f, dl + 1), `Merchants (${f} fifteen${f === 1 ? '' : 's'} with a diamond)`); }
     if (F.loyaljacks) { const j = kept.filter((c) => c[0] === 'J' && legOwns(s, i, c)).length; if (j) note(i, j, 'loyal jacks'); }
     if (F.hometurf && s.starter && SUIT_SYM[s.starter[1]] && legOwns(s, i, s.starter)) note(i, 2, 'home turf');
   });
@@ -2330,11 +2347,12 @@ function legView(s, pi) {
       : o.k === 'wild' ? ['Turn wild', 'These cards permanently count as every suit, so their owner loses them.']
       : o.k === 'tear' ? ['Tear up', 'This card is removed from every future deal.']
       : own === pi && pi >= 0 ? [`Boost your ${cardName(o.card)}`, `It pays you ${Math.min(2, (L.boost[o.card] || 0) + 1)} coin${(L.boost[o.card] || 0) ? 's' : ''} whenever another player plays it.`]
-      : [`Recruit the ${cardName(o.card)}`, `It joins your suit permanently${own !== null ? `, leaving ${s.players[own].name}` : ''}.${L.boost[o.card] ? ' It is boosted, so it will pay you.' : ''}`];
+      : [`${L.reset ? 'Take' : 'Recruit'} the ${cardName(o.card)}`, `It ${L.reset ? 'becomes yours' : 'joins your suit'} permanently${own !== null ? `, leaving ${s.players[own].name}` : ''}.${L.boost[o.card] ? ' It is boosted, so it will pay you.' : ''}`];
     return { i, k: o.k, card: o.card || null, card2: o.card2 || null, title, desc, by: o.by, can };
   };
   return {
     kind: L.kind, laps: s.cfg.legacy.laps, total: L.total, hand: k, camp: L.camp, torn: L.torn.slice(), scars: L.scars.slice(), hist: L.hist.slice(),
+    reset: L.reset ? L.reset.stage : null, claim: L.reset ? { ...L.claim } : null,
     comp, step: L.step, feats, has: Object.fromEntries(LEG_ORDER.map((f) => [f, H(f)])), more: comp && L.step < legStepOf(s, 'late'),
     coins: comp && H('coins') ? s.players.map((p) => p.coins || 0) : null, srCost: SR_COST,
     auc: s.phase === 'legauc' && A ? { stage: A.stage, bid: pi in A.bids ? A.bids[pi] : null, winner: A.winner, waiting: legPhasePending(s).map((i) => s.players[i].name) } : null, aucLast: L.aucLast,
@@ -2349,7 +2367,7 @@ function legView(s, pi) {
     team: co ? teamTotal(s) : null, goal: co ? legGoal(s, k) : null, finalGoal: co ? legGoal(s, L.total) : null,
     boxes: H('late') ? (L.boxes || []).map((b) => (b.open ? { cond: BOX_CONDS[b.cond](s), open: b.open, name: BOX_ITEMS[b.item][0], desc: BOX_ITEMS[b.item][1] } : { cond: BOX_CONDS[b.cond](s), open: 0 })) : [],
     maxLvl: L.maxLvl, heir: L.heir, leader: comp ? null : legLeader(s), finale: !!(L.camp && L.camp.game >= L.camp.games),
-    powers: H('powers') ? SUITS4.filter((su) => L.pw[su]).map((su) => ({ suit: su, owner: L.suitOwner[su], lvl: L.pw[su], name: LEG_POWERS[su][0], desc: LEG_POWERS[su][1](L.pw[su], co) })) : [],
+    powers: H('powers') ? SUITS4.filter((su) => L.pw[su]).map((su) => ({ suit: su, owner: L.suitOwner[su], lvl: L.pw[su], name: LEG_POWERS[su][0], desc: LEG_POWERS[su][1](L.pw[su], co) + (L.reset ? ' Since the Clean Slate, this works with any card you own, whatever its suit.' : '') })) : [],
     sig: H('sig') ? Object.fromEntries(Object.entries(L.sig).map(([c, v]) => [c, { name: v.name, by: v.by, ready: !v.captured && v.used !== (L.heir === legOwnerOf(s, c) ? `${legGameNo(s)}:${s.handNo}` : legGameNo(s)), stars: v.stars || 0, captured: !!v.captured, ab: comp && v.ab ? LEG_ABIL[v.ab][0] : null, abDesc: comp && v.ab ? LEG_ABIL[v.ab][1] : null }])) : {}, sigPts: SIG_PTS,
     pick: set && (s.phase === 'show' || L.pick.setup) ? { type: set.type, title: set.title, opts: set.opts, more: L.pick.q[pi].length - 1 } : null,
     waiting: s.phase === 'show' || (L.pick && L.pick.setup) ? legPending(s).filter((i) => i !== pi).map((i) => s.players[i].name) : [],

@@ -305,6 +305,24 @@ for (let k = 0; k < 60; k++) {
   for (const l of Object.values(carry.pw)) assert.ok(l >= 1 && l <= carry.maxLvl);
 }
 console.log('boxes opened per campaign:', (opened / camps).toFixed(1), 'of 5');
+{ // Clean Slate: a blank hand, then cards belong to whoever first scores with them in pegging
+  const blank = mk('comp', ['8H 4H', '8S 9C'], null, { S: 2 }); blank.leg.sig['8S'] = { name: 'Twin', by: 'B1', used: 0, stars: 0, ab: 'bank' };
+  blank.leg.reset = { stage: 'blank' }; blank.leg.claim = { '8S': 1 }; blank.leg.boost['8H'] = 2;
+  applyPlay(blank, 0, '8H'); applyPlay(blank, 1, '8S'); assert.deepEqual(blank.players.map((p) => p.coins), [5, 7], 'blank hand: only the pair pays; no toll, boost, power or signature'); assert.deepEqual(blank.leg.claim, { '8S': 1 });
+  const g = mk('comp', ['8H 4H', '8S 9C'], null, { S: 2 }); g.leg.reset = { stage: 'open' }; g.leg.claim = {};
+  applyPlay(g, 0, '8H'); assert.deepEqual(g.leg.claim, {}, 'a play that scores nothing claims nothing'); applyPlay(g, 1, '8S'); assert.deepEqual(g.leg.claim, { '8S': 1 }); assert.equal(g.players[1].coins, 7);
+  const v = viewFor(g, 0).legacy; assert.equal(v.reset, 'open'); assert.deepEqual(v.claim, { '8S': 1 });
+  const toll = mk('comp', ['8S 4H', 'KD 9C']); toll.leg.reset = { stage: 'open' }; toll.leg.claim = { '8S': 1, KD: 1 }; applyPlay(toll, 0, '8S'); assert.equal(toll.players[1].coins, 6, 'the claimant collects the toll, whatever the suit'); assert.equal(toll.leg.claim['8S'], 1, 'a claimed card cannot be claimed again');
+  const pw = mk('comp', ['8H 4H', '8D 9C'], null, { S: 2 }); pw.leg.reset = { stage: 'open' }; pw.leg.claim = { '8D': 1 }; applyPlay(pw, 0, '8H'); applyPlay(pw, 1, '8D'); assert.equal(pw.players[1].coins, 5 + 2 + 2, 'Thieves work with any card you own'); assert.equal(pw.players[0].coins, 3);
+  // the event itself: wipes recruits and wilds, keeps signature owners and boosts, happens once, and opens the next hand
+  const room = newRoom('R'); room.seats = seats(3); room.cfg = cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }); let hit = null;
+  for (let k = 0; k < 60 && !hit; k++) { room.game = newGame(room.cfg, room.seats); const x = room.game; x.leg.conv = { '2H': 'W', '3H': 'S' }; x.leg.boost = { '4H': 1 };
+    while (!x.over && !hit) { if (needsBot(room)) botStep(room); else nextHand(x); if (x.leg.reset) hit = x; } }
+  assert.ok(hit, 'the event turns up'); assert.equal(hit.leg.reset.stage, 'blank'); assert.ok(hit.leg.resetDone); assert.ok(!hit.leg.conv['3H'] && !hit.leg.conv['2H']); assert.equal(hit.leg.boost['4H'], 1);
+  assert.ok(Object.keys(hit.leg.claim).length >= 1 && Object.keys(hit.leg.claim).every((c) => hit.leg.sig[c]), 'only signature cards keep an owner (one made wild by a rule has none)');
+  const h0 = hit.handNo; while (!hit.over && hit.handNo === h0) { if (needsBot(room)) botStep(room); else nextHand(hit); }
+  if (!hit.over) { assert.equal(hit.leg.reset.stage, 'open'); const c2 = legCarry(hit); assert.equal(c2.reset.stage, 'open'); assert.ok(c2.resetDone); }
+}
 { // the order differs between campaigns, and an older saved campaign keeps the original order
   const mkc = (carry) => newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2), carry).leg.order.join();
   const camp = { game: 1, games: 5, wins: [0, 0], points: [0, 0], teamWins: 0 }, seen = new Set(); for (let k = 0; k < 40; k++) seen.add(mkc({ camp })); assert.ok(seen.size > 5);
