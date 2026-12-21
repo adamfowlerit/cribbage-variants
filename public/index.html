@@ -522,7 +522,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-21a';
+const CLIENT_V = '2026-12-21b';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -948,7 +948,7 @@ function legPickHtml(g) {
     const btn = `<button class="small" data-a="legacy" data-i="${i}" ${o.k === 'sig' ? 'data-sig="1"' : ''}>Pick</button>`;
     if (o.k === 'rule') return `<div class="opt"><span class="grow"><b>${esc(o.name)}</b><span class="sub">${esc(o.desc)}</span></span>${btn}</div>`;
     if (o.k === 'power') return `<div class="opt"><span class="sy2">${SUITSYM[o.suit]}</span><span class="grow"><b>${esc(o.name)}</b><span class="sub">${esc(o.desc)}</span></span>${btn}</div>`;
-    if (o.k === 'train') return `<div class="opt"><span class="sy2">${SUITSYM[o.suit]}</span><span class="grow"><b>Train your suit</b><span class="sub">${esc(o.desc)}</span></span>${btn}</div>`;
+    if (o.k === 'train') return `<div class="opt"><span class="sy2">${SUITSYM[o.suit]}</span><span class="grow"><b>${esc(o.name || 'Train your suit')}</b><span class="sub">${esc(o.desc)}</span></span>${btn}</div>`;
     return `<div class="opt"><span class="cards" style="padding:0">${cardHtml(o.card, 'sm', '', 'disabled')}</span><span class="grow"><b>${KIND[o.k]}</b><span class="sub">${esc(o.desc)} ${o.k === 'sig' ? 'You will be asked to name it.' : esc(cardTip(o.card).split(' | ')[0] || 'Nobody owns this card.')}</span></span>${btn}</div>`;
   }).join('');
 }

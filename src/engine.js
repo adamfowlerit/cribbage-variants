@@ -1887,7 +1887,7 @@ export function legScoringCards(kept, starter) {
 }
 function legOffer(s, pi, kind, taken) {
   const L = s.leg, live = shuffle(REAL.filter((c) => !L.torn.includes(c) && !taken.has(c)));
-  if (kind === 'train') { const su = SUITS4.filter((x) => legPower(s, pi, x) && L.pw[x] < L.maxLvl && !taken.has('train' + x)); if (!su.length) return legOffer(s, pi, 'boost', taken); taken.add('train' + su[0]); return { k: 'train', suit: su[0], desc: `${LEG_PICKS.train} ${LEG_POWERS[su[0]][0]} level ${L.pw[su[0]] + 1}: ${LEG_POWERS[su[0]][1](L.pw[su[0]] + 1, L.kind === 'coop')}` }; }
+  if (kind === 'train') { const su = SUITS4.filter((x) => legPower(s, pi, x) && L.pw[x] < L.maxLvl && !taken.has('train' + x)); if (!su.length) return legOffer(s, pi, 'boost', taken); taken.add('train' + su[0]); const nl = L.pw[su[0]] + 1; return { k: 'train', suit: su[0], name: `Train the ${LEG_POWERS[su[0]][0]} to level ${nl}`, desc: `For the rest of the campaign: ${LEG_POWERS[su[0]][1](nl, L.kind === 'coop')}` }; }
   const own = (c) => legOwnerOf(s, c), wild = (c) => legSuit(s, c) === 'W', sig = (c) => !!L.sig[c];
   const c = kind === 'boost' ? live.find((x) => !wild(x) && own(x) === pi && (L.boost[x] || 0) < 2)
     : kind === 'recruit' ? live.find((x) => !sig(x) && L.conv[x] !== 'W' && s.leg.suitOwner[L.conv[x] || x[1]] !== pi)
