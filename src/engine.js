@@ -1752,7 +1752,7 @@ const LEG_NEW = {
   starter: ['Dealer’s choice', `After the starter is turned, the dealer may pay ${SR_COST} coins to turn a new one, once.`],
   powers: ['Suit powers', 'Every suit is now a faction with its own power. Once the draft is open, it can train a power through three levels.'],
   missions: ['Missions', 'Each hand has a mission, shown before the discard. Everyone who completes it picks ahead of the others in the draft, once the draft is open.'],
-  sig: ['Signature cards', 'Every player names one card of their suit and gives it an ability, which works once a game when the owner of its suit plays it. Each use earns a star, and at three stars it evolves. A rival who holds your signature card at the show captures it for 3 points, and it does nothing until you next play it.'],
+  sig: ['Signature cards', 'Every player names a five as their signature card and gives it an ability, which works once a game when the owner of its suit plays it. Each use earns a star, and at three stars it evolves. A rival who holds your signature card at the show captures it for 3 points, and it does nothing until you next play it.'],
   late: ['The sealed boxes', 'Five sealed boxes now wait for things to happen at the table: you can see what opens each, not what is inside. From here on the player in last place also changes a rule at the end of each game, and a lap can open with an event.'],
 };
 export const LEG_ABIL = {
@@ -2062,7 +2062,9 @@ const legWildFives = (s) => !!(s.leg.flags.wildfives || (s.leg.event && s.leg.ev
 // The suit a card counts as: 'W' is wild (everyone's), otherwise a suit letter. Jokers have none.
 export function legSuit(s, c) {
   const L = s.leg, cv = L.conv[c];
-  if (cv === 'W' || (SUIT_SYM[c[1]] && rankOf(c) === 5 && legWildFives(s))) return 'W';
+  if (cv === 'W') return 'W';
+  if (L.sig[c]) return cv || c[1]; // a signature card is never made wild by a rule or an event
+  if (SUIT_SYM[c[1]] && rankOf(c) === 5 && legWildFives(s)) return 'W';
   if (L.event && L.event.key === 'wildrank' && SUIT_SYM[c[1]] && RCH[rankOf(c) - 1] === L.event.rank) return 'W';
   return cv || c[1];
 }
@@ -2140,8 +2142,12 @@ function legSetup(s) {
 function legFront(s, pi) {
   const L = s.leg, set = L.pick && L.pick.q[pi] && L.pick.q[pi][0];
   if (set && set.type === 'sig' && !set.opts) {
-    const pwr = SUITS4.filter((x) => legPower(s, pi, x)), su = pwr.length ? pwr : legSuitsOf(s, pi), taken = new Set(Object.keys(L.sig));
-    set.opts = shuffle(REAL.filter((c) => su.includes(c[1]) && !L.conv[c] && !L.torn.includes(c) && !taken.has(c))).slice(0, 3).map((card) => ({ k: 'sig', card, desc: legComp(s) ? 'You choose its ability next. It can never be turned wild, recruited away or torn up.' : `Once a game, when the owner of its suit plays it, it scores ${SIG_PTS}. It can never be turned wild, recruited away or torn up.` }));
+    // Signature cards are always fives: your own five first, then any five nobody has signed.
+    const free = (c) => !L.torn.includes(c) && !L.sig[c], fives = SUITS4.map((x) => '5' + x).filter(free);
+    let cards = fives.filter((c) => legOwnerOf(s, c) === pi || (!L.reset && !L.conv[c] && L.suitOwner[c[1]] === pi));
+    if (!cards.length) cards = fives.filter((c) => { const o = legOwnerOf(s, c); return o === null || o === pi; });
+    if (!cards.length) cards = fives;
+    set.opts = cards.map((card) => ({ k: 'sig', card, desc: (legComp(s) ? 'You choose its ability next.' : `Once a game, when its owner plays it, it scores ${SIG_PTS}.`) + ' It is yours from now on, is never wild, and can never be recruited away or torn up.' }));
   }
   return set || null;
 }
@@ -2297,7 +2303,7 @@ function legApply(s, pi, o) {
   if (o.k === 'power') { L.pw[o.suit] = 1; legBook(s, `${p.name} makes ${SUIT_SYM[o.suit]} their power suit: the ${LEG_POWERS[o.suit][0]}.`); return; }
   if (o.k === 'train') { L.pw[o.suit] = Math.min(L.maxLvl, (L.pw[o.suit] || 1) + 1); legChange(s, `${p.name} trains the ${LEG_POWERS[o.suit][0]} (${SUIT_SYM[o.suit]}) to level ${L.pw[o.suit]}.`); return; }
   if (o.k === 'ab') { const sg = L.sig[o.card]; if (sg) { sg.ab = o.ab; legChange(s, `${sg.name} is a ${LEG_ABIL[o.ab][0]}: ${LEG_ABIL[o.ab][1]}`); } return; }
-  if (o.k === 'sig') { const given = legSigName(o.name), name = given || `${p.name}'s ${nm}`; L.sig[o.card] = { name, by: p.name, used: 0, stars: 0, captured: false, ab: legComp(s) ? 'bank' : null }; if (L.reset) L.claim[o.card] = pi; if (legComp(s) && L.pick && L.pick.q[pi]) L.pick.q[pi].unshift(legAbSet(o.card)); legChange(s, given ? `${p.name}'s signature card: the ${nm}, named “${given}”.` : `${p.name}'s signature card: the ${nm}.`); return; }
+  if (o.k === 'sig') { const given = legSigName(o.name), name = given || `${p.name}'s ${nm}`; L.sig[o.card] = { name, by: p.name, used: 0, stars: 0, captured: false, ab: legComp(s) ? 'bank' : null }; if (L.reset) L.claim[o.card] = pi; else if (L.suitOwner[L.conv[o.card] || o.card[1]] !== pi || L.conv[o.card] === 'W') { const mine = legSuitsOf(s, pi)[0]; if (mine) L.conv[o.card] = mine; } if (legComp(s) && L.pick && L.pick.q[pi]) L.pick.q[pi].unshift(legAbSet(o.card)); legChange(s, given ? `${p.name}'s signature card: the ${nm}, named “${given}”.` : `${p.name}'s signature card: the ${nm}.`); return; }
   // Picks made in the same hand can collide (the card was torn up first): the later pick is lost.
   if (L.torn.includes(o.card)) { log(s, `${p.name}'s pick came too late: the ${nm} is gone.`); return; }
   const owner = legOwnerOf(s, o.card), whose = owner !== null && owner !== pi ? `${s.players[owner].name}'s ` : 'the ';

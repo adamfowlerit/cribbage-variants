@@ -375,6 +375,15 @@ console.log('boxes opened per campaign:', (opened / camps).toFixed(1), 'of 5');
   const d = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD']); d.handNo = 1; d.starter = 'KS'; showOf(d, [9, 4]); legacyAfter(d); d.leg.draft.row = [{ k: 'twoface', card: '7C', rank: '3', by: null }, { k: 'purse', n: 3, by: null }, { k: 'purse', n: 3, by: null }];
   const it = viewFor(d, d.leg.draft.order[0]).legacy.draft.row[0]; assert.match(it.title, /Write 3 on the 7♣/); assert.equal(applyLegacy(d, d.leg.draft.order[0], 0), null); assert.equal(d.leg.alt['7C'], '3'); assert.equal(legCarry(d).alt['7C'], '3');
 }
+{ // signature cards are always fives, become yours when chosen, and are never wild
+  for (const n of [2, 3, 4]) { const g = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(n)); const sg = Object.keys(g.leg.sig); assert.equal(sg.length, n); assert.ok(sg.every((c) => c[0] === '5')); assert.equal(new Set(sg).size, n);
+    sg.forEach((c) => { const who = g.players.findIndex((p) => p.name === g.leg.sig[c].by); assert.equal(g.leg.suitOwner[g.leg.conv[c] || c[1]], who, 'the five belongs to the player who signed it'); }); }
+  const two = mk('comp', ['5H 5D', '2S 4S'], null, { H: 1, S: 1 }); two.phase = 'discard'; two.leg.pick = { q: { 0: [{ type: 'sig', title: 't', opts: null }], 1: [] }, setup: true };
+  assert.deepEqual(viewFor(two, 0).legacy.pick.opts.map((o) => o.card).sort(), ['5D', '5H'], 'with two players you choose between your two fives');
+  const lost = mk('comp', ['5H 5D', '2S 4S', 'AC 2C'], { H: 0, S: 1, C: 2 }); lost.leg.conv['5H'] = 'S'; lost.phase = 'discard'; lost.leg.pick = { q: { 0: [{ type: 'sig', title: 't', opts: null }], 1: [], 2: [] }, setup: true };
+  assert.deepEqual(viewFor(lost, 0).legacy.pick.opts.map((o) => o.card), ['5D'], 'your own five was recruited away, so you take the unowned one'); applyLegacy(lost, 0, 0, 'Mine'); assert.equal(lost.leg.conv['5D'], 'H');
+  const w = mk('comp', ['5H 4H', '5S 9C']); w.leg.flags.wildfives = true; w.leg.sig['5H'] = { name: 'x', by: 'B0', used: 0 }; assert.equal(legSuit(w, '5H'), 'H'); assert.equal(legSuit(w, '5S'), 'W');
+}
 { // the order differs between campaigns, and an older saved campaign keeps the original order
   const mkc = (carry) => newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2), carry).leg.order.join();
   const camp = { game: 1, games: 5, wins: [0, 0], points: [0, 0], teamWins: 0 }, seen = new Set(); for (let k = 0; k < 40; k++) seen.add(mkc({ camp })); assert.ok(seen.size > 5);
