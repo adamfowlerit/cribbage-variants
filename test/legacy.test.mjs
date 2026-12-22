@@ -3,6 +3,7 @@ import { newGame, cleanCfg, MOD_KEYS, LEG_RULES, LEG_SCARS, LEG_POWERS, legCarry
 import { readFileSync } from 'node:fs';
 import { VERSION } from '../src/room.js';
 assert.ok(readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').includes(`const CLIENT_V = '${VERSION}';`), 'the page and the server carry the same version');
+for (const f of ['legacy.js', 'legacy.css']) assert.ok(readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').includes(`${f}?v=${VERSION}"`), f + ' is fetched afresh with each version');
 import { newRoom, handle, botStep, needsBot, settle, stateFor } from '../src/room.js';
 
 for (const k of LEG_SCARS) assert.ok(MOD_KEYS.includes(k), 'known mod ' + k);
@@ -281,7 +282,7 @@ for (const kind of ['comp', 'coop']) {
     // a different device takes the seat back by name while the first one is away
     if (gm === 2) { assert.equal(handle(room, 'zz999999', { t: 'join', id: 'zz999999', name: 'adam' }, []), null); assert.equal(room.seats[0].id, 'zz999999'); room.seats[0].id = 'h0'; assert.match(handle(room, 'yy888888', { t: 'join', id: 'yy888888', name: 'Eve' }, con) || 'spectator', /campaign|spectator/); }
     assert.equal(handle(room, 'h0', { t: 'lobby' }, con), null);
-    if (gm < 5) { assert.match(handle(room, 'h0', { t: 'addBot' }, con), /campaign is in progress/); handle(room, 'h0', { t: 'config', cfg: { legacy: { kind: 'off', laps: 2 }, mods: {} } }, con); assert.equal(room.cfg.legacy.kind, kind, 'kind is locked'); }
+    if (gm < 5) { assert.match(handle(room, 'h0', { t: 'addBot' }, con), /campaign is in progress/); handle(room, 'h0', { t: 'config', cfg: { legacy: { kind: 'coop', laps: 2 }, mods: {} } }, con); assert.equal(room.cfg.legacy.kind, kind, 'kind is locked'); }
   }
   const c = room.camp; assert.ok(c.done); assert.equal(c.results.length, 5);
   { const ep = stateFor(room, 'h0', con, 0).camp.epi; assert.ok(ep); assert.equal(ep.territory.length, 3); assert.equal(ep.territory.reduce((a, b) => a + b, 0) + ep.free + ep.wild + ep.torn, 52); assert.equal(ep.rules.length, c.carry.rules.length); assert.ok(ep.rules.every((x) => x.name && x.by && x.game)); assert.equal(ep.sigs.length, Object.keys(c.carry.sig).length); assert.ok(ep.records.hand && ep.records.hand.n > 0); if (kind === 'comp') assert.ok(ep.records.play && ep.records.play.who); assert.equal(ep.boxes.length + ep.sealed, 5); JSON.stringify(ep); } assert.equal(c.carry.rules.length, kind === 'coop' ? 4 : 3);
@@ -394,3 +395,28 @@ console.log('boxes opened per campaign:', (opened / camps).toFixed(1), 'of 5');
   const old = legCarry(newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2), { camp })); delete old.order; assert.equal(mkc({ ...old, camp }), 'coins,suits,auction,draft,starter,powers,missions,sig,late');
 }
 console.log('legacy ok:', done, 'fuzz games; co-op bot wins', coopWins, 'of 60');
+
+{ // a table with a campaign under way can play an ordinary game, and then carry on with the campaign
+  const room = newRoom('ABCD'), con = ['h0'], H = (m) => handle(room, 'h0', m, con);
+  H({ t: 'join', id: 'h0', name: 'Adam' }); H({ t: 'addBot' });
+  H({ t: 'config', cfg: { legacy: { kind: 'comp', laps: 2 }, mods: {} } });
+  room.camp = { kind: 'comp', n: 2, games: 5, played: 1, wins: [1, 0], points: [30, 20], teamWins: 0, results: [], carry: null, done: false, champs: [] };
+  const before = JSON.stringify(room.camp);
+  H({ t: 'config', cfg: { legacy: { kind: 'off', laps: 2 }, mods: {} } });
+  assert.equal(room.cfg.legacy.kind, 'off');
+  assert.equal(H({ t: 'start' }), null); assert.ok(!room.game.leg, 'an ordinary game');
+  H({ t: 'lobby' }); assert.equal(JSON.stringify(room.camp), before, 'the campaign is untouched');
+  H({ t: 'config', cfg: { legacy: { kind: 'coop', laps: 2 }, mods: {} } });
+  assert.equal(room.cfg.legacy.kind, 'comp', 'the kind stays locked');
+}
+
+{ // the Second Seal needs an unsigned five for everyone, and an empty signature choice never blocks the game
+  for (const n of [2, 3, 4]) {
+    const g = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(n));
+    g.leg.sig = {}; for (let i = 0; i < n; i++) g.leg.sig['5' + 'SHDC'[i]] = { name: 'x', by: 'y', used: 0, stars: 0 };
+    g.phase = 'show'; g.leg.draft = null; g.leg.pick = { q: { 0: [{ type: 'sig', title: 't', opts: null }] }, setup: false };
+    if (n < 4) { assert.deepEqual(legPending(g), [0]); for (const u of 'SHDC') g.leg.sig['5' + u] ||= { name: 'x', by: 'y', used: 0, stars: 0 }; g.leg.pick.q[0][0].opts = null; }
+    assert.deepEqual(legPending(g), [], 'no fives left: the choice is skipped');
+    assert.equal(viewFor(g, 0).legacy.pick, null);
+  }
+}

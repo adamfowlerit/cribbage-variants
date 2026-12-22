@@ -1706,7 +1706,8 @@ function legQueue(s, pi, set) {
 function legOpenBox(s, box) {
   const L = s.leg, n = s.players.length, co = L.kind === 'coop';
   let item = box.item;
-  if ((item === 'jokers' && (s.cfg.mods.jokers || s.cfg.mods.jokerzero || s.cfg.mode === 'shotgun')) || (item === 'vault' && s.cfg.mods.pot)) item = box.item = 'cache';
+  if ((item === 'jokers' && (s.cfg.mods.jokers || s.cfg.mods.jokerzero || s.cfg.mode === 'shotgun')) || (item === 'vault' && s.cfg.mods.pot)
+    || (item === 'second' && SUITS4.filter((x) => !L.sig['5' + x] && !L.torn.includes('5' + x)).length < n)) item = box.item = 'cache'; // a second signature each needs enough unsigned fives
   box.open = legGameNo(s); box.hand = s.handNo;
   if (item === 'jokers') s.cfg.mods.jokers = true;
   else if (item === 'vault') s.cfg.mods.pot = true;
@@ -2321,6 +2322,8 @@ function legApply(s, pi, o) {
 }
 export function legPending(s) {
   const L = s.leg; if (!L) return [];
+  // A signature choice with no fives left to sign is skipped, or its player could never move on.
+  if (L.pick) for (const i of Object.keys(L.pick.q)) while (L.pick.q[i].length && L.pick.q[i][0].type === 'sig' && !legFront(s, +i).opts.length) L.pick.q[i].shift();
   const out = L.pick ? Object.keys(L.pick.q).map(Number).filter((i) => L.pick.q[i].length) : [];
   const t = s.phase === 'show' ? legDraftTurn(s) : -1;
   if (t >= 0 && !out.includes(t)) out.push(t);
@@ -2498,7 +2501,7 @@ function legView(s, pi) {
     const [title, desc] = o.k === 'purse' ? [`Purse: ${o.n} coins`, 'Coins now, but no permanent change.']
       : o.k === 'train' ? ['Train your suit', pi >= 0 && SUITS4.some((x) => legPower(s, pi, x) && L.pw[x] < L.maxLvl) ? (() => { const su = SUITS4.find((x) => legPower(s, pi, x) && L.pw[x] < L.maxLvl); return `${LEG_POWERS[su][0]} to level ${L.pw[su] + 1}: ${LEG_POWERS[su][1](L.pw[su] + 1, false)}`; })() : 'Your suit has nothing to train.']
       : o.k === 'wild' ? ['Turn wild', 'These cards permanently count as every suit, so their owner loses them.']
-      : o.k === 'twoface' ? [`Write ${RANK_NAMES[RCH.indexOf(o.rank) + 1]} on the ${cardName(o.card)}`, 'It becomes two-faced permanently. Whoever is dealt it may flip their hand before discarding, and it then counts as its second value for that hand.']
+      : o.k === 'twoface' ? [`Write ${RANK_NAMES[RCH.indexOf(o.rank) + 1]} on the ${cardName(o.card)}`, 'It becomes two-faced permanently. Whoever is dealt it may flip their hand to use the second value.']
       : o.k === 'tear' ? ['Tear up', 'This card is removed from every future deal.']
       : own === pi && pi >= 0 ? [`Boost your ${cardName(o.card)}`, `It pays you ${Math.min(2, (L.boost[o.card] || 0) + 1)} coin${(L.boost[o.card] || 0) ? 's' : ''} whenever another player plays it.`]
       : [`${L.reset ? 'Take' : 'Recruit'} the ${cardName(o.card)}`, `It ${L.reset ? 'becomes yours' : 'joins your suit'} permanently${own !== null ? `, leaving ${s.players[own].name}` : ''}.${L.boost[o.card] ? ' It is boosted, so it will pay you.' : ''}`];
