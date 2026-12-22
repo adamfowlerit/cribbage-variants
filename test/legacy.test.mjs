@@ -197,8 +197,12 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
   const ev = mk('comp', ['8H 4H', '8S 9C']); ev.leg.sig['8S'] = { name: 'Twin', by: 'B1', used: 0, stars: 3, ab: 'double' }; applyPlay(ev, 0, '8H'); applyPlay(ev, 1, '8S'); assert.equal(ev.players[1].coins, 5 + 2 + 4, 'evolved: triples');
   const idle = mk('comp', ['7H 4H', 'TS 9C']); idle.leg.sig['7H'] = { name: 'O', by: 'B0', used: 0, stars: 0, ab: 'double' }; applyPlay(idle, 0, '7H'); assert.equal(idle.leg.sig['7H'].used, 0, 'a Doubler waits for a play that scores');
   const rob = mk('comp', ['7H 4H', 'TS 9C']); rob.leg.sig['7H'] = { name: 'Fingers', by: 'B0', used: 0, stars: 0, ab: 'rob' }; applyPlay(rob, 0, '7H'); assert.deepEqual(rob.players.map((p) => p.coins), [9, 1]);
-  const cap = mk('comp', ['5H 5D TH JD', '7H 4S 8C QD']); cap.handNo = 1; cap.starter = 'KS'; cap.leg.sig['7H'] = { name: 'Old Faithful', by: 'B0', used: 0, stars: 0, ab: 'bank' }; showOf(cap, [9, 4]); legacyAfter(cap);
-  assert.equal(cap.players[1].score, 23, 'the rival holding it scores 3'); assert.equal(cap.leg.sig['7H'].captured, true); assert.equal(viewFor(cap, 0).legacy.sig['7H'].captured, true);
+  const sig7 = () => ({ '7H': { name: 'Old Faithful', by: 'B0', used: 0, stars: 0, ab: 'bank' } });
+  const cap = mk('comp', ['8S 4H', '7H 9C']); cap.leg.suitOwner = { H: 0, D: 0, S: 0, C: 1 }; cap.leg.sig = sig7(); applyPlay(cap, 0, '8S'); applyPlay(cap, 1, '7H');
+  assert.equal(cap.players[1].coins, 5 + 2 + 3, 'fifteen 2 + capture 3'); assert.equal(cap.players[1].score, 20, 'no points'); assert.equal(cap.leg.sig['7H'].captured, true); assert.equal(viewFor(cap, 0).legacy.sig['7H'].captured, true); assert.ok(cap.fx.some((f) => /captured/.test(f.title)));
+  const dull = mk('comp', ['KD 4H', '7H 9C']); dull.leg.sig = sig7(); applyPlay(dull, 0, 'KD'); applyPlay(dull, 1, '7H'); assert.ok(!dull.leg.sig['7H'].captured, 'a play that scores nothing captures nothing');
+  const held = mk('comp', ['5H 5D TH JD', '7H 4S 8C QD']); held.handNo = 1; held.starter = 'KS'; held.leg.sig = sig7(); showOf(held, [9, 4]); legacyAfter(held); assert.ok(!held.leg.sig['7H'].captured); assert.equal(held.players[1].score, 20, 'holding it at the show does nothing');
+  const nxt = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2), { ...legCarry(cap), camp: { game: 2, games: 5, wins: [1, 0], points: [1, 0], teamWins: 0 } }); assert.equal(nxt.leg.sig['7H'].captured, false, 'a new game frees it');
   const back = mk('comp', ['7H 4H', 'TS 9C']); back.leg.sig['7H'] = { name: 'Old Faithful', by: 'B0', used: 0, stars: 0, ab: 'bank', captured: true }; applyPlay(back, 0, '7H'); assert.equal(back.players[0].coins, 5); assert.equal(back.leg.sig['7H'].captured, false);
 }
 { // choosing a signature card in competitive play asks for an ability next

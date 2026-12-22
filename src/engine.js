@@ -1673,7 +1673,7 @@ export const LEG_POWERS = {
   D: ['Merchants', (l) => `Making the count 15 by playing a diamond pays ${l} extra. At the show each fifteen in your hand that uses a diamond pays 1 extra, up to ${l + 1}.`],
   C: ['Saboteurs', (l) => `When you play a club and the next player has to say go, you score ${l} (twice a hand at most).`],
 };
-const SIG_PTS = 5;
+const SIG_PTS = 5, SIG_CAP = 3;
 // Sealed boxes: everyone can see what opens each one, nobody can see what is inside until it opens.
 const BOX_CONDS = {
   bighand: (s) => `A hand scores ${s.players.length === 2 ? 16 : 14} or more at the show`,
@@ -1752,7 +1752,7 @@ const LEG_NEW = {
   starter: ['Dealer’s choice', `After the starter is turned, the dealer may pay ${SR_COST} coins to turn a new one, once.`],
   powers: ['Suit powers', 'Every suit is now a faction with its own power. Once the draft is open, it can train a power through three levels.'],
   missions: ['Missions', 'Each hand has a mission, shown before the discard. Everyone who completes it picks ahead of the others in the draft, once the draft is open.'],
-  sig: ['Signature cards', 'Every player names a five as their signature card and gives it an ability, which works once a game when the owner of its suit plays it. Each use earns a star, and at three stars it evolves. A rival who holds your signature card at the show captures it for 3 points, and it does nothing until you next play it.'],
+  sig: ['Signature cards', 'Every player names a five as their signature card and gives it an ability, which works once a game when the owner of its suit plays it. Each use earns a star, and at three stars it evolves. A rival who scores in pegging with your signature card captures it for 3 coins, and it does nothing until you next play it or the next game begins.'],
   late: ['The sealed boxes', 'Five sealed boxes now wait for things to happen at the table: you can see what opens each, not what is inside. From here on the player in last place also changes a rule at the end of each game, and a lap can open with an event.'],
 };
 export const LEG_ABIL = {
@@ -2033,7 +2033,7 @@ function legInit(s, carry) {
   const L = s.leg;
   if (c) {
     // A later game of a saved campaign: everything that was changed permanently comes back.
-    Object.assign(L, { suitOwner: { ...c.suitOwner }, conv: { ...c.conv }, boost: { ...c.boost }, torn: c.torn.slice(), rules: c.rules.slice(), flags: { ...c.flags }, scars: c.scars.slice(), book: c.book.slice(), revDone: !!c.revDone, pw: { ...(c.pw || L.pw) }, sig: JSON.parse(JSON.stringify(c.sig || {})), setup: !!c.setup, boxes: c.boxes ? JSON.parse(JSON.stringify(c.boxes)) : null, maxLvl: c.maxLvl || 3, heir: c.heir == null ? null : c.heir });
+    Object.assign(L, { suitOwner: { ...c.suitOwner }, conv: { ...c.conv }, boost: { ...c.boost }, torn: c.torn.slice(), rules: c.rules.slice(), flags: { ...c.flags }, scars: c.scars.slice(), book: c.book.slice(), revDone: !!c.revDone, pw: { ...(c.pw || L.pw) }, sig: JSON.parse(JSON.stringify(c.sig || {}, (k, v) => (k === 'captured' ? false : v))), setup: !!c.setup, boxes: c.boxes ? JSON.parse(JSON.stringify(c.boxes)) : null, maxLvl: c.maxLvl || 3, heir: c.heir == null ? null : c.heir });
     for (const b of L.boxes || []) if (b.open) { if (b.item === 'jokers') s.cfg.mods.jokers = true; if (b.item === 'vault') s.cfg.mods.pot = true; }
     for (const r of L.rules) if (MOD_KEYS.includes(r.key)) s.cfg.mods[r.key] = true;
     for (const x of L.scars) if (MOD_KEYS.includes(x.key)) s.cfg.mods[x.key] = true;
@@ -2246,6 +2246,13 @@ function legPlay(s, pi, card, pts) {
     if (legComp(s) && legHas(s, 'suits')) legCoin(s, owner, legBurden(s, pi, 'doubletoll') ? 2 : 1, `toll on the ${cardName(card)}`);
     if (L.boost[card]) { const g = legPay(s, owner, L.boost[card], 'boosted card'); if (g) pushToast(s, '⭐', `${s.players[pi].name} plays the boosted ${cardName(card)}: ${s.players[owner].name} gets ${g}`); }
     if (F.trespass && scored) legPay(s, owner, 1, 'trespass');
+    // Capture: a rival who scores in pegging with your signature card silences it until you next play it, or the game ends.
+    if (legComp(s) && legHas(s, 'sig') && scored && sg && !sg.captured) {
+      sg.captured = true; sg.caps = (sg.caps || 0) + 1; legCoin(s, pi, SIG_CAP, `captured ${sg.name}`);
+      const me = s.players[pi].name, him = s.players[owner].name;
+      legBook(s, `${me} captures ${sg.name} (${cardName(card)}) from ${him}.`);
+      pushFx(s, 'legacy', `${sg.name} is captured!`, `${me} scored in pegging with ${him}'s signature card ${sg.name} (${cardName(card)}) and takes ${SIG_CAP} coins.\nIt does nothing until ${him} next plays it, or the next game begins.`);
+    }
   }
   if (L.reset && L.reset.stage === 'open' && scored && owner === null && SUIT_SYM[card[1]] && legSuit(s, card) !== 'W' && L.claim[card] == null) {
     L.claim[card] = pi; log(s, `${s.players[pi].name} claims the ${cardName(card)}.`); pushToast(s, '🚩', `${s.players[pi].name} claims the ${cardName(card)}`);
@@ -2346,18 +2353,6 @@ export function legacyAfter(s) {
   if (F.tithe && s.crib && s.crib.length) {
     const co2 = s.show.crib && s.show.crib.owner != null ? s.show.crib.owner : s.dealer, t = Math.min(2, s.crib.filter((c) => legOwns(s, co2, c)).length);
     if (t) note(co2, t, 'tithe');
-  }
-  // Capture: a rival who holds your signature card at the show takes 3 points, and the card sleeps until you next play it.
-  if (comp && legHas(s, 'sig')) {
-    const holder = {}; s.players.forEach((p, i) => (p.kept || []).forEach((c) => { holder[c] = i; }));
-    const cow = s.show.crib && s.show.crib.owner != null ? s.show.crib.owner : s.dealer; (s.crib || []).forEach((c) => { holder[c] = cow; });
-    for (const [c, sg] of Object.entries(L.sig)) {
-      const h = holder[c], own = legOwnerOf(s, c);
-      if (h == null || own === null || h === own || sg.captured) continue;
-      sg.captured = true; sg.caps = (sg.caps || 0) + 1; note(h, 3, `captured ${sg.name}`);
-      legBook(s, `${s.players[h].name} captures ${sg.name} (${cardName(c)}) from ${s.players[own].name}.`);
-      pushFx(s, 'legacy', `${sg.name} is captured!`, `${s.players[h].name} held ${s.players[own].name}'s signature card ${sg.name} (${cardName(c)}) at the show and scores 3.\nIt does nothing until ${s.players[own].name} next plays it.`);
-    }
   }
   if (L.mission && L.mission.key === 'hand') for (const h of s.show.hands) if (h.total >= L.mission.n) legMissionDone(s, h.p);
   // Events that resolve at the show.

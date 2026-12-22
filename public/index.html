@@ -466,7 +466,7 @@ function cardTip(c) {
   const tips = [], o = legCard(c);
   if (o) {
     const nm = (i) => (i === LEGME ? 'you' : PNAMES[i] || 'a player');
-    if (LEG.sig[c]) { const g0 = LEG.sig[c]; tips.push(g0.ab ? `Signature card “${g0.name}”, ${g0.ab}${'★'.repeat(Math.min(3, g0.stars))}: ${g0.abDesc} Once a game, when the owner of its suit plays it${g0.captured ? '. Captured: it does nothing until its owner next plays it' : g0.ready ? '' : ' (already used this game)'}.` : `Signature card “${g0.name}”: scores ${LEG.sigPts} once a game when the owner of its suit plays it${g0.ready ? '' : ' (already used this game)'}.`); }
+    if (LEG.sig[c]) { const g0 = LEG.sig[c]; tips.push(g0.ab ? `Signature card “${g0.name}”, ${g0.ab}${'★'.repeat(Math.min(3, g0.stars))}: ${g0.abDesc} Once a game, when the owner of its suit plays it${g0.captured ? '. Captured: it does nothing until its owner next plays it or the next game begins' : g0.ready ? '' : ' (already used this game)'}.` : `Signature card “${g0.name}”: scores ${LEG.sigPts} once a game when the owner of its suit plays it${g0.ready ? '' : ' (already used this game)'}.`); }
     if (LEG.alt && LEG.alt[c]) { const lab = (x) => (x === 'T' ? '10' : x), now = shownRank(c); tips.push(`Two-faced: ${lab(c[0])} or ${lab(LEG.alt[c])}. It is counting as ${lab(now)} this hand. Whoever holds it can flip their hand before discarding.`); }
     if (o.free) tips.push('Unclaimed: the first player to score in pegging with it owns it.');
     if (LEG.reset === 'blank') tips.push('Clean Slate: this hand no card belongs to anyone.');
@@ -596,7 +596,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-22l';
+const CLIENT_V = '2026-12-22m';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -1110,7 +1110,7 @@ function legacyPanel(g) {
   if (now.length && (g.phase === 'show' || g.over)) h += `<p style="padding-top:8px"><b>What changed this hand</b></p>` + now.map((b) => `<p class="sub">${esc(b.text)}</p>`).join('');
   if (L.powers.length) h += `<p style="padding-top:8px"><b>Suit powers</b></p>` + L.powers.map((p) => legCrest(g, p, false)).join('');
   const sigs = Object.entries(L.sig);
-  if (sigs.length) h += `<p style="padding-top:8px"><b>Signature cards</b>${L.comp ? '' : ` <span class="sub">(score ${L.sigPts} once a game when the owner of the suit plays them)</span>`}</p>` + sigs.map(([c, v]) => `<div class="opt"><span class="cards" style="padding:0">${cardHtml(c, 'sm', '', 'disabled')}</span><span class="grow"><b>${esc(v.name)}</b>${v.ab ? ` <span class="pips" style="color:#ffd23f" title="${v.stars} use${v.stars === 1 ? '' : 's'}; it evolves at 3">${'★'.repeat(Math.min(3, v.stars))}${'☆'.repeat(Math.max(0, 3 - v.stars))}</span>` : ''}<span class="sub">${v.ab ? `${esc(v.ab)}: ${esc(v.abDesc)} ` : ''}Named by ${esc(v.by)}. ${v.captured ? 'Captured: it does nothing until its owner next plays it.' : v.ready ? 'Ready this game.' : 'Already used this game.'}</span></span></div>`).join('');
+  if (sigs.length) h += `<p style="padding-top:8px"><b>Signature cards</b>${L.comp ? '' : ` <span class="sub">(score ${L.sigPts} once a game when the owner of the suit plays them)</span>`}</p>` + sigs.map(([c, v]) => `<div class="opt"><span class="cards" style="padding:0">${cardHtml(c, 'sm', '', 'disabled')}</span><span class="grow"><b>${esc(v.name)}</b>${v.ab ? ` <span class="pips" style="color:#ffd23f" title="${v.stars} use${v.stars === 1 ? '' : 's'}; it evolves at 3">${'★'.repeat(Math.min(3, v.stars))}${'☆'.repeat(Math.max(0, 3 - v.stars))}</span>` : ''}<span class="sub">${v.ab ? `${esc(v.ab)}: ${esc(v.abDesc)} ` : ''}Named by ${esc(v.by)}. ${v.captured ? 'Captured: it does nothing until its owner next plays it or the next game begins.' : v.ready ? 'Ready this game.' : 'Already used this game.'}</span></span></div>`).join('');
   if (L.boxes.length) h += `<p style="padding-top:8px"><b>Sealed boxes</b> <span class="sub">(what is inside stays secret until it opens)</span></p>` + L.boxes.map((b) => (b.open ? `<div class="lbox open"><span class="ic">🎁</span><span><b>${esc(b.name)}</b> <span class="sub">opened in game ${b.open}. ${esc(b.desc)}</span></span></div>` : `<div class="lbox"><span class="ic">🔒</span><span class="sub">Opens when: ${esc(b.cond.charAt(0).toLowerCase() + b.cond.slice(1))}.</span></div>`)).join('');
   if (!L.comp || L.has.late) h += `<p style="padding-top:8px"><b>Permanent rule changes</b></p>` + (L.rules.length ? L.rules.map((r) => `<p class="sub"><b>${esc(r.name)}</b>: ${esc(r.desc)} <i>Chosen by ${esc(g.players[r.by].name)} after hand ${r.hand}.</i></p>`).join('') : `<p class="sub">None yet. The player in last place picks 1 of 3 at the end of each game (each lap in a one-off game).</p>`);
   if (L.kind === 'coop') h += `<p style="padding-top:8px"><b>Scars</b></p>` + (L.scars.length ? L.scars.map((o) => `<p class="sub">${modName(o.key)} <i>Since hand ${o.hand}.</i></p>`).join('') : '<p class="sub">None yet. The team gains one each time it falls behind its goal.</p>');
