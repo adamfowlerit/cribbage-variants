@@ -108,13 +108,13 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
   assert.equal(s2.players[0].score, 24); assert.equal(s2.players[1].score, 22);
   const g = mk('coop', ['5H 5D', '2S 4S', 'AC 2C'], { H: 0, S: 1, C: 2 }); g.handNo = 1; g.leg.event = { key: 'revolution', cond: 'limit', met: false }; showOf(g, [6, 4, 3]); legacyAfter(g); assert.deepEqual(g.leg.suitOwner, { H: 1, S: 2, C: 0 });
 }
-{ // co-op setup: two players choose a power suit and name a signature card before discarding
+{ // co-op setup: two players choose a power suit, and their five is signed for them
   const room = newRoom('S'); room.seats = [{ name: 'Hu', bot: false, id: 'h0' }, { name: 'Bo', bot: true, id: 'b1' }];
   room.cfg = cleanCfg({ legacy: { kind: 'coop', laps: 2 }, mods: {} }); room.game = newGame(room.cfg, room.seats); const g = room.game, con = ['h0'];
   assert.deepEqual(legPending(g), [0]); assert.match(handle(room, 'h0', { t: 'discard', crib: g.players[0].hand.slice(0, 2) }, con), /Legacy choices first/);
   assert.equal(viewFor(g, 0).legacy.pick.type, 'power'); handle(room, 'h0', { t: 'legacy', idx: 1 }, con);
-  const v = viewFor(g, 0).legacy.pick; assert.equal(v.type, 'sig'); assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0, name: '  <b>Old Faithful</b> the very long name here ' }, con), null);
-  const sg = g.leg.sig[v.opts[0].card]; assert.ok(sg && sg.name.length <= 20 && !/[<>]/.test(sg.name)); assert.deepEqual(legPending(g), []);
+  const mine = Object.entries(g.leg.sig).filter(([, v]) => v.by === 'Hu').map(([c]) => c); assert.equal(mine.length, 1); assert.equal(mine[0][0], '5'); assert.equal(g.leg.suitOwner[mine[0][1]], 0); assert.ok(g.leg.pw[mine[0][1]] > 0, 'the five of the power suit');
+  assert.deepEqual(legPending(g), [], 'nothing to choose or name');
 }
 { // the host can abandon a game that is still running; others cannot
   const room = newRoom('A'); room.seats = [{ name: 'Hu', bot: false, id: 'h0' }, { name: 'Gu', bot: false, id: 'g1' }]; room.game = newGame(cleanCfg({}), room.seats);
@@ -192,34 +192,34 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
   assert.deepEqual(legPending(g), []); assert.equal(g.fx.filter((f) => f.title === 'Permanent changes').length, 1); assert.equal(D.row.filter((o) => o.by === null).length, 1, 'one item is left over');
 }
 { // signature abilities, stars, evolution, capture and winning it back
-  const bank = mk('comp', ['7H 4H', 'TS 9C']); bank.leg.sig['7H'] = { name: 'Old Faithful', by: 'B0', used: 0, stars: 0, ab: 'bank' }; applyPlay(bank, 0, '7H'); assert.equal(bank.players[0].coins, 10); assert.equal(bank.leg.sig['7H'].stars, 1);
-  const again = mk('comp', ['7H 4H', 'TS 9C']); again.leg.sig['7H'] = { name: 'O', by: 'B0', used: 1, stars: 1, ab: 'bank' }; applyPlay(again, 0, '7H'); assert.equal(again.players[0].coins, 5, 'once a game');
-  const dbl = mk('comp', ['8H 4H', '8S 9C']); dbl.leg.sig['8S'] = { name: 'Twin', by: 'B1', used: 0, stars: 2, ab: 'double' }; applyPlay(dbl, 0, '8H'); applyPlay(dbl, 1, '8S'); assert.equal(dbl.players[1].coins, 5 + 2 + 2); assert.equal(dbl.leg.sig['8S'].stars, 3); assert.ok(dbl.fx.some((f) => /evolves/.test(f.text)));
-  const ev = mk('comp', ['8H 4H', '8S 9C']); ev.leg.sig['8S'] = { name: 'Twin', by: 'B1', used: 0, stars: 3, ab: 'double' }; applyPlay(ev, 0, '8H'); applyPlay(ev, 1, '8S'); assert.equal(ev.players[1].coins, 5 + 2 + 4, 'evolved: triples');
-  const idle = mk('comp', ['7H 4H', 'TS 9C']); idle.leg.sig['7H'] = { name: 'O', by: 'B0', used: 0, stars: 0, ab: 'double' }; applyPlay(idle, 0, '7H'); assert.equal(idle.leg.sig['7H'].used, 0, 'a Doubler waits for a play that scores');
-  const rob = mk('comp', ['7H 4H', 'TS 9C']); rob.leg.sig['7H'] = { name: 'Fingers', by: 'B0', used: 0, stars: 0, ab: 'rob' }; applyPlay(rob, 0, '7H'); assert.deepEqual(rob.players.map((p) => p.coins), [9, 1]);
+  const bank = mk('comp', ['7H 4H', 'TS 9C']); bank.leg.sig['7H'] = { name: 'Old Faithful', by: 'B0', used: 0, stars: 0, ab: 'bank' }; applyPlay(bank, 0, '7H'); assert.equal(bank.players[0].coins, 8); assert.equal(bank.leg.sig['7H'].stars, 1);
+  const again = mk('comp', ['7H 4H', 'TS 9C']); again.leg.sig['7H'] = { name: 'O', by: 'B0', used: 1, stars: 1, ab: 'bank' }; applyPlay(again, 0, '7H'); assert.equal(again.players[0].coins, 8, 'it works every time'); assert.equal(again.leg.sig['7H'].stars, 2);
+  const dbl = mk('comp', ['8H 4H', '8S 9C']); dbl.leg.sig['8S'] = { name: 'Twin', by: 'B1', used: 0, stars: 2, ab: 'double' }; applyPlay(dbl, 0, '8H'); applyPlay(dbl, 1, '8S'); assert.equal(dbl.players[1].coins, 5 + 2 + 4); assert.equal(dbl.leg.sig['8S'].stars, 3); assert.ok(dbl.pops.list.some((x) => x.n === 0 && /evolves/.test(x.why))); assert.equal(dbl.fx.length, 0, 'nothing covers the table');
+  const ev = mk('comp', ['8H 4H', '8S 9C']); ev.leg.sig['8S'] = { name: 'Twin', by: 'B1', used: 0, stars: 3, ab: 'double' }; applyPlay(ev, 0, '8H'); applyPlay(ev, 1, '8S'); assert.equal(ev.players[1].coins, 5 + 2 + 6, 'evolved: four times');
+  const idle = mk('comp', ['7H 4H', 'TS 9C']); idle.leg.sig['7H'] = { name: 'O', by: 'B0', used: 0, stars: 0, ab: 'double' }; applyPlay(idle, 0, '7H'); assert.equal(idle.leg.sig['7H'].stars, 0, 'a Gambler earns nothing from a play that scores nothing');
+  const rob = mk('comp', ['7H 4H', 'TS 9C']); rob.leg.sig['7H'] = { name: 'Fingers', by: 'B0', used: 0, stars: 0, ab: 'rob' }; applyPlay(rob, 0, '7H'); assert.deepEqual(rob.players.map((p) => p.coins), [7, 3]);
   const sig7 = () => ({ '7H': { name: 'Old Faithful', by: 'B0', used: 0, stars: 0, ab: 'bank' } });
   const cap = mk('comp', ['8S 4H', '7H 9C']); cap.leg.suitOwner = { H: 0, D: 0, S: 0, C: 1 }; cap.leg.sig = sig7(); applyPlay(cap, 0, '8S'); applyPlay(cap, 1, '7H');
-  assert.equal(cap.players[1].coins, 5 + 2 + 3, 'fifteen 2 + capture 3'); assert.equal(cap.players[1].score, 20, 'no points'); assert.equal(cap.leg.sig['7H'].captured, true); assert.equal(viewFor(cap, 0).legacy.sig['7H'].captured, true); assert.ok(cap.fx.some((f) => /captured/.test(f.title)));
+  assert.equal(cap.players[1].coins, 5 + 2 + 3, 'fifteen 2 + capture 3'); assert.equal(cap.players[1].score, 20, 'no points'); assert.equal(cap.leg.sig['7H'].captured, true); assert.equal(viewFor(cap, 0).legacy.sig['7H'].captured, true); assert.ok(cap.pops.list.some((x) => x.n === 3 && /captured/.test(x.why))); assert.equal(cap.fx.length, 0);
   const dull = mk('comp', ['KD 4H', '7H 9C']); dull.leg.sig = sig7(); applyPlay(dull, 0, 'KD'); applyPlay(dull, 1, '7H'); assert.ok(!dull.leg.sig['7H'].captured, 'a play that scores nothing captures nothing');
   const held = mk('comp', ['5H 5D TH JD', '7H 4S 8C QD']); held.handNo = 1; held.starter = 'KS'; held.leg.sig = sig7(); showOf(held, [9, 4]); legacyAfter(held); assert.ok(!held.leg.sig['7H'].captured); assert.equal(held.players[1].score, 20, 'holding it at the show does nothing');
   const nxt = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2), { ...legCarry(cap), camp: { game: 2, games: 5, wins: [1, 0], points: [1, 0], teamWins: 0 } }); assert.equal(nxt.leg.sig['7H'].captured, false, 'a new game frees it');
   const back = mk('comp', ['7H 4H', 'TS 9C']); back.leg.sig['7H'] = { name: 'Old Faithful', by: 'B0', used: 0, stars: 0, ab: 'bank', captured: true }; applyPlay(back, 0, '7H'); assert.equal(back.players[0].coins, 5); assert.equal(back.leg.sig['7H'].captured, false);
 }
-{ // choosing a signature card in competitive play asks for an ability next
-  const g = mk('comp', ['5H 5D', '2S 4S'], null, { H: 1, S: 1 }); g.phase = 'discard'; g.leg.pick = { q: { 0: [{ type: 'sig', title: 't', opts: null }], 1: [] }, setup: true };
-  const v = viewFor(g, 0).legacy.pick; assert.equal(v.type, 'sig'); assert.equal(applyLegacy(g, 0, 0, 'Old Faithful'), null);
-  const v2 = viewFor(g, 0).legacy.pick; assert.equal(v2.type, 'ab'); assert.equal(v2.opts.length, 3); assert.equal(applyLegacy(g, 0, 1), null); assert.equal(g.leg.sig[v.opts[0].card].ab, 'rob'); assert.deepEqual(legPending(g), []);
+{ // in competitive play your own five is signed for you, and you only choose its ability
+  const g = mk('comp', ['5H 5D', '2S 4S'], null, { H: 1, S: 1 }); g.phase = 'discard'; g.leg.pick = { q: { 0: [{ type: 'sig' }], 1: [] }, setup: true };
+  const v = viewFor(g, 0).legacy.pick; assert.equal(v.type, 'ab'); assert.equal(v.opts.length, 3); assert.ok(g.leg.sig['5H']); assert.equal(applyLegacy(g, 0, 1), null); assert.equal(g.leg.sig['5H'].ab, 'rob'); assert.deepEqual(legPending(g), []);
 }
 { // sealed boxes still work once they have arrived, and stay shut before that
   const camp = { game: 2, games: 5, wins: [1, 0], points: [60, 50], teamWins: 0 };
   const early = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2), { camp: { ...camp, game: 1 } }); assert.equal(early.leg.step, 1); assert.deepEqual(viewFor(early, 0).legacy.boxes, []);
   for (const item of ['jokers', 'vault', 'second', 'mastery', 'heirloom', 'cache']) {
     const x = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD'], null, { H: 1, S: 3 }); x.leg.camp = { ...camp };
-    x.leg.boxes = [{ cond: 'level3', item: item === 'cache' ? 'vault' : item, open: 0 }]; if (item === 'cache') x.cfg.mods.pot = true;
+    x.leg.boxes = [{ cond: 'level3', item: item === 'cache' ? 'vault' : item, open: 0 }]; x.leg.sig = item === 'heirloom' ? { '5H': { name: 'A', by: 'B0', stars: 1, ab: 'bank' }, '5S': { name: 'B', by: 'B1', stars: 0, ab: 'rob' } } : {}; if (item === 'cache') x.cfg.mods.pot = true;
     x.handNo = 1; x.starter = 'KS'; x.players.forEach((p) => { p.bot = true; }); showOf(x, [14, 2]); legacyAfter(x);
     const b = x.leg.boxes[0]; assert.equal(b.open, 2); assert.equal(b.item, item); assert.ok(x.fx.some((f) => f.icon === 'box'));
     if (item === 'second') { assert.equal(Object.keys(x.leg.sig).length, 2); assert.ok(Object.values(x.leg.sig).every((v) => v.ab)); }
+    if (item === 'heirloom') assert.deepEqual(Object.values(x.leg.sig).map((v) => v.stars >= 3), [false, true], 'the lowest player’s card evolves');
     if (item === 'mastery') assert.equal(x.leg.maxLvl, 4);
   }
 }
@@ -236,7 +236,7 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
         if (!want) { want = g.leg.order.slice(); assert.equal(want[0], 'coins'); assert.equal(want[8], 'late'); assert.equal(new Set(want).size, 9); for (const f of ['draft', 'powers', 'sig']) assert.ok(want.indexOf('suits') < want.indexOf(f), 'suits come before ' + f); }
         assert.deepEqual(g.leg.order, want, 'the order is fixed for the campaign');
         const v = viewFor(g, 0).legacy; assert.deepEqual(v.feats.map((f) => f.key), want.slice(0, Math.max(0, step - 1)));
-        if (want[step - 2] === 'sig') { assert.deepEqual(legPending(g), [0]); const pk = viewFor(g, 0).legacy.pick; assert.equal(pk.type, 'sig'); assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0, name: 'Old Faithful' }, con), null); assert.equal(viewFor(g, 0).legacy.pick.type, 'ab'); assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0 }, con), null); if (legPending(g).includes(0)) { assert.equal(viewFor(g, 0).legacy.pick.type, 'burden'); handle(room, 'h0', { t: 'legacy', idx: 0 }, con); } assert.deepEqual(legPending(g), []); assert.equal(g.leg.sig[pk.opts[0].card].ab, 'double'); }
+        if (want[step - 2] === 'sig') { assert.deepEqual(legPending(g), [0]); const pk = viewFor(g, 0).legacy.pick; assert.equal(pk.type, 'ab'); assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0 }, con), null); if (legPending(g).includes(0)) { assert.equal(viewFor(g, 0).legacy.pick.type, 'burden'); handle(room, 'h0', { t: 'legacy', idx: 0 }, con); } assert.deepEqual(legPending(g), []); assert.equal(g.leg.sig[pk.opts[0].card].ab, 'double'); }
         if (step === 1) { assert.equal(v.coins, null); assert.deepEqual(v.suits, [[], []]); assert.deepEqual(legPending(g), []); assert.equal(v.mission, null); assert.deepEqual(v.powers, []); assert.deepEqual(v.sig, {}); }
         if (step >= 2) { const f = want[step - 2]; if (f && !seenAt[f]) { seenAt[f] = step; assert.ok(g.fx.some((x) => x.title.startsWith('New this hand')), 'each arrival is announced'); } }
       }
@@ -383,10 +383,9 @@ console.log('boxes opened per campaign:', (opened / camps).toFixed(1), 'of 5');
 { // signature cards are always fives, become yours when chosen, and are never wild
   for (const n of [2, 3, 4]) { const g = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(n)); const sg = Object.keys(g.leg.sig); assert.equal(sg.length, n); assert.ok(sg.every((c) => c[0] === '5')); assert.equal(new Set(sg).size, n);
     sg.forEach((c) => { const who = g.players.findIndex((p) => p.name === g.leg.sig[c].by); assert.equal(g.leg.suitOwner[g.leg.conv[c] || c[1]], who, 'the five belongs to the player who signed it'); }); }
-  const two = mk('comp', ['5H 5D', '2S 4S'], null, { H: 1, S: 1 }); two.phase = 'discard'; two.leg.pick = { q: { 0: [{ type: 'sig', title: 't', opts: null }], 1: [] }, setup: true };
-  assert.deepEqual(viewFor(two, 0).legacy.pick.opts.map((o) => o.card).sort(), ['5D', '5H'], 'with two players you choose between your two fives');
-  const lost = mk('comp', ['5H 5D', '2S 4S', 'AC 2C'], { H: 0, S: 1, C: 2 }); lost.leg.conv['5H'] = 'S'; lost.phase = 'discard'; lost.leg.pick = { q: { 0: [{ type: 'sig', title: 't', opts: null }], 1: [], 2: [] }, setup: true };
-  assert.deepEqual(viewFor(lost, 0).legacy.pick.opts.map((o) => o.card), ['5D'], 'your own five was recruited away, so you take the unowned one'); applyLegacy(lost, 0, 0, 'Mine'); assert.equal(lost.leg.conv['5D'], 'H');
+  const lost = mk('comp', ['5H 5D', '2S 4S', 'AC 2C'], { H: 0, S: 1, C: 2 }); lost.leg.conv['5H'] = 'S'; lost.leg.conv['5S'] = 'W'; lost.leg.torn = ['5C']; lost.phase = 'discard'; lost.leg.pick = { q: { 0: [{ type: 'sig' }], 1: [{ type: 'sig' }], 2: [{ type: 'sig' }] }, setup: true };
+  assert.deepEqual(legPending(lost), [0, 1, 2]); assert.deepEqual(Object.keys(lost.leg.sig).sort(), ['5C', '5H', '5S'], 'always your own five, whatever was done to it');
+  assert.deepEqual([lost.leg.conv, lost.leg.torn], [{}, []]);
   const w = mk('comp', ['5H 4H', '5S 9C']); w.leg.flags.wildfives = true; w.leg.sig['5H'] = { name: 'x', by: 'B0', used: 0 }; assert.equal(legSuit(w, '5H'), 'H'); assert.equal(legSuit(w, '5S'), 'W');
 }
 { // the order differs between campaigns, and an older saved campaign keeps the original order
@@ -414,9 +413,38 @@ console.log('legacy ok:', done, 'fuzz games; co-op bot wins', coopWins, 'of 60')
   for (const n of [2, 3, 4]) {
     const g = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(n));
     g.leg.sig = {}; for (let i = 0; i < n; i++) g.leg.sig['5' + 'SHDC'[i]] = { name: 'x', by: 'y', used: 0, stars: 0 };
-    g.phase = 'show'; g.leg.draft = null; g.leg.pick = { q: { 0: [{ type: 'sig', title: 't', opts: null }] }, setup: false };
-    if (n < 4) { assert.deepEqual(legPending(g), [0]); for (const u of 'SHDC') g.leg.sig['5' + u] ||= { name: 'x', by: 'y', used: 0, stars: 0 }; g.leg.pick.q[0][0].opts = null; }
+    g.phase = 'show'; g.leg.draft = null; g.leg.pick = { q: { 0: [{ type: 'sig' }] }, setup: false }; for (const u of 'SHDC') g.leg.sig['5' + u] ||= { name: 'x', by: 'y', stars: 0 };
     assert.deepEqual(legPending(g), [], 'no fives left: the choice is skipped');
     assert.equal(viewFor(g, 0).legacy.pick, null);
   }
+}
+
+{ // the scores shown beside the count are exactly what changed hands in pegging
+  let groups = 0, multi = 0, loss = 0;
+  for (let r = 0; r < 24; r++) {
+    const g = newGame(cleanCfg({ legacy: { kind: r % 4 ? 'comp' : 'coop', laps: 2 }, mods: {} }), seats(2 + (r % 3)));
+    g.players.forEach((p) => { p.bot = true; });
+    const room = { ...newRoom('ABCD'), game: g, cfg: g.cfg };
+    let guard = 0, last = g.pops ? g.pops.id : 0;
+    while (!g.over && guard++ < 3000) {
+      const peg = g.phase === 'peg', was = g.players.map((p) => [p.score, p.coins || 0]);
+      if (!needsBot(room)) { g.phase === 'show' ? nextHand(g) : null; continue; }
+      botStep(room);
+      if (!peg || g.phase !== 'peg') { last = g.pops ? g.pops.id : 0; continue; } // the final card also counts the hands
+      const isNew = g.pops && g.pops.live, moved = g.players.map((p, i) => [p.score - was[i][0], (p.coins || 0) - was[i][1]]);
+      const sum = g.players.map(() => [0, 0]); if (isNew) { assert.ok(g.pops.id > last); last = g.pops.id; groups++; if (g.pops.list.length > 1) multi++; for (const x of g.pops.list) { sum[x.p][x.coin ? 1 : 0] += x.n; if (x.n < 0) loss++; assert.ok(x.why); } }
+      { const v = viewFor(g, 0).pops; assert.ok(!v || v.hand === g.handNo, 'scores never carry into the next hand'); }
+      assert.deepEqual(sum, moved, 'the pop-ups add up to what was scored: ' + JSON.stringify(g.pops));
+    }
+    assert.ok(g.over);
+  }
+  assert.ok(groups > 50 && multi > 5, `${groups} groups, ${multi} with several scores`);
+}
+
+{ // when suit powers arrive, everyone is told what everyone can do
+  const order = ['coins', 'suits', 'powers', 'auction', 'draft', 'starter', 'missions', 'sig', 'late'];
+  const at = (n) => { const camp = { game: 2, games: 5, wins: Array(n).fill(0), points: Array(n).fill(0), teamWins: 0 }, c = legCarry(newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(n, false), { camp: { ...camp, game: 1 } })); return newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(n, false), { ...c, order, step: 3, camp }); };
+  for (const n of [3, 4]) { const f = at(n).fx.find((x) => /Suit powers/.test(x.title)); assert.ok(f); for (let i = 0; i < n; i++) assert.match(f.text, new RegExp(`B${i} has the \\w+ [♠♥♦♣]: `)); }
+  const g = at(2); assert.equal(viewFor(g, 0).legacy.pick.type, 'power'); applyLegacy(g, 0, 0); applyLegacy(g, 1, 0);
+  const f = g.fx.find((x) => x.title === 'Permanent changes'); assert.match(f.text, /B0 has the/); assert.match(f.text, /B1 has the/);
 }

@@ -131,8 +131,6 @@ button.card:not(:disabled):active{transform:translateY(-3px)}
 .lbox{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;margin:4px 0;border-radius:10px;background:rgba(255,255,255,.05)}
 .lbox.open{border-left:5px solid #ffd23f}
 .lbox .ic{font-size:1.4rem;flex:none}
-#namebox{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:12px}
-#namebox[hidden]{display:none}
 @keyframes fxspin{from{transform:rotate(0)}to{transform:rotate(1080deg)}}
 @keyframes fxshake{0%,100%{transform:rotate(0)}20%{transform:rotate(-25deg) translateX(-10px)}40%{transform:rotate(22deg) translateX(10px)}60%{transform:rotate(-16deg) translateX(-6px)}80%{transform:rotate(10deg) translateX(4px)}}
 @keyframes fxdrop{from{transform:translate(120px,-160px) scale(.4);opacity:.2}to{transform:none;opacity:1}}
@@ -253,7 +251,7 @@ details>summary{cursor:pointer}
 @media (min-width:760px){#app{padding-top:22px}.panel{padding:18px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
-<link rel="stylesheet" href="legacy.css?v=2026-12-22n">
+<link rel="stylesheet" href="legacy.css?v=2026-12-23a">
 </head>
 <body>
 <div class="toasts" id="toasts"></div>
@@ -267,12 +265,11 @@ details>summary{cursor:pointer}
 <div id="slot" hidden><div class="slotbox"><div id="slotTitle" class="tot"></div><div class="slotlights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div id="slotMachine"><div id="slotReels"></div><div id="slotLever"><div class="arm"></div><div class="knob"></div></div></div><div id="slotResult"></div><div class="sub">Tap to close</div></div></div>
 <div id="fx" hidden><div class="slotbox"><div id="fxIcon"></div><div id="fxTitle" class="tot"></div><div id="fxText"></div><div class="sub">Tap to close</div></div></div>
 <div id="newver" hidden style="position:fixed;left:0;right:0;top:0;z-index:20;background:#ffd23f;color:#111;padding:8px 12px;text-align:center;font-weight:700">The game has been updated and this page is out of date. <button onclick="location.reload()" style="margin-left:8px">Reload</button></div>
-<div id="namebox" hidden><div class="slotbox" style="max-width:24rem;width:100%;border:2px solid #ffd23f"><div class="tot" style="color:#ffd23f">Name your signature card</div><div id="nameCard" class="cards" style="justify-content:center;padding:10px 0"></div><input id="nameIn" maxlength="20" placeholder="Up to 20 characters" style="width:100%;font-size:1.1rem;padding:8px;border-radius:8px;border:1px solid #888;text-align:center"><div class="row" style="gap:8px;justify-content:center;margin-top:10px"><button class="ghost" id="nameCancel">Cancel</button><button id="nameOk">Sign it</button></div></div></div>
 <div id="whack" hidden><div class="sub" style="text-align:center;padding-bottom:4px">Whack the card!</div><div id="whackGrid"></div></div>
 <div id="trivia" hidden></div>
 <button id="snapbtn" hidden>SNAP!<small>+2</small></button>
 <dialog id="rules"><div id="rulesBody"></div><p style="text-align:right;margin-top:12px"><button onclick="document.getElementById('rules').close()">Close</button></p></dialog>
-<script src="legacy.js?v=2026-12-22n"></script>
+<script src="legacy.js?v=2026-12-23a"></script>
 <script>
 'use strict';
 const MODES = {
@@ -472,7 +469,7 @@ function cardTip(c) {
   const tips = [], o = legCard(c);
   if (o) {
     const nm = (i) => (i === LEGME ? 'you' : PNAMES[i] || 'a player');
-    if (LEG.sig[c]) { const g0 = LEG.sig[c]; tips.push(g0.ab ? `Signature card “${g0.name}”, ${g0.ab}${'★'.repeat(Math.min(3, g0.stars))}: ${g0.abDesc} Once a game, when the owner of its suit plays it${g0.captured ? '. Captured: it does nothing until its owner next plays it or the next game begins' : g0.ready ? '' : ' (already used this game)'}.` : `Signature card “${g0.name}”: scores ${LEG.sigPts} once a game when the owner of its suit plays it${g0.ready ? '' : ' (already used this game)'}.`); }
+    if (LEG.sig[c]) { const g0 = LEG.sig[c]; tips.push(g0.ab ? `Signature card, ${g0.ab}${'★'.repeat(Math.min(3, g0.stars))}: ${g0.abDesc} Works every time its owner plays it.${g0.captured ? ' Captured: it does nothing until its owner next plays it or the next game begins.' : ''}` : `Signature card: scores ${LEG.sigPts} every time its owner plays it.`); }
     if (LEG.alt && LEG.alt[c]) { const lab = (x) => (x === 'T' ? '10' : x), now = shownRank(c); tips.push(`Two-faced: ${lab(c[0])} or ${lab(LEG.alt[c])}. It is counting as ${lab(now)} this hand. Whoever holds it can flip their hand before discarding.`); }
     if (o.free) tips.push('Unclaimed: the first player to score in pegging with it owns it.');
     if (LEG.reset === 'blank') tips.push('Clean Slate: this hand no card belongs to anyone.');
@@ -602,7 +599,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-22n';
+const CLIENT_V = '2026-12-23a';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -631,12 +628,6 @@ function nextFx() {
   fxTimer = setTimeout(closeFx, big ? 120000 : 3600);
 }
 $('fx').addEventListener('click', closeFx);
-let nameIdx = -1;
-$('nameCancel').addEventListener('click', () => { $('namebox').hidden = true; });
-const nameSend = () => { $('namebox').hidden = true; send({ t: 'legacy', idx: nameIdx, name: $('nameIn').value }); };
-$('nameOk').addEventListener('click', nameSend);
-$('nameIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') nameSend(); });
-
 // Whack-a-Card: the card pops up in a different hole every moment until someone whacks it.
 let whackId = 0, whackTimer = null;
 function moveWhack() {
@@ -1050,8 +1041,7 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'go') send({ t: 'go' });
   else if (a === 'buy') send({ t: 'buy', key: el.dataset.k });
   else if (a === 'legacy') {
-    if (el.dataset.sig) { nameIdx = +el.dataset.i; $('nameCard').innerHTML = cardHtml(S.game.legacy.pick.opts[nameIdx].card, '', '', 'disabled'); $('nameIn').value = ''; $('namebox').hidden = false; $('nameIn').focus(); }
-    else send({ t: 'legacy', idx: +el.dataset.i });
+    send({ t: 'legacy', idx: +el.dataset.i });
   }
   else if (a === 'flip') send({ t: 'legacy', flip: true });
   else if (a === 'aucbid') send({ t: 'legacy', bid: +el.dataset.n });

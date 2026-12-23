@@ -28,7 +28,7 @@ body.leg #app .narrow{max-width:34rem;margin:18vh auto 0;padding:0 24px;font-siz
 .leg .sp{flex:1}
 
 /* brass buttons */
-.leg #app button,.leg #legbook button,.leg #namebox button{font-family:inherit;font-weight:700;font-size:1em;border-radius:.5em;padding:.48em 1.05em;color:#2a1a08;border:1px solid #6b4a1c;background:linear-gradient(180deg,#f3dba0,#c99c4c 55%,#a87a31);box-shadow:inset 0 1px 0 rgba(255,250,225,.75),0 .16em .4em rgba(0,0,0,.5)}
+.leg #app button,.leg #legbook button{font-family:inherit;font-weight:700;font-size:1em;border-radius:.5em;padding:.48em 1.05em;color:#2a1a08;border:1px solid #6b4a1c;background:linear-gradient(180deg,#f3dba0,#c99c4c 55%,#a87a31);box-shadow:inset 0 1px 0 rgba(255,250,225,.75),0 .16em .4em rgba(0,0,0,.5)}
 .leg #app button:not(:disabled):hover{filter:brightness(1.08)}
 .leg #app button.ghost,.leg #legbook button.ghost{color:var(--ink);background:rgba(20,10,4,.42);border:1px solid rgba(226,189,116,.45);box-shadow:none;font-weight:400}
 .leg #app button.ghost:not(:disabled):hover{background:rgba(226,189,116,.18)}
@@ -133,9 +133,22 @@ body.leg #app .narrow{max-width:34rem;margin:18vh auto 0;padding:0 24px;font-siz
 .leg .heap .card{grid-area:1/1}
 .leg .heap .card:nth-child(2){transform:rotate(9deg) translate(.35em,.1em)}.leg .heap .card:nth-child(3){transform:rotate(-7deg) translate(-.4em,.1em)}.leg .heap .card:nth-child(4){transform:rotate(17deg) translate(.6em,.3em)}.leg .heap .card:nth-child(n+5){transform:rotate(-14deg) translate(-.6em,.2em)}
 .leg .slot{width:5em;aspect-ratio:5/7;border:.1em dashed rgba(236,208,146,.4);border-radius:.6em;display:grid;place-items:center;color:rgba(236,208,146,.6)}
-.leg .count1{display:flex;align-items:baseline;justify-content:center;gap:.6em;color:#d9c79d}
-.leg .count1 b{display:inline-block;font:800 5em/.95 'Fell SC',Alegreya,serif;color:#ffe6ab;text-shadow:0 .04em .3em rgba(255,150,40,.45),0 .06em .1em rgba(0,0,0,.7);font-variant-numeric:lining-nums}
-.leg .count1 span:nth-child(2){font-size:1.2em}
+.leg .count1{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:1.1em;align-items:center;color:#d9c79d;min-height:6.4em}
+.leg .cm{display:flex;align-items:baseline;gap:.6em}
+.leg .pops{display:grid;gap:.2em;justify-items:start;text-align:left;align-content:center}
+.leg .ppt{display:flex;align-items:center;gap:.5em;line-height:1.05}
+.leg .ppt b{display:inline-flex;align-items:center;gap:.16em;font-size:1.7em;font-weight:800;color:var(--oc);filter:brightness(1.2);text-shadow:0 .05em .12em #000,0 0 .5em rgba(0,0,0,.6);white-space:nowrap}
+.leg .ppt:first-child b{font-size:2.6em}
+.leg .ppt .cn{width:.72em;height:.72em}
+.leg .ppt span{color:#fff1cd;font-size:1.04em}.leg .ppt em{display:block;font-style:normal;font-size:.86em;color:#d9c79d}
+.leg .ppt.loss b{color:#ff7a66}
+.leg .pops.many .ppt b,.leg .pops.many .ppt:first-child b{font-size:1.45em}.leg .pops.many .ppt em{display:inline}
+.leg .pops.fresh .ppt{animation:popin .42s calc(var(--k)*.12s) cubic-bezier(.2,1.7,.4,1) backwards}
+@keyframes popin{from{transform:translateX(-1.6em) scale(.3);opacity:0}}
+.leg .pl.hit .card{box-shadow:0 0 0 .16em var(--oc),0 0 0 .34em #ffe9ae,0 0 1.6em .2em rgba(255,200,90,.85)}
+.leg .floatpt.say2{font-size:1.35em;white-space:nowrap}
+.leg .cm b{display:inline-block;font:800 5em/.95 'Fell SC',Alegreya,serif;color:#ffe6ab;text-shadow:0 .04em .3em rgba(255,150,40,.45),0 .06em .1em rgba(0,0,0,.7);font-variant-numeric:lining-nums}
+.leg .cm span:nth-child(2){font-size:1.2em}
 .leg .pile{display:flex;justify-content:center;align-items:flex-start;min-height:9.4em;padding:.5em 1.6em 0}
 .leg .pl{position:relative;margin:0 -.65em;transition:margin .2s}
 .leg .pl:nth-child(even){transform:translateY(.4em) rotate(1.5deg)}.leg .pl:nth-child(odd){transform:rotate(-1.5deg)}
@@ -249,13 +262,13 @@ body.leg #app .narrow{max-width:34rem;margin:18vh auto 0;padding:0 24px;font-siz
 .leg .res.st{flex:0 0 5.6em;--oc:#ecd092}
 .leg .res.best{border-color:var(--lit);box-shadow:inset 0 .2em 0 var(--oc),0 0 1.6em rgba(255,170,60,.45)}
 .leg .rh{display:flex;justify-content:space-between;align-items:baseline;gap:.4em;padding:0 .2em .35em}
-.leg .rh b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.leg .rh strong{font-size:1.7em;line-height:1;color:#ffe6ab}
+.leg .rh b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.leg .rc{display:flex;align-items:center;gap:.3em;flex:none}.leg .rc b{color:var(--brass2)}
 .leg .res p{font-size:.86em;color:#d9c79d;padding-top:.45em;line-height:1.2}
 .leg .res .card.sm{--cs:.47em}
 .leg .res{display:flex;flex-direction:column}.leg .res>p{flex:1}
 .leg .res.act{border-color:var(--lit);box-shadow:inset 0 .2em 0 var(--oc),0 0 2em rgba(255,170,60,.5)}
 .leg .tot1{display:flex;justify-content:space-between;align-items:center;margin-top:.45em;padding:.3em .25em 0;border-top:1px solid rgba(226,189,116,.25);color:var(--dim);font-size:.92em}
-.leg .tot1 .pts b{font-size:1.25em}.leg .tot1 .cn{margin-right:.35em;vertical-align:-.2em}.leg .tot1 b{display:inline-block;color:var(--brass2)}
+.leg .tot1{align-items:baseline;gap:.4em;white-space:nowrap}.leg .tot1 strong{font-size:1.3em;color:#ffe6ab}.leg .tot1 .pts b{display:inline-block;font-size:1.1em;color:inherit}
 .leg .rh .su.in{color:var(--oc);margin-right:.3em}
 .leg .victory{display:grid;gap:.4em;justify-items:center}.leg .victory h1{font-size:3.2em;line-height:1.05;color:#ffe6ab;text-shadow:0 0 .5em rgba(255,150,40,.5),0 .06em .1em #000}
 .leg .nexth button{font-size:1.15em}.leg .nexth .sub{color:#d9c79d}
@@ -326,8 +339,7 @@ body.leg #legtip:not([hidden]){display:block;position:fixed;z-index:60;max-width
 .leg .chest .lock{transform-origin:80px 58px}
 .leg .scroll .seal{transform-origin:84px 57px;animation:stamp .5s .15s cubic-bezier(.2,1.6,.4,1) backwards}
 @keyframes stamp{from{transform:scale(2.4);opacity:0}}
-.leg #namebox{font-size:var(--fs)}.leg #namebox .slotbox{background:linear-gradient(168deg,#f6ebce,#dfca9c);color:var(--pink);border:0!important;box-shadow:0 0 0 .14em #a88446,0 2em 4em #000}.leg #namebox .tot{font:400 1.7em 'Fell SC',Alegreya,serif;color:#6d1a14!important}
 .leg .toast{background:linear-gradient(168deg,#f8edd0,#e6d3a6);color:var(--pink);border-color:#8a6528;font-size:calc(var(--fs)*1.1)}
 .leg #toast{font-size:16px}
 .leg .snd{top:.45rem;right:.7rem;bottom:auto}.leg .snd>button{background:rgba(20,10,4,.42);border-color:rgba(226,189,116,.45);width:2.2em;height:2.2em}.leg .snd .pop{top:2.8em;bottom:auto;background:#2a190d;border-color:rgba(226,189,116,.45)}
-@media (prefers-reduced-motion:reduce){body.leg #legbg .glow,.leg .candle .fl{animation:none}}
+@media (prefers-reduced-motion:reduce){.leg .pops.fresh .ppt{animation:none}body.leg #legbg .glow,.leg .candle .fl{animation:none}}
