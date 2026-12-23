@@ -251,13 +251,14 @@ details>summary{cursor:pointer}
 @media (min-width:760px){#app{padding-top:22px}.panel{padding:18px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
-<link rel="stylesheet" href="legacy.css?v=2026-12-23c">
+<link rel="stylesheet" href="legacy.css?v=2026-12-23d">
 </head>
 <body>
 <div class="toasts" id="toasts"></div>
 <div id="legbg" aria-hidden="true"><i class="felt"></i><i class="glow"></i></div>
 <div id="app"></div>
 <div id="legfly" aria-hidden="true"></div>
+<div id="legnews" role="status"></div>
 <div id="legtip" role="tooltip" hidden></div>
 <dialog id="legbook"><nav><button data-l="book" data-tab="rules">Rules</button><button data-l="book" data-tab="deck">Deck</button><button data-l="book" data-tab="history">History</button><button class="ghost" data-l="shut">Close</button></nav><div id="legbookBody"></div></dialog>
 <div id="toast" role="alert"></div>
@@ -269,7 +270,7 @@ details>summary{cursor:pointer}
 <div id="trivia" hidden></div>
 <button id="snapbtn" hidden>SNAP!<small>+2</small></button>
 <dialog id="rules"><div id="rulesBody"></div><p style="text-align:right;margin-top:12px"><button onclick="document.getElementById('rules').close()">Close</button></p></dialog>
-<script src="legacy.js?v=2026-12-23c"></script>
+<script src="legacy.js?v=2026-12-23d"></script>
 <script>
 'use strict';
 const MODES = {
@@ -599,7 +600,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-23c';
+const CLIENT_V = '2026-12-23d';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -610,7 +611,7 @@ function updateFx() {
   if (!S || !S.game) { fxSeen = -1; return; }
   const list = S.game.fx || [], max = list.reduce((a, x) => Math.max(a, x.id), 0);
   if (fxSeen < 0) { fxSeen = max; return; }
-  for (const f of list) if (f.id > fxSeen) fxQueue.push(f);
+  for (const f of list) if (f.id > fxSeen) { if (f.icon === 'news') { if (S.game.legacy) legNews(f); } else fxQueue.push(f); }
   fxSeen = Math.max(fxSeen, max);
   if (!fxBusy) nextFx();
 }

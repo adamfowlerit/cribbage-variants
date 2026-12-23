@@ -5,7 +5,7 @@
 @font-face{font-family:Alegreya;font-weight:700;font-display:swap;src:url(fonts/alegreya-latin-700-normal.woff2) format('woff2')}
 @font-face{font-family:Alegreya;font-weight:800;font-display:swap;src:url(fonts/alegreya-latin-800-normal.woff2) format('woff2')}
 @font-face{font-family:'Fell SC';font-weight:400;font-display:swap;src:url(fonts/im-fell-english-sc-latin-400-normal.woff2) format('woff2');unicode-range:U+20-2F,U+3A-FF,U+2013-2019}
-#legbg,#legfly,#legtip{display:none}
+#legbg,#legfly,#legtip,#legnews{display:none}
 .legdoor{display:flex;flex-wrap:wrap;gap:14px;align-items:center;border-color:#c79a4b;background:linear-gradient(120deg,#3a2313,#21130a)}
 .legdoor h2{border:0;margin:0;padding:0;font-size:1.35rem}.legdoor .grow{flex:1 1 260px}
 
@@ -116,7 +116,7 @@ body.leg #app .narrow{max-width:34rem;margin:18vh auto 0;padding:0 24px;font-siz
 .leg .cn{display:inline-grid;place-items:center;width:1.15em;height:1.15em;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fff0bd,#dcae55 45%,#8f6420);box-shadow:inset 0 0 0 .09em #7d561c,inset 0 0 0 .18em rgba(255,235,180,.55),0 .1em .22em rgba(0,0,0,.55);font-style:normal}
 .leg .cn.flying{position:fixed;font-size:1.3em}
 .leg .floatpt{position:fixed;font-size:2.2em;font-weight:800;color:#ffe9ae;text-shadow:0 .06em .3em #000,0 0 .5em rgba(255,160,40,.8)}
-.leg .fan{position:absolute;left:50%;bottom:-.95em;transform:translateX(-50%);display:flex;padding-left:.6em}
+.leg .fan{position:absolute;left:50%;bottom:-1.25em;transform:translateX(-50%);display:flex;padding-left:.6em}
 .leg .fan i{width:1.1em;height:1.55em;margin-left:-.6em;border-radius:.16em;border:1px solid #e8d2a0;background:repeating-linear-gradient(45deg,#7d1d2b 0 .14em,#611420 .14em .28em);box-shadow:-.1em 0 .25em rgba(0,0,0,.5)}
 
 .leg .stage:has(.showing,.ask){overflow:auto}
@@ -188,12 +188,31 @@ body.leg #app .narrow{max-width:34rem;margin:18vh auto 0;padding:0 24px;font-siz
 .leg .sealed{font-size:1.5em;color:#fff0cb;background:var(--wax);border-radius:.4em;padding:.4em 1.4em}
 
 /* choices made while your hand is still on the table have less height to work with */
-.leg .tbl:not(.bare) .ask{gap:.45em}.leg .tbl:not(.bare) .offer .card.mid1{--cs:.6em}.leg .tbl:not(.bare) .offer .cards,.leg .tbl:not(.bare) .offer .big{min-height:4.7em}.leg .tbl:not(.bare) .offer .big .su{width:3.2em;height:3.2em}.leg #app .tbl:not(.bare) .slip.offer{flex-basis:17em;padding:.6em .8em .55em;gap:.25em}.leg .tbl:not(.bare) .ask h2{font-size:1.7em}
+.leg .tbl:not(.bare) .ask{gap:.45em}.leg .tbl:not(.bare) .offer .card.mid1{--cs:.5em}.leg .tbl:not(.bare) .offer .cards,.leg .tbl:not(.bare) .offer .big{min-height:3.7em}.leg .tbl:not(.bare) .offer .big .su{width:3.2em;height:3.2em}.leg #app .tbl:not(.bare) .slip.offer{flex-basis:17em;padding:.6em .8em .55em;gap:.25em}.leg .tbl:not(.bare) .ask h2{font-size:1.7em}
 .leg .hush .pins{display:flex;gap:.8em;justify-content:center;align-items:stretch}.leg .hush .pins .pin{margin:.8em 0 0;flex:0 1 19em}
 
 /* the shop */
 .leg .offer .bt{font:800 3em/1 Alegreya,serif}.leg .offer .big svg:not(.su){width:4.8em}.leg .offer.got{filter:saturate(.7) brightness(.82)}.leg .offer.got em.dear{background:#2c6b4a}
 .leg .tbl:not(.bare) .shop .slip.offer{padding:.8em .7em!important}
+
+/* talents */
+.leg .mycol{display:grid;gap:.5em;align-content:end}
+.leg .tals{display:grid;grid-template-columns:1fr 1fr;gap:.32em}
+.leg .tl{display:flex;justify-content:space-between;align-items:center;gap:.3em;min-height:1.75em;padding:.1em .55em;border-radius:.35em;font-size:.88em;line-height:1.1;color:#2b1c0f;background:linear-gradient(170deg,#e9d8b2,#cdb585);border:1px solid #8a6528;transition:box-shadow .2s}
+.leg .tl b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leg .tl i{font-style:normal;font-weight:800;color:#7a1d15}
+.leg .tl.lit{background:linear-gradient(170deg,#fff0bf,#f0c867);box-shadow:0 0 0 .12em var(--lit),0 0 1.1em rgba(255,180,70,.75)}
+.leg .tl.none{background:rgba(10,24,16,.35);border-style:dashed;border-color:rgba(226,189,116,.4);color:var(--dim);justify-content:center}
+.leg .rt{font-size:.82em;color:var(--brass2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leg .big.tal{gap:.25em;color:#7a4a1c}.leg .big.tal .ta{font:800 2.1em/1 Alegreya,serif;letter-spacing:.02em}.leg .big.tal .ta.gl{font-family:Georgia,'Segoe UI Symbol',serif;color:#8e2a22}.leg .big.tal .su{width:2.3em!important;height:2.3em!important}.leg .big.tal .card{--cs:.6em}.leg .big.tal .cn{width:2.6em;height:2.6em;margin-left:-.8em}
+.leg .offer .cards.n3 .card+.card,.leg .offer .cards.n2 .card+.card{margin-left:-2.6em}
+.leg .xt{color:var(--lit)}
+.leg .note1{background:var(--wax);color:#fff0cb;padding:.4em 1.2em;border-radius:.4em}
+body.leg #legnews{display:grid;gap:.6em;position:fixed;left:.7em;bottom:.9em;width:13.6em;z-index:20;font-size:var(--fs)}
+.leg .nw{color:var(--pink);background:linear-gradient(168deg,#f8edd0,#e2cd9c);border-left:.32em solid var(--wax);border-radius:.3em;padding:.5em .8em .6em;box-shadow:0 .5em 1.6em rgba(0,0,0,.6);line-height:1.25;cursor:pointer;animation:nwin .4s cubic-bezier(.2,1.2,.4,1)}
+.leg .nw b{font-size:1.08em}.leg .nw p{font-size:.94em;padding-top:.15em}
+.leg .nw.out{opacity:0;transform:translateX(-2em);transition:.35s}
+@keyframes nwin{from{transform:translateX(-110%)}}
 
 /* points rail */
 .leg .rail{border-radius:.6em;padding:.18em .5em;background:linear-gradient(180deg,#7d5029,#5a3617 60%,#472a11);box-shadow:inset 0 .1em 0 rgba(255,220,160,.35),0 .25em .8em rgba(0,0,0,.5)}
@@ -261,7 +280,7 @@ body.leg #app .narrow{max-width:34rem;margin:18vh auto 0;padding:0 24px;font-siz
 
 /* the show */
 .leg .cnotes{font-size:.92em;max-width:56em}
-.leg .showing{display:grid;gap:.75em;justify-items:center;width:100%}
+.leg .showing{display:grid;grid-template-columns:minmax(0,1fr);gap:.75em;justify-items:center;width:100%}
 .leg .shows{display:flex;gap:.7em;justify-content:center;width:100%;align-items:stretch}
 .leg .res{flex:0 1 15em;min-width:0;background:linear-gradient(180deg,rgba(38,22,11,.9),rgba(24,13,6,.86));border-radius:.6em;border:1px solid rgba(226,189,116,.3);box-shadow:inset 0 .2em 0 var(--oc);padding:.55em .55em .6em}
 .leg .res.st{flex:0 0 5.6em;--oc:#ecd092}
@@ -273,7 +292,7 @@ body.leg #app .narrow{max-width:34rem;margin:18vh auto 0;padding:0 24px;font-siz
 .leg .res{display:flex;flex-direction:column}.leg .res>p{flex:1}
 .leg .res.act{border-color:var(--lit);box-shadow:inset 0 .2em 0 var(--oc),0 0 2em rgba(255,170,60,.5)}
 .leg .tot1{display:flex;justify-content:space-between;align-items:center;margin-top:.45em;padding:.3em .25em 0;border-top:1px solid rgba(226,189,116,.25);color:var(--dim);font-size:.92em}
-.leg .tot1{align-items:baseline;gap:.4em;white-space:nowrap}.leg .tot1 strong{font-size:1.3em;color:#ffe6ab}.leg .tot1 .pts b{display:inline-block;font-size:1.1em;color:inherit}
+.leg .tot1{align-items:baseline;gap:.3em;white-space:nowrap;padding-left:0;padding-right:0}.leg .tot1 strong{font-size:1.2em;color:#ffe6ab}.leg .tot1 .pts b{display:inline-block;font-size:1.1em;color:inherit}
 .leg .rh .su.in{color:var(--oc);margin-right:.3em}
 .leg .victory{display:grid;gap:.4em;justify-items:center}.leg .victory h1{font-size:3.2em;line-height:1.05;color:#ffe6ab;text-shadow:0 0 .5em rgba(255,150,40,.5),0 .06em .1em #000}
 .leg .nexth button{font-size:1.15em}.leg .nexth .sub{color:#d9c79d}
@@ -349,3 +368,10 @@ body.leg #legtip:not([hidden]){display:block;position:fixed;z-index:60;max-width
 .leg #toast{font-size:16px}
 .leg .snd{top:.45rem;right:.7rem;bottom:auto}.leg .snd>button{background:rgba(20,10,4,.42);border-color:rgba(226,189,116,.45);width:2.2em;height:2.2em}.leg .snd .pop{top:2.8em;bottom:auto;background:#2a190d;border-color:rgba(226,189,116,.45)}
 @media (prefers-reduced-motion:reduce){.leg .pops.fresh .ppt{animation:none}body.leg #legbg .glow,.leg .candle .fl{animation:none}}
+
+/* A draft under four players' results: keep it all on one screen */
+.leg .showing .ask.draft{grid-template-columns:auto auto;justify-content:center;align-items:center;column-gap:1.6em}
+.leg .showing .ask.draft>h2,.leg .showing .ask.draft>.slips{grid-column:1/-1}
+.leg .showing .ask.draft>.order:nth-last-child(2){grid-column:1/-1}
+.leg .showing .ask.draft .offer .big{min-height:3.9em}
+.leg .showing .ask.draft .offer .card.mid1,.leg .showing .ask.draft .offer .big .card{--cs:.48em}

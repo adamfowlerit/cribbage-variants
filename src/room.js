@@ -22,7 +22,15 @@ function cleanName(n) {
 
 // Returns an error string for the sender, or null.
 const GAME_ACTIONS = ['vote', 'draw', 'gift', 'discard', 'pick', 'play', 'pass', 'go', 'gamble', 'cut', 'rps', 'snap', 'bid', 'draft', 'wheel'];
+// Competitive campaigns from before talents cannot carry on under the new rules, so they end here.
+export function migrate(room) {
+  const oldGame = room.game && room.game.leg && room.game.leg.kind === 'comp' && !room.game.leg.talents, c = room.camp;
+  if (!oldGame && !(c && c.kind === 'comp' && !c.done && c.carry && !c.carry.talents)) return;
+  if (oldGame) room.game = null;
+  room.camp = null; room.note = 'Legacy has been rebuilt around talents, so the campaign saved at this table has ended.';
+}
 export function handle(room, pid, msg, connected) {
+  migrate(room);
   useGame(room.game);
   const err = handleInner(room, pid, msg, connected);
   campRecord(room);
@@ -81,6 +89,7 @@ function handleInner(room, pid, msg, connected) {
       if (!isHost || g) return 'Only the host can start the game.';
       if (room.seats.length < 2) return 'You need at least 2 seats. Add a bot or invite a player.';
       room.cfg = cleanCfg(room.cfg);
+      room.note = null;
       if (room.cfg.legacy.kind !== 'off') {
         // A Legacy game is one game of a saved campaign. The table code is the campaign code.
         const n = room.seats.length;
@@ -110,7 +119,7 @@ function handleInner(room, pid, msg, connected) {
       if ('redraw' in msg) return applyRedraw(g, i, msg.redraw);
       if ('buy' in msg || 'shopDone' in msg) return applyShop(g, i, msg);
       if ('starter' in msg) return applyStarter(g, i, !!msg.starter);
-      return applyLegacy(g, i, msg.idx);
+      return applyLegacy(g, i, msg.idx, false, msg.drop);
     case 'buy':
       if (!g || i < 0) return 'You are not in this game.';
       return applyBuy(g, i, msg.key);
@@ -187,7 +196,7 @@ function handleInner(room, pid, msg, connected) {
 // Advance things that do not need a human: next hand once everyone is ready.
 // Bumped with every release. The page carries the same value and offers a reload when the two differ,
 // so a tab left open never runs old screens against new rules.
-export const VERSION = '2026-12-23c';
+export const VERSION = '2026-12-23d';
 const CAMP_GAMES = 5;
 const campActive = (room) => !!(room.camp && !room.camp.done);
 const campStarted = (room) => campActive(room) && room.camp.played > 0;
@@ -301,7 +310,7 @@ export function stateFor(room, pid, connected, now) {
   return {
     t: 'state', you: pid, code: room.code, host: hostId(room, connected), cfg: room.cfg,
     seats: room.seats.map((x) => ({ name: x.name, bot: x.bot, you: x.id === pid, on: x.bot || connected.includes(x.id) })),
-    v: VERSION,
+    v: VERSION, note: room.note || null,
     game: room.game ? viewFor(room.game, i) : null,
     camp: room.camp ? { kind: room.camp.kind, n: room.camp.n, games: room.camp.games, played: room.camp.played, wins: room.camp.wins, points: room.camp.points, teamWins: room.camp.teamWins, results: room.camp.results, epi: room.camp.epi || null, done: room.camp.done, champs: room.camp.champs } : null,
     clockMs: room.clock && now ? Math.max(0, room.clock.due - now) : null,
