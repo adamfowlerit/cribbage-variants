@@ -180,14 +180,14 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
 }
 { // the draft: one shared row, mission first then last place, taken items are gone, recruit or boost by owner
   const g = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD', 'AC 2C 3C 9C'], { H: 0, S: 1, C: 2 }, { H: 1, S: 1, C: 1 }); g.handNo = 1; g.starter = 'KD';
-  g.players[0].score = 40; g.players[1].score = 10; g.players[2].score = 25; g.leg.done = { 0: true }; showOf(g, [9, 4, 6]); legacyAfter(g);
+  g.players[0].score = 40; g.players[1].score = 10; g.players[2].score = 25; g.leg.done = { 0: true }; g.players.forEach((p) => { p.coins = 9; }); showOf(g, [9, 4, 6]); legacyAfter(g);
   const D = g.leg.draft; assert.equal(D.row.length, 4, 'one more than the players'); assert.deepEqual(D.order, [0, 1, 2], 'mission first, then lowest score'); assert.deepEqual(legPending(g), [0]);
   assert.match(applyLegacy(g, 1, 0), /not your pick/);
   const v = viewFor(g, 0).legacy.draft; assert.equal(v.row.length, 4); assert.equal(v.turn, 0); assert.ok(v.row.every((o) => o.title && o.desc));
   const ci = D.row.findIndex((o) => o.k === 'card'); const card = D.row[ci].card, mine = g.leg.suitOwner[card[1]] === 0;
-  assert.equal(applyLegacy(g, 0, ci), null); assert.ok(mine ? g.leg.boost[card] === 1 : g.leg.conv[card] === 'H'); assert.deepEqual(legPending(g), [1]);
+  assert.equal(applyLegacy(g, 0, ci), null); assert.equal(g.players[0].coins, 9 - 4, 'with three players an item costs 4'); assert.ok(mine ? g.leg.boost[card] === 1 : g.leg.conv[card] === 'H'); assert.deepEqual(legPending(g), [1]);
   assert.match(applyLegacy(g, 1, ci), /taken/); const pi = D.row.findIndex((o) => o.k === 'purse');
-  if (pi >= 0) { const c = g.players[1].coins; assert.equal(applyLegacy(g, 1, pi), null); assert.equal(g.players[1].coins, c + 3); } else applyLegacy(g, 1, D.row.findIndex((o) => o.by === null));
+  if (pi >= 0) { const c = g.players[1].coins; assert.equal(applyLegacy(g, 1, pi), null); assert.deepEqual(g.players.map((p) => p.coins), [3, c + 5, 6], 'the purse takes 3 from each other player, less 1 blocked by Guardians'); } else applyLegacy(g, 1, D.row.findIndex((o) => o.by === null));
   assert.deepEqual(legPending(g), [2]); assert.ok(!g.fx.some((f) => f.title === 'Permanent changes')); applyLegacy(g, 2, D.row.findIndex((o) => o.by === null && (o.k !== 'train')));
   assert.deepEqual(legPending(g), []); assert.equal(g.fx.filter((f) => f.title === 'Permanent changes').length, 1); assert.equal(D.row.filter((o) => o.by === null).length, 1, 'one item is left over');
 }
@@ -377,7 +377,7 @@ console.log('boxes opened per campaign:', (opened / camps).toFixed(1), 'of 5');
   const s3 = mk('comp', ['5H 6D', '2S 4S']); useGame(s3); assert.equal(rankOf('6D'), 6, 'flips belong to one game');
   useGame(g); nextHandFresh(g); assert.deepEqual(L.face, {}, 'every card starts the next hand on its own value'); assert.equal(L.alt[c], alt);
   // the draft item writes the value permanently, and it carries over
-  const d = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD']); d.handNo = 1; d.starter = 'KS'; showOf(d, [9, 4]); legacyAfter(d); d.leg.draft.row = [{ k: 'twoface', card: '7C', rank: '3', by: null }, { k: 'purse', n: 3, by: null }, { k: 'purse', n: 3, by: null }];
+  const d = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD']); d.handNo = 1; d.starter = 'KS'; d.players.forEach((p) => { p.coins = 5; }); showOf(d, [9, 4]); legacyAfter(d); d.leg.draft.row = [{ k: 'twoface', card: '7C', rank: '3', by: null }, { k: 'purse', n: 3, by: null }, { k: 'purse', n: 3, by: null }];
   const it = viewFor(d, d.leg.draft.order[0]).legacy.draft.row[0]; assert.match(it.title, /Write 3 on the 7♣/); assert.equal(applyLegacy(d, d.leg.draft.order[0], 0), null); assert.equal(d.leg.alt['7C'], '3'); assert.equal(legCarry(d).alt['7C'], '3');
 }
 { // signature cards are always fives, become yours when chosen, and are never wild
@@ -447,4 +447,12 @@ console.log('legacy ok:', done, 'fuzz games; co-op bot wins', coopWins, 'of 60')
   for (const n of [3, 4]) { const f = at(n).fx.find((x) => /Suit powers/.test(x.title)); assert.ok(f); for (let i = 0; i < n; i++) assert.match(f.text, new RegExp(`B${i} has the \\w+ [♠♥♦♣]: `)); }
   const g = at(2); assert.equal(viewFor(g, 0).legacy.pick.type, 'power'); applyLegacy(g, 0, 0); applyLegacy(g, 1, 0);
   const f = g.fx.find((x) => x.title === 'Permanent changes'); assert.match(f.text, /B0 has the/); assert.match(f.text, /B1 has the/);
+}
+
+{ // draft prices: no coins means the purse or a pass, and Guardians can block part of the purse
+  const g = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD'], null, { H: 2, S: 1 }); g.handNo = 1; g.starter = 'KD'; g.players[0].coins = 5; g.players[1].coins = 1; g.players[0].score = 40; g.players[1].score = 10; showOf(g, [9, 4]); legacyAfter(g);
+  assert.deepEqual(legPending(g), [1]); g.leg.draft.row = [{ k: 'purse', n: 3, by: null }, { k: 'twoface', card: '7C', rank: '3', by: null }, { k: 'card', card: '9C', by: null }]; g.leg.shield = {};
+  assert.match(applyLegacy(g, 1, 1), /costs 3 coins/); assert.equal(viewFor(g, 1).legacy.draft.row[1].can, false); assert.equal(viewFor(g, 1).legacy.draft.row[0].cost, 0);
+  assert.equal(applyLegacy(g, 1, 0), null); assert.deepEqual(g.players.map((p) => p.coins), [4, 2], 'level 2 Guardians block 2 of the 3');
+  assert.equal(applyLegacy(g, 0, -1), null); assert.deepEqual(legPending(g), []); assert.equal(g.players[0].coins, 4, 'passing costs nothing');
 }

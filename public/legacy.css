@@ -177,6 +177,7 @@ body.leg #app .narrow{max-width:34rem;margin:18vh auto 0;padding:0 24px;font-siz
 .leg .offer>b{font-size:1.16em;line-height:1.1}
 .leg .offer .ds{font-size:.94em;line-height:1.2;flex:1}
 .leg .offer em{font-style:normal;font-weight:700;color:#fff0cb;background:var(--wax);border-radius:1em;padding:.14em .9em;font-size:.93em}
+.leg .offer em .cn{width:.95em;height:.95em;margin:0 .22em 0 .1em;vertical-align:-.12em}.leg .offer em.dear{background:#8a7a5c}
 .leg .offer.off{opacity:.88}.leg .offer.taken{filter:brightness(.62) saturate(.6)}.leg .offer.taken em{filter:brightness(1.4)}.leg .offer.taken em{background:var(--oc);color:#1b1007}
 .leg .k-rule,.leg .k-burden{justify-content:center}
 .leg .order span{opacity:.75;padding:.1em .3em}.leg .order .on{opacity:1;color:var(--lit);font-weight:700}.leg .ar{font-style:normal;color:var(--dim);margin:0 .2em}

@@ -251,7 +251,7 @@ details>summary{cursor:pointer}
 @media (min-width:760px){#app{padding-top:22px}.panel{padding:18px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
-<link rel="stylesheet" href="legacy.css?v=2026-12-23a">
+<link rel="stylesheet" href="legacy.css?v=2026-12-23b">
 </head>
 <body>
 <div class="toasts" id="toasts"></div>
@@ -269,7 +269,7 @@ details>summary{cursor:pointer}
 <div id="trivia" hidden></div>
 <button id="snapbtn" hidden>SNAP!<small>+2</small></button>
 <dialog id="rules"><div id="rulesBody"></div><p style="text-align:right;margin-top:12px"><button onclick="document.getElementById('rules').close()">Close</button></p></dialog>
-<script src="legacy.js?v=2026-12-23a"></script>
+<script src="legacy.js?v=2026-12-23b"></script>
 <script>
 'use strict';
 const MODES = {
@@ -599,7 +599,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-23a';
+const CLIENT_V = '2026-12-23b';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}

@@ -187,7 +187,7 @@ function legOffer(o, on, taken, name) {
   const verb = { recruit: 'Recruit', boost: 'Boost', tear: 'Tear up', wild: 'Turn wild', train: 'Train', twoface: 'Write on it', purse: 'Take the coins', ab: 'Choose', rule: 'Make it the rule', burden: 'Give this burden', power: 'Choose' }[o.k] || 'Take';
   const body = `${art}<b>${legSay(name)}</b><span class="ds">${legSay(o.desc || '')}</span>`;
   if (taken !== undefined) return legSlip('offer taken', `${body}<em style="--oc:${PCOL[taken]}">Taken by ${legName(taken)}</em>`);
-  return on ? legSlip(`offer k-${o.k}`, `${body}<em>${verb}</em>`, `data-a="legacy" data-i="${o.i}"`) : legSlip(`offer off k-${o.k}`, body);
+  return on ? legSlip(`offer k-${o.k}`, `${body}<em>${verb}${o.cost ? ` <i class="cn"></i>${o.cost}` : ''}</em>`, `data-a="legacy" data-i="${o.i}"`) : legSlip(`offer off k-${o.k}`, `${body}${o.cost ? `<em class="dear"><i class="cn"></i>${o.cost}</em>` : ''}`);
 }
 function legPick(g) {
   const P = g.legacy.pick, NM = { boost: 'Boost this card', recruit: 'Recruit this card', tear: 'Tear this card up' };
@@ -195,7 +195,7 @@ function legPick(g) {
 }
 function legDraft(g) {
   const D = g.legacy.draft, mine = D.turn === g.me && g.me >= 0;
-  return `<div class="ask draft"><h2>${D.turn < 0 ? 'The draft is finished' : mine ? 'The draft: your pick' : `The draft: ${legName(D.turn)} is choosing`}</h2><p class="say order">${D.order.map((i, k) => `<span class="${i === D.turn ? 'on' : ''}">${legDot(i)}${legName(i)}</span>`).join('<i class="ar">›</i>')}</p><div class="slips">${D.row.map((o) => legOffer(o, mine && o.can && o.by === null, o.by === null ? undefined : o.by, o.title)).join('')}</div></div>`;
+  return `<div class="ask draft"><h2>${D.turn < 0 ? 'The draft is finished' : mine ? 'The draft: your pick' : `The draft: ${legName(D.turn)} is choosing`}</h2><p class="say order">${D.order.map((i, k) => `<span class="${i === D.turn ? 'on' : ''}">${legDot(i)}${legName(i)}</span>`).join('<i class="ar">›</i>')}</p>${mine ? `<div class="acts"><span class="say">You have ${g.legacy.coins[g.me]} coin${g.legacy.coins[g.me] === 1 ? '' : 's'}.</span><button class="ghost" data-a="legacy" data-i="-1">Pass</button></div>` : ''}<div class="slips">${D.row.map((o) => legOffer(o, mine && o.can && o.by === null, o.by === null ? undefined : o.by, o.title)).join('')}</div></div>`;
 }
 function legAuction(g) {
   const L = g.legacy, A = L.auc, me = g.me;
