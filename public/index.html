@@ -251,7 +251,7 @@ details>summary{cursor:pointer}
 @media (min-width:760px){#app{padding-top:22px}.panel{padding:18px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
-<link rel="stylesheet" href="legacy.css?v=2026-12-23b">
+<link rel="stylesheet" href="legacy.css?v=2026-12-23c">
 </head>
 <body>
 <div class="toasts" id="toasts"></div>
@@ -269,7 +269,7 @@ details>summary{cursor:pointer}
 <div id="trivia" hidden></div>
 <button id="snapbtn" hidden>SNAP!<small>+2</small></button>
 <dialog id="rules"><div id="rulesBody"></div><p style="text-align:right;margin-top:12px"><button onclick="document.getElementById('rules').close()">Close</button></p></dialog>
-<script src="legacy.js?v=2026-12-23b"></script>
+<script src="legacy.js?v=2026-12-23c"></script>
 <script>
 'use strict';
 const MODES = {
@@ -599,7 +599,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-23b';
+const CLIENT_V = '2026-12-23c';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -620,7 +620,7 @@ function nextFx() {
   if (!f) return;
   fxBusy = true;
   const ic = $('fxIcon'); ic.className = ''; if (LEGUI && LEGART[f.icon]) ic.innerHTML = LEGART[f.icon]; else ic.textContent = FX_ICON[f.icon] || '';
-  $('fxTitle').textContent = f.title; $('fxText').textContent = f.text;
+  $('fx').dataset.icon = f.icon; $('fxTitle').textContent = f.title; $('fxText').textContent = f.text;
   $('fx').hidden = false; void ic.offsetWidth; ic.className = f.icon;
   const big = f.icon === 'legacy' || f.icon === 'box';
   if (big) $('fxText').innerHTML = f.text.split('\n').filter((x) => x.trim()).map((x) => `<div class="rline">${esc(x)}</div>`).join('');
@@ -1048,6 +1048,8 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'aucsel') { const c = el.dataset.c; aucSel = aucSel.includes(c) ? aucSel.filter((x) => x !== c) : aucSel.concat([c]); render(); }
   else if (a === 'aucgo') { send({ t: 'legacy', redraw: aucSel }); aucSel = []; }
   else if (a === 'sryes') send({ t: 'legacy', starter: true });
+  else if (a === 'shopbuy') send({ t: 'legacy', buy: +el.dataset.i });
+  else if (a === 'shopdone') send({ t: 'legacy', shopDone: true });
   else if (a === 'srno') send({ t: 'legacy', starter: false });
   else if (a === 'campreset') { if (confirm('Abandon this campaign? The deck, suits, rules and history are lost permanently.')) send({ t: 'campReset' }); }
   else if (a === 'token') send({ t: 'token', kind: el.dataset.k });

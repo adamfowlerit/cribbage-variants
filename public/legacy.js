@@ -108,6 +108,7 @@ function legPlate(g, i) {
     i === g.dealer && '<span class="chip gold" title="Dealer: the crib is theirs">Dealer</span>',
     L.leader === i && '<span class="chip gold" title="Leads the campaign. Beat their hand at the show for 2.">Bounty</span>',
     L.burden && L.burden.p === i && `<span class="chip wax" title="${esc(L.burden.name + ': ' + L.burden.desc)}">${esc(L.burden.name)}</span>`,
+    ...((L.perks || {})[i] || []).map((x) => `<span class="chip" title="${esc(x.desc)}">${esc(x.name)}</span>`),
     L.reset && owned > 0 && `<span class="chip">${owned} card${owned === 1 ? '' : 's'}</span>`,
     g.peg && g.phase === 'peg' && g.peg.bomb === i && '<span class="chip wax">Bomb</span>', g.hot === i && '<span class="chip wax">Hot seat</span>',
     p.role && `<span class="chip">${esc(p.role)}</span>`,
@@ -117,7 +118,7 @@ function legPlate(g, i) {
     <div class="med m${suits.length}" title="${suits.length ? `${i === me ? 'Your' : esc(p.name) + "'s"} suit${suits.length > 1 ? 's' : ''}` : esc(p.name)}">${med}</div>
     <div class="who1"><b class="nm">${esc(p.name)}</b><div class="chips">${chips}</div>${pw.map((x) => `<div class="pw" title="${esc(x.desc)}">${esc(x.name)} ${legPips(x.lvl, L.maxLvl)}</div>`).join('')}</div>
     <div class="pts" title="Points"><b data-fl="s${i}">${p.score}</b><span>point${p.score === 1 ? '' : 's'}</span></div>
-    ${L.coins ? `<div class="purse" data-coin="${i}" title="Coins: earned in pegging, spent on the auction and the starter. Left over, they only break ties."><i class="cn"></i><b data-fl="s_c${i}">${L.coins[i]}</b></div>` : ''}
+    ${L.coins ? `<div class="purse" data-coin="${i}" title="Coins: earned in pegging, spent on the auction, the draft and the starter, then in the shop between games."><i class="cn"></i><b data-fl="s_c${i}">${L.coins[i]}</b></div>` : ''}
     ${i !== me && p.cards && !g.over && g.phase !== 'show' ? `<div class="fan" title="${p.cards} card${p.cards === 1 ? '' : 's'} in hand">${'<i></i>'.repeat(p.cards)}</div>` : ''}</div>`;
 }
 // The scoring board's track, cut into the table edge: one lane a player, a front and a back peg.
@@ -161,6 +162,7 @@ function legStage(g) {
   const L = g.legacy, me = g.me;
   if (g.phase === 'show' || g.over) return legShow(g);
   if (L.pick) return legPick(g);
+  if (L.shop) return legShopHtml(g);
   if (L.auc) return legAuction(g);
   if (L.sr) return legDealers(g);
   if (g.wheelAsk || g.gamble) { const a = g.wheelAsk || g.gamble; return `<div class="ask"><h2>Your hand is worth ${a.total}</h2><div class="cards">${a.cards.map((c) => lc(c)).join('')}<span class="gap1"></span>${lc(a.starter)}</div><p class="say">${legPartsTxt(a.parts)}</p></div>`; }
@@ -197,6 +199,18 @@ function legDraft(g) {
   const D = g.legacy.draft, mine = D.turn === g.me && g.me >= 0;
   return `<div class="ask draft"><h2>${D.turn < 0 ? 'The draft is finished' : mine ? 'The draft: your pick' : `The draft: ${legName(D.turn)} is choosing`}</h2><p class="say order">${D.order.map((i, k) => `<span class="${i === D.turn ? 'on' : ''}">${legDot(i)}${legName(i)}</span>`).join('<i class="ar">›</i>')}</p>${mine ? `<div class="acts"><span class="say">You have ${g.legacy.coins[g.me]} coin${g.legacy.coins[g.me] === 1 ? '' : 's'}.</span><button class="ghost" data-a="legacy" data-i="-1">Pass</button></div>` : ''}<div class="slips">${D.row.map((o) => legOffer(o, mine && o.can && o.by === null, o.by === null ? undefined : o.by, o.title)).join('')}</div></div>`;
 }
+// The shop between games: buy as much as you can afford, then leave.
+function legShopHtml(g) {
+  const L = g.legacy, H = L.shop, c = g.me >= 0 ? L.coins[g.me] : 0;
+  if (H.done) return `<div class="ask"><h2>The shop</h2><p class="say">Waiting for ${esc(H.waiting.join(' and '))} to finish shopping.</p></div>`;
+  const pic = (o) => (o.card ? `<span class="cards">${lc(o.card, 'mid1')}</span>` : `<span class="big">${o.k === 'train' ? legSuit((L.suits[g.me] || ['S'])[0]) : o.k === 'star' ? '<i class="bt">★</i>' : o.k === 'start' ? '<i class="bt">+3</i>' : LEGSHOPART[o.k] || ''}</span>`);
+  return `<div class="ask shop"><h2>The shop</h2><p class="say">Spend the coins you won last game. Anything you keep comes with you.</p><div class="acts"><span class="say">You have <b>${c}</b> coin${c === 1 ? '' : 's'}.</span><button data-a="shopdone">Leave the shop</button></div><div class="slips">${H.items.map((o) => { const body = `${pic(o)}<b>${legSay(o.title)}</b><span class="ds">${legSay(o.desc)}</span>`; return o.no ? legSlip(`offer ${o.got ? 'got' : 'off'}`, `${body}<em class="dear" title="${esc(o.no)}">${o.got ? 'Bought' : `<i class="cn"></i>${o.cost}`}</em>`) : legSlip('offer', `${body}<em>Buy <i class="cn"></i>${o.cost}</em>`, `data-a="shopbuy" data-i="${o.i}"`); }).join('')}</div></div>`;
+}
+const LEGSHOPART = {
+  toll: '<svg viewBox="0 0 60 50" aria-hidden="true"><path d="M8 48V14h8v34M12 20l44 6v6L12 26z" fill="#7a4a1c"/><circle cx="12" cy="9" r="6" fill="#c99c4c"/><path d="M26 22l6 1v6l-6-1zM40 24l6 1v6l-6-1z" fill="#f4e7c8"/></svg>',
+  front: '<svg viewBox="0 0 60 50" aria-hidden="true"><path d="M10 46V22h12v24M24 46V8h13v38M39 46V30h12v16" fill="#7a4a1c"/><path d="M28 5l2.5-4L33 5z" fill="#c99c4c"/></svg>',
+  guard: '<svg viewBox="0 0 60 50" aria-hidden="true"><rect x="8" y="8" width="44" height="34" rx="4" fill="#7a4a1c"/><rect x="13" y="13" width="34" height="24" rx="2" fill="none" stroke="#c99c4c" stroke-width="2.5"/><circle cx="30" cy="25" r="7" fill="#c99c4c"/><path d="M30 20v10M25 25h10" stroke="#7a4a1c" stroke-width="2"/><path d="M13 42v5h7v-5M40 42v5h7v-5" fill="#7a4a1c"/></svg>',
+};
 function legAuction(g) {
   const L = g.legacy, A = L.auc, me = g.me;
   if (A.stage === 'bid') {
@@ -241,6 +255,7 @@ function legShow(g) {
 function legSeat(g) {
   const L = g.legacy, me = g.me;
   if (g.phase === 'show' || g.over) return g.show ? '' : `<div class="seat0 short">${legPlate(g, me)}</div>`;
+  if (L.shop && !L.pick) return `<div class="seat0 short">${legPlate(g, me)}</div>`; // the new hand waits until you leave the shop
   let [prompt, action] = phasePrompt(g), cards = handCards(g);
   if (L.auc && L.auc.stage !== 'bid' && L.auc.winner === me) {
     const key = g.hand.slice().sort().join(); if (key !== aucHand) { aucHand = key; aucSel = []; }
@@ -260,7 +275,7 @@ function legLeft(g) {
   const L = g.legacy, c = L.camp, co = L.kind === 'coop';
   let h = '';
   if (c) h += legHead('Campaign') + (co ? `<p class="ln">Team wins <b>${c.teamWins || 0}</b> of 3 needed.</p>` : `<div class="stand">${g.players.map((p, i) => ({ i, w: c.wins[i], t: c.points[i] })).sort((a, b) => b.w - a.w || b.t - a.t).map((x) => `<div>${legDot(x.i)}<span>${legName(x.i)}</span><span class="pegs" title="${x.w} win${x.w === 1 ? '' : 's'}, ${x.t} points">${'<i></i>'.repeat(x.w) || '<em>no wins</em>'}</span></div>`).join('')}</div>`);
-  if (L.boxes.length) h += legHead('Sealed boxes') + L.boxes.map((b) => `<div class="bx ${b.open ? 'open' : ''}" title="${b.open ? esc(b.desc) : 'What is inside stays secret until it opens.'}">${LEGCHEST(b.open)}<span>${b.open ? `<b>${esc(b.name)}</b> Opened in game ${b.open}.` : `Opens when ${esc(b.cond.charAt(0).toLowerCase() + b.cond.slice(1))}.`}</span></div>`).join('');
+  if (L.boxes.length) h += legHead('Sealed boxes') + L.boxes.map((b) => `<div class="bx ${b.open ? 'open' : ''}" title="${b.open ? esc((b.why ? `Trigger: ${b.why} | ` : '') + b.desc) : 'What is inside stays secret until it opens.'}">${LEGCHEST(b.open)}<span>${b.open ? `<b>${esc(b.name)}</b> Opened in game ${b.open}.` : `Opens when ${esc(b.cond.charAt(0).toLowerCase() + b.cond.slice(1))}.`}</span></div>`).join('');
   const sigs = Object.entries(L.sig);
   if (sigs.length) h += legHead('Signature cards') + sigs.map(([k, v]) => { const o = legCard(k), ow = o && o.owner !== null ? o.owner : null; return `<div class="sg ${v.captured ? 'used' : ''}" title="${esc(cardTip(k))}">${lc(k, 'sm').replace(/title="[^"]*"/, '')}<span><b>${esc(v.name)}</b>${v.ab ? `${esc(v.ab)} <i class="strs">${'★'.repeat(Math.min(3, v.stars))}${'☆'.repeat(Math.max(0, 3 - v.stars))}</i>` : ''}${v.captured ? '<small>Captured</small>' : ''}</span></div>`; }).join('');
   if (L.kind === 'coop' && L.scars.length) h += legHead('Scars') + L.scars.map((o) => { const m = MODS.find((x) => x[0] === o.key) || [0, o.key, '']; return `<p class="ln" title="${esc(m[2])}"><b>${esc(m[1])}</b> since hand ${o.hand}</p>`; }).join('');

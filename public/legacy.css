@@ -191,6 +191,10 @@ body.leg #app .narrow{max-width:34rem;margin:18vh auto 0;padding:0 24px;font-siz
 .leg .tbl:not(.bare) .ask{gap:.45em}.leg .tbl:not(.bare) .offer .card.mid1{--cs:.6em}.leg .tbl:not(.bare) .offer .cards,.leg .tbl:not(.bare) .offer .big{min-height:4.7em}.leg .tbl:not(.bare) .offer .big .su{width:3.2em;height:3.2em}.leg #app .tbl:not(.bare) .slip.offer{flex-basis:17em;padding:.6em .8em .55em;gap:.25em}.leg .tbl:not(.bare) .ask h2{font-size:1.7em}
 .leg .hush .pins{display:flex;gap:.8em;justify-content:center;align-items:stretch}.leg .hush .pins .pin{margin:.8em 0 0;flex:0 1 19em}
 
+/* the shop */
+.leg .offer .bt{font:800 3em/1 Alegreya,serif}.leg .offer .big svg:not(.su){width:4.8em}.leg .offer.got{filter:saturate(.7) brightness(.82)}.leg .offer.got em.dear{background:#2c6b4a}
+.leg .tbl:not(.bare) .shop .slip.offer{padding:.8em .7em!important}
+
 /* points rail */
 .leg .rail{border-radius:.6em;padding:.18em .5em;background:linear-gradient(180deg,#7d5029,#5a3617 60%,#472a11);box-shadow:inset 0 .1em 0 rgba(255,220,160,.35),0 .25em .8em rgba(0,0,0,.5)}
 .leg .rail svg{display:block;width:100%;height:auto;max-height:5em}
@@ -330,6 +334,7 @@ body.leg #legtip:not([hidden]){display:block;position:fixed;z-index:60;max-width
 .leg #fx.reveal #fxTitle{font:400 2.2em/1.1 'Fell SC',Alegreya,serif;color:#6d1a14}
 .leg #fx.reveal #fxText{font-size:1.16em;line-height:1.34;text-align:center;padding:.5em 0 .6em}
 .leg #fx.reveal .rline{background:none;border:0;margin:0;padding:.24em 0}
+.leg #fx.reveal[data-icon=box] #fxText .rline:first-child{display:inline-block;background:var(--wax);color:#fff0cb;font-weight:700;border-radius:1em;padding:.2em 1.1em;margin-bottom:.4em}
 .leg #fx.reveal .sub{color:#7a5a2c}.leg #fx .sub{font-size:0}.leg #fx .sub::after{content:'Click to continue';font-size:calc(var(--fs)*.95)}
 .leg .chest .glow{fill:rgba(255,205,110,.55);opacity:0;animation:chestglow 1.5s .55s ease-out forwards}
 .leg .chest .lid{transform-origin:80px 62px;animation:lid .7s .45s cubic-bezier(.3,1.4,.5,1) forwards}
