@@ -4,8 +4,7 @@
 let LEGUI = false; // true while the Legacy screen is showing
 let aucSel = [], aucHand = '';
 const LEG_MINW = 1000;
-const LEG_COL = ['#e0604a', '#59a5de', '#b38be0', '#7dbd68']; // seat colours that sit well on felt and brass
-let legStdCol = null, legPrev = null, legTab = 'rules';
+let legPrev = null, legTab = 'rules';
 
 const LEG_SUITPATH = {
   S: 'M16 2C20 9 30 13 30 20.2A6.4 6.4 0 0 1 18 23.4Q18.6 27.4 22 30H10Q13.4 27.4 14 23.4A6.4 6.4 0 0 1 2 20.2C2 13 12 9 16 2Z',
@@ -53,10 +52,8 @@ const legOn = () => !!(code && S && (S.game ? S.game.legacy : S.cfg.legacy && S.
 // Returns true when it has drawn the page.
 function legRender(app) {
   const on = legOn(), was = LEGUI;
-  if (!legStdCol) legStdCol = PCOL.slice();
   LEGUI = on && window.innerWidth >= LEG_MINW;
-  document.body.classList.toggle('leg', on);
-  (on ? LEG_COL : legStdCol).forEach((c, i) => { PCOL[i] = c; });
+  document.body.classList.toggle('ord', !on); // the ordinary screens: table.js and table.css
   if (!on) { legPrev = null; legTip(null); return false; }
   if (!LEGUI) {
     app.innerHTML = `<div class="narrow"><h1>Legacy</h1><p>The Legacy table is made for a desktop window at least ${LEG_MINW} px wide. This one is ${window.innerWidth} px.</p><p>Widen the window, or open table <b>${esc(S.code)}</b> on a computer and join with the same name.</p><button class="ghost" data-a="leave">Leave the table</button></div><div id="conn"></div>`;
@@ -144,7 +141,7 @@ const legSlip = (cls, inner, attrs = '') => (attrs ? `<button class="slip ${cls}
 const legPartsTxt = (parts) => (parts.length ? parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing');
 // Pegging scores beside the count. A score stays until the next card, or for two seconds if the next card comes sooner.
 let legPopSeen = { id: '', t: 0 };
-const legPopId = (g) => `${S.code}:${g.legacy.camp ? g.legacy.camp.game : 0}:${g.handNo}:${g.pops.id}`;
+const legPopId = (g) => `${S.code}:${g.legacy && g.legacy.camp ? g.legacy.camp.game : 0}:${g.handNo}:${g.pops.id}`;
 function legPopOn(g) {
   if (!g.pops || !g.pops.list.length) return false;
   const id = legPopId(g), now = Date.now();
@@ -159,14 +156,14 @@ function legPops(g) {
   return `<div class="pops ${fresh ? 'fresh' : ''} ${list.length > 3 ? 'many' : ''}" role="status">${list.map((x, i) => `<div class="ppt ${x.n < 0 ? 'loss' : ''}" style="--oc:${PCOL[x.p]};--k:${i}"><b>${x.n ? `${x.n > 0 ? '+' : '−'}${Math.abs(x.n)}${x.coin ? '<i class="cn"></i>' : ''}` : '♛'}</b><span>${i === 0 || x.p !== lead ? `<em>${legName(x.p)}</em> ` : ''}${legWhy(x.why)}</span></div>`).join('')}</div>`;
 }
 function legStage(g) {
-  const L = g.legacy, me = g.me;
+  const L = g.legacy || {}, me = g.me; // an ordinary game has no Legacy part
   if (g.phase === 'show' || g.over) return legShow(g);
   if (L.pick) return legPick(g);
   if (L.shop) return legShopHtml(g);
   if (L.auc) return legAuction(g);
   if (L.sr) return legDealers(g);
   if (g.wheelAsk || g.gamble) { const a = g.wheelAsk || g.gamble; return `<div class="ask"><h2>Your hand is worth ${a.total}</h2><div class="cards">${a.cards.map((c) => lc(c)).join('')}<span class="gap1"></span>${lc(a.starter)}</div><p class="say">${legPartsTxt(a.parts)}</p></div>`; }
-  if (g.cut) return `<div class="ask"><h2>Choose your starter</h2><div class="slips">${g.cut.options.map((o) => `<div class="slip pick1"><span class="cards">${legSpan(cardHtml(o.starter, 'can', '', 'data-a="cut"'))}</span><b>${o.total} point${o.total === 1 ? '' : 's'}</b><span>${legPartsTxt(o.parts)}</span></div>`).join('')}</div></div>`;
+  if (g.cut) return `<div class="ask"><h2>Choose your starter</h2><div class="cards">${g.cut.cards.map((c) => lc(c, 'sm')).join('')}</div><div class="slips">${g.cut.options.map((o) => `<div class="slip pick1"><span class="cards">${legSpan(cardHtml(o.starter, 'can', '', 'data-a="cut"'))}</span><b>${o.total} point${o.total === 1 ? '' : 's'}</b><span>${legPartsTxt(o.parts)}</span></div>`).join('')}</div></div>`;
   if (g.draftRow) return `<div class="ask"><h2>${g.draftTurn === me ? 'Take a card from the row' : `${legName(g.draftTurn)} is picking`}</h2><div class="cards">${g.draftRow.map((c) => (g.draftTurn === me ? cardHtml(c, 'can', '', 'data-a="draft"') : lc(c))).join('')}</div></div>`;
   if (g.side) return `<div class="ask"><h2>Pick the starter</h2><div class="cards">${g.side.map((c) => cardHtml(c, 'can', '', 'data-a="pick"')).join('')}</div></div>`;
   const starters = [g.starter, g.starter2, g.cut2].filter(Boolean), crib = g.cribOwner >= 0 ? g.cribOwner : g.dealer;
@@ -179,9 +176,9 @@ function legStage(g) {
     mid = `<div class="count1"><div class="cl"></div><div class="cm"><b data-fl="scount">${cd ? g.limit - g.peg.count : g.peg.count}</b><span>${cd ? 'counting down to 0' : 'of ' + g.limit}</span>${g.cfg.mods.royal && g.players.length > 2 ? `<span class="chip">Order ${g.peg.dir > 0 ? '→' : '←'}</span>` : ''}</div>${legPops(g)}</div>
       <div class="pile ${live ? '' : 'old'}">${list.map((e) => `<div class="pl ${hit.has(e.card) ? 'hit' : ''}" data-p="${e.p}" style="--oc:${PCOL[e.p]}">${lc(e.card, '', e.as !== undefined ? `<span class="bd">= ${['0', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'][e.as]}</span>` : '')}<span class="by">${legName(e.p)}</span></div>`).join('')}</div>${!live && list.length ? `<p class="say dimmer">Last count, now cleared. ${legName(list[list.length - 1].p)} played the final card.</p>` : ''}`;
   } else {
-    mid = `<div class="hush"><h2>Hand ${L.hand}</h2><p>${g.dealer === me ? 'You dealt.' : legName(g.dealer) + ' dealt.'}</p><div class="pins">${L.mission ? `<div class="slip pin"><small>Mission</small><b>${esc(L.mission.text)}</b></div>` : ''}${L.event ? `<div class="slip pin ev"><small>Event</small><b>${esc(L.event.name)}</b>${L.event.desc.length < 130 ? `<span>${legSay(L.event.desc)}</span>` : ''}</div>` : ''}</div>${L.waiting.length && L.hand === 1 ? `<p class="say">Waiting for ${esc(L.waiting.join(' and '))} to make their opening choices.</p>` : ''}</div>`;
+    mid = `<div class="hush"><h2>Hand ${L.hand || g.handNo}</h2><p>${g.dealer === me ? 'You dealt.' : legName(g.dealer) + ' dealt.'}</p><div class="pins">${L.mission ? `<div class="slip pin"><small>Mission</small><b>${esc(L.mission.text)}</b></div>` : ''}${L.event ? `<div class="slip pin ev"><small>Event</small><b>${esc(L.event.name)}</b>${L.event.desc.length < 130 ? `<span>${legSay(L.event.desc)}</span>` : ''}</div>` : ''}</div>${L.waiting && L.waiting.length && L.hand === 1 ? `<p class="say">Waiting for ${esc(L.waiting.join(' and '))} to make their opening choices.</p>` : ''}</div>`;
   }
-  return `<div class="mid3">${left}<div class="cen">${mid}</div>${right}</div>${g.event || g.rps ? `<p class="say">${g.event ? `<b>${esc(g.event.name)}.</b> ${esc(g.event.text)} ` : ''}${g.rps ? 'Throws: ' + g.rps.map((v, i) => `${legName(i)} ${{ r: 'rock', p: 'paper', s: 'scissors' }[v]}`).join(', ') + '.' : ''}</p>` : ''}`;
+  return `<div class="mid3">${left}<div class="cen">${mid}</div>${right}</div>${g.event || g.rps ? `<p class="say">${g.event && (g.legacy || g.phase !== 'peg') ? `<b>${esc(g.event.name)}.</b> ${esc(g.event.text)} ` : ''}${g.rps ? 'Throws: ' + g.rps.map((v, i) => `${legName(i)} ${{ r: 'rock', p: 'paper', s: 'scissors' }[v]}`).join(', ') + '.' : ''}</p>` : ''}`;
 }
 // One permanent change offered as a slip of parchment. The whole slip is the button.
 const TALART = { runner: '3 4 5', twins: '8 8', abacus: '15', small: 'A 2 3', court: 'J Q K', middle: '6 7 8', brush: '♥♥♥', rainbow: '♠♥♣♦', monochrome: '♥♦', even: '2 4 6', odd: '3 5 7', light: '20', underdog: '4', gambler: '+4', patriot: '', poacher: '', hoarder: '', raider: '', crib: '' };
@@ -245,20 +242,20 @@ function legDealers(g) {
 }
 const legSuitsIn = (L, i) => (L.suits[i] || []).map((x) => legSuit(x, 'in')).join('');
 function legShow(g) {
-  const L = g.legacy, me = g.me;
+  const L = g.legacy || { suits: [], waiting: [] }, me = g.me;
   let head = '';
   if (g.over) {
     const w = g.winners.map(legName), c = L.camp;
-    head = `<div class="victory"><h1>${L.kind === 'coop' ? (g.winners.length ? 'The team wins this game' : 'The team falls short') : g.winners.length > 1 ? `${w.join(' and ')} tie` : `${w[0]} wins`}</h1>${c ? `<p class="say">${c.game < c.games ? `Game ${c.game} of ${c.games} is done. The next game starts from this deck.` : 'That was the last game of the campaign.'}</p>` : ''}${S.host === S.you ? '<button data-a="lobby">To the campaign page</button>' : '<p class="say">Waiting for the host.</p>'}</div>`;
+    head = `<div class="victory"><h1>${L.kind === 'coop' ? (g.winners.length ? 'The team wins this game' : 'The team falls short') : g.winners.length > 1 ? `${w.join(' and ')} tie` : `${w[0]} wins`}</h1>${c ? `<p class="say">${c.game < c.games ? `Game ${c.game} of ${c.games} is done. The next game starts from this deck.` : 'That was the last game of the campaign.'}</p>` : g.sudden ? '<p class="say">Sudden end: the dealer’s hand and crib both scored 0.</p>' : ''}${S.host === S.you ? `<button data-a="lobby">${c ? 'To the campaign page' : 'Back to the lobby'}</button>` : '<p class="say">Waiting for the host.</p>'}</div>`;
   }
   let res = '';
   if (g.show) {
     const best = Math.max(...g.show.hands.map((h) => h.total + (L.extra || []).filter((x) => x.p === h.p).reduce((a, x) => a + x.n, 0)));
     const ps = (n) => `${n} point${Math.abs(n) === 1 ? '' : 's'}`, got = (n) => `<strong>${g.show.reference ? 'Worth ' + ps(n) : (n >= 0 ? '+' : '−') + ps(Math.abs(n))}</strong>`;
     const ex = (i) => (L.extra || []).filter((x) => x.p === i), sum = (h, i) => h.total + (i >= 0 ? ex(i).reduce((a, x) => a + x.n, 0) : 0);
-    const one = (title, col, h, i) => `<div class="res ${i >= 0 && sum(h, i) === best && best > 0 ? 'best' : ''} ${i >= 0 && g.pending.includes(i) && !g.over ? 'act' : ''}" style="--oc:${col}" ${i >= 0 ? `data-seat="${i}"` : ''}><div class="rh"><b>${title}</b>${i >= 0 && L.coins ? `<span class="rc" data-coin="${i}" title="Coins"><i class="cn"></i><b data-fl="s_c${i}">${L.coins[i]}</b></span>` : ''}</div>${legRow(h.cards.map((c) => lc(c, 'sm', c === h.mystery ? '<span class="who">mystery</span>' : h.bonus && h.bonus.includes(c) ? '<span class="who">bonus</span>' : '')).join(''), h.cards.length, 'tight')}${h.speed && h.speed.length ? `<p>Speed crib ${h.speedScore}, included above</p>${legRow(h.speed.map((c) => lc(c, 'sm')).join(''), h.speed.length, 'tight')}` : ''}<p>${legPartsTxt(h.parts)}${i >= 0 ? ex(i).map((x) => ` · <b class="xt">${legSay(x.why.replace(/ \(.*/, ''))} ${x.n}</b>`).join('') : ''}${h.wild && h.wild.length ? ` · Joker as ${h.wild.map(cardText).join(', ')}` : ''}${h.gambleCard ? ` · Gamble card ${cardText(h.gambleCard)}` : ''}</p><div class="tot1">${got(sum(h, i))}${i >= 0 ? `<span class="pts"><b data-fl="s${i}">${g.players[i].score}</b> total</span>` : ''}</div></div>`;
+    const one = (title, col, h, i) => `<div class="res ${i >= 0 && sum(h, i) === best && best > 0 ? 'best' : ''} ${i >= 0 && g.pending.includes(i) && !g.over ? 'act' : ''}" style="--oc:${col}" ${i >= 0 ? `data-seat="${i}"` : ''}><div class="rh"><b>${title}</b>${i >= 0 && L.coins ? `<span class="rc" data-coin="${i}" title="Coins"><i class="cn"></i><b data-fl="s_c${i}">${L.coins[i]}</b></span>` : ''}</div>${i >= 0 && !g.legacy ? `<div class="chips">${ordChips(g, i)}${ordGaps(g, i)}</div>` : ''}${legRow(h.cards.map((c) => lc(c, 'sm', c === h.mystery ? '<span class="who">mystery</span>' : h.bonus && h.bonus.includes(c) ? '<span class="who">bonus</span>' : '')).join(''), h.cards.length, 'tight')}${h.speed && h.speed.length ? `<p>Speed crib ${h.speedScore}, included above</p>${legRow(h.speed.map((c) => lc(c, 'sm')).join(''), h.speed.length, 'tight')}` : ''}<p>${legPartsTxt(h.parts)}${i >= 0 ? ex(i).map((x) => ` · <b class="xt">${legSay(x.why.replace(/ \(.*/, ''))} ${x.n}</b>`).join('') : ''}${h.wild && h.wild.length ? ` · Joker as ${h.wild.map(cardText).join(', ')}` : ''}${h.gambleCard ? ` · Gamble card ${cardText(h.gambleCard)}` : ''}</p><div class="tot1">${got(sum(h, i))}${i >= 0 ? `<span class="pts"><b data-fl="s${i}">${g.players[i].score}</b> total</span>` : ''}</div></div>`;
     const cr = g.show.crib, st = [...new Set(g.show.hands.map((h) => h.starter).concat(cr.starter ? [cr.starter] : []))];
-    res = `<div class="shows"><div class="res st"><div class="rh"><b>Starter</b></div><div class="cards tight">${st.map((c) => lc(c, 'sm')).join('')}</div></div>${g.show.hands.map((h) => one(`${legSuitsIn(L, h.p)}${legName(h.p)}`, PCOL[h.p], h, h.p)).join('')}${cr.cards.length || cr.total ? one(`${legName(cr.owner)}’s crib`, '#c79a4b', cr, -1) : ''}</div>${g.show.reference ? '<p class="say dimmer">The game ended during pegging, so these hands are only for reference.</p>' : ''}${cr.flip ? `<p class="say">Top card: ${esc(cardText(cr.flip))}</p>` : ''}${cr.notes.length ? `<p class="say cnotes">${cr.notes.map(esc).join(' ')}</p>` : ''}`;
+    res = `<div class="shows"><div class="res st"><div class="rh"><b>Starter</b></div><div class="cards tight">${st.map((c) => lc(c, 'sm')).join('')}</div></div>${g.show.hands.map((h) => one(`${legSuitsIn(L, h.p)}${legName(h.p)}`, PCOL[h.p], h, h.p)).join('')}${cr.cards.length || cr.total ? one(`${legName(cr.owner)}’s crib`, '#c79a4b', cr, -1) : ''}</div>${g.show.reference && !cr.notes.length ? '<p class="say dimmer">The game ended during pegging, so these hands are only for reference.</p>' : ''}${cr.flip ? `<p class="say">Top card: ${esc(cardText(cr.flip))}</p>` : ''}${cr.notes.length ? `<p class="say cnotes">${cr.notes.map(esc).join(' ')}</p>` : ''}`;
   }
   let next = '';
   if (!g.over) {
@@ -266,7 +263,7 @@ function legShow(g) {
     else if (L.draft) next = legDraft(g);
     if (!L.pick && L.waiting.length && !L.draft) next += `<p class="say">Waiting for ${esc(L.waiting.join(' and '))} to pick.</p>`;
     const [, action] = phasePrompt(g), busy = L.pick || (L.draft && L.draft.turn >= 0) || L.waiting.length;
-    if (me >= 0 && !busy) next = `<div class="acts nexth">${action}</div>` + next; // above the draft row, so it is always in view
+    if (me >= 0 && !busy) next = `<div class="acts nexth">${action}</div>` + next + (g.legacy ? '' : ordShop(g)); // above the draft row, so it is always in view
   }
   return `<div class="showing">${head}${res}${next}</div>`;
 }
@@ -477,7 +474,7 @@ function legTip(el, x, y) {
   t.style.left = Math.max(8, Math.min(innerWidth - w - 8, x + 16)) + 'px'; t.style.top = (y + 20 + h > innerHeight ? Math.max(8, y - h - 14) : y + 20) + 'px';
 }
 document.addEventListener('mousemove', (ev) => {
-  if (!LEGUI || !ev.target.closest) return;
+  if (!ev.target.closest || !matchMedia('(hover:hover)').matches) return;
   const el = ev.target.closest('[title],[data-tip]');
   if (el && el.hasAttribute('title')) { const t = el.getAttribute('title'); el.removeAttribute('title'); if (t) el.dataset.tip = t; }
   legTip(el && el.dataset.tip ? el : null, ev.clientX, ev.clientY);

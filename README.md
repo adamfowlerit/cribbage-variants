@@ -26,7 +26,10 @@ To change the name in the address, edit `name` in `wrangler.toml` before deployi
 
 ## Files
 
-- `public/index.html` the game page
+- `public/index.html` the game page: connection, variants list, prompts, pop-ups
+- `public/table.js`, `public/table.css` the front page, lobby and ordinary table
+- `public/legacy.js`, `public/legacy.css` the Legacy screen, and the look both share
+- `public/talents.js` the Legacy talents, used by the page and the server
 - `src/engine.js` rules, scoring, variants, bots
 - `src/room.js` lobby, seats, options
 - `src/worker.js` Cloudflare Worker and the table Durable Object

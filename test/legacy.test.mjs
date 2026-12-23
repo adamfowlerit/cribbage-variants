@@ -3,7 +3,7 @@ import { newGame, cleanCfg, MOD_KEYS, LEG_RULES, LEG_SCARS, LEG_POWERS, legCarry
 import { readFileSync } from 'node:fs';
 import { VERSION } from '../src/room.js';
 assert.ok(readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').includes(`const CLIENT_V = '${VERSION}';`), 'the page and the server carry the same version');
-for (const f of ['legacy.js', 'legacy.css']) assert.ok(readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').includes(`${f}?v=${VERSION}"`), f + ' is fetched afresh with each version');
+for (const f of ['legacy.js', 'legacy.css', 'table.js', 'table.css']) assert.ok(readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').includes(`${f}?v=${VERSION}"`), f + ' is fetched afresh with each version');
 import { newRoom, handle, botStep, needsBot, settle, stateFor } from '../src/room.js';
 
 for (const k of LEG_SCARS) assert.ok(MOD_KEYS.includes(k), 'known mod ' + k);

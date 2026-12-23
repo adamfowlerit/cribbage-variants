@@ -23,30 +23,11 @@ button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:10px 16px;
 button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}
 button.small{padding:5px 10px;font-size:.85rem}
 button:disabled{opacity:.45;cursor:default}
-.code{font:700 1.6rem/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.18em;color:var(--gold)}
-.seat{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.2);margin:6px 0}
 .tag{font-size:.72rem;padding:2px 7px;border-radius:99px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
 .tag.gold{color:#2b2100;background:var(--gold);border-color:var(--gold);font-weight:700}
 .tag.off{color:#ffb4a8;border-color:#ffb4a8}
-.opt{display:flex;gap:10px;padding:9px 4px;border-top:1px solid var(--line);align-items:flex-start}
-.opt:first-of-type{border-top:0}
-.opt input{margin-top:4px;width:18px;height:18px;flex:none}
-.opt b{display:block}
-.opt.disabled{opacity:.45}
-.opt.stack{flex-direction:column;gap:6px}.opt.stack select{width:100%;min-width:12em}
-.scores{display:grid;gap:6px}
-.sc{display:grid;grid-template-columns:minmax(90px,1.1fr) 3fr auto;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.2);border:1px solid transparent}
-.sc.act{border-color:var(--gold)}
-.sc .nm{display:flex;flex-wrap:wrap;align-items:center;gap:3px 5px;min-width:0}
-.sc .nm .dot{margin-right:0}
-.sc .nm .sub{flex-basis:100%}
 @media (max-width:520px){.sc{grid-template-columns:minmax(120px,1.6fr) 2fr auto}}
-.gap{font:600 .78rem system-ui,sans-serif;margin-left:6px;padding:1px 5px;border-radius:99px;white-space:nowrap}
-.gap.up{color:#8ee07a;border:1px solid #8ee07a}.gap.dn{color:#ff8f8f;border:1px solid #ff8f8f}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;border:1px solid #fff}
-.bar{height:10px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
-.bar i{display:block;height:100%;background:var(--gold);border-radius:99px;transition:width .4s}
-.num{font:700 1.05rem ui-monospace,Menlo,Consolas,monospace;min-width:3ch;text-align:right}
 .cards{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end}
 .card{position:relative;width:clamp(46px,13vw,70px);aspect-ratio:5/7;border-radius:8px;background:linear-gradient(160deg,#fffdf6 0%,#f4eedc 100%);color:var(--black);border:1px solid #bfb69c;overflow:hidden;transition:transform .12s ease,box-shadow .12s ease;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;box-shadow:0 2px 5px rgba(0,0,0,.35);line-height:1;flex:none}
 .card .r{font-size:clamp(1rem,4.2vw,1.45rem)}
@@ -65,11 +46,6 @@ button.card:not(:disabled):active{transform:translateY(-3px)}
 .card .enh{position:absolute;top:2px;right:2px;font:800 .5rem system-ui,sans-serif;padding:1px 3px;border-radius:4px;color:#fff;letter-spacing:.02em}
 .card .sigm{position:absolute;top:1px;right:3px;font-size:.8rem;color:#c8960a;text-shadow:0 0 3px #fff}
 .card.sigc{box-shadow:0 0 0 2px #ffd23f,0 0 10px 2px rgba(255,210,63,.7)}
-.crest{display:flex;gap:10px;align-items:center;padding:6px 8px;margin:4px 0;border-radius:10px;border-left:5px solid var(--c);background:rgba(255,255,255,.05)}
-.crest .sy{font-size:1.8rem;width:1.6em;height:1.6em;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--c);color:#111;flex:none}
-.crest.big .sy{font-size:2.4rem}
-.crest .pips{color:#ffd23f;letter-spacing:2px}
-.sy2{font-size:1.6rem;width:1.5em;text-align:center}
 .card .own{position:absolute;bottom:0;left:0;right:0;font:800 .55rem system-ui,sans-serif;line-height:1.35;padding:0 2px;border-radius:0 0 6px 6px;color:#111;white-space:nowrap;overflow:hidden;text-align:center;letter-spacing:.3px}
 .card.sm .own{font-size:.42rem}
 .card .ownf{position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--oc);pointer-events:none;opacity:.75}
@@ -88,14 +64,6 @@ button.card:not(:disabled):active{transform:translateY(-3px)}
 .card .bd{position:absolute;top:-9px;left:50%;transform:translateX(-50%);font-size:.6rem;background:var(--gold);color:#2b2100;border-radius:4px;padding:1px 4px;white-space:nowrap}
 .card .who{position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);font-size:.6rem;background:#0b2a17;color:var(--ink);border-radius:4px;padding:1px 4px;white-space:nowrap;max-width:60px;overflow:hidden;text-overflow:ellipsis;font-weight:500}
 .back{background-color:#7a1f2b;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.1) 0 2px,transparent 2px 7px),repeating-linear-gradient(-45deg,rgba(255,255,255,.1) 0 2px,transparent 2px 7px);border-color:#5c1620;box-shadow:inset 0 0 0 2px #fbf8ef,inset 0 0 0 3px #5c1620,0 2px 5px rgba(0,0,0,.35)}
-.mid{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start}
-.count{font:700 2rem/1 ui-monospace,Menlo,Consolas,monospace;color:var(--gold)}
-.prompt{font-weight:600;font-size:1.05rem;padding:8px 0}
-.log{font-size:.82rem;color:var(--dim);max-height:9.5em;overflow:auto}
-.log div{padding:1px 0}
-.showhand{padding:8px 0;border-top:1px solid var(--line)}
-.showhand:first-of-type{border-top:0}
-.parts{font-size:.88rem;color:var(--dim)}
 .tot{font-weight:700;color:var(--gold)}
 .win{font-size:1.3rem;font-weight:700;color:var(--gold)}
 #critter{position:fixed;z-index:6;left:40vw;top:40vh;width:76px;height:76px;border-radius:50%;padding:0;font-size:2.1rem;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,.55);transition:left .45s cubic-bezier(.3,1.6,.6,1),top .45s cubic-bezier(.3,-0.6,.6,1.4);touch-action:manipulation}
@@ -122,15 +90,6 @@ button.card:not(:disabled):active{transform:translateY(-3px)}
 .card.twof{background:linear-gradient(155deg,#ffffff 0%,#f3ecff 55%,#e3d6ff 100%)}
 .card.twof .ix.b{color:#7a3fd0}
 .card.wildc{box-shadow:0 0 0 2px #ff6b6b,0 0 0 4px #ffd23f,0 0 0 6px #6bb5ff}
-.coin{display:inline-block;font-weight:700;font-size:.95rem;padding:0 7px;border-radius:99px;background:#3a2f00;color:#ffd23f;border:1px solid #ffd23f;vertical-align:middle}
-.stag{display:inline-block;font-size:1.25rem;line-height:1.25;font-weight:700;padding:0 8px;border-radius:8px;color:#111;vertical-align:middle;letter-spacing:1px}
-.stag.big{font-size:1.7rem;padding:2px 9px}
-.lrow{display:flex;gap:10px;align-items:center;padding:6px 8px;margin:4px 0;border-radius:10px;background:rgba(255,255,255,.05)}
-.lrow.gold{border-left:5px solid #ffd23f}
-.lrow .ic{font-size:1.6rem;min-width:2.4rem;text-align:center;flex:none}
-.lbox{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;margin:4px 0;border-radius:10px;background:rgba(255,255,255,.05)}
-.lbox.open{border-left:5px solid #ffd23f}
-.lbox .ic{font-size:1.4rem;flex:none}
 @keyframes fxspin{from{transform:rotate(0)}to{transform:rotate(1080deg)}}
 @keyframes fxshake{0%,100%{transform:rotate(0)}20%{transform:rotate(-25deg) translateX(-10px)}40%{transform:rotate(22deg) translateX(10px)}60%{transform:rotate(-16deg) translateX(-6px)}80%{transform:rotate(10deg) translateX(4px)}}
 @keyframes fxdrop{from{transform:translate(120px,-160px) scale(.4);opacity:.2}to{transform:none;opacity:1}}
@@ -212,7 +171,6 @@ body{background:
 h1{font-family:Georgia,'Times New Roman',serif;font-weight:700;letter-spacing:.01em;font-size:1.75rem;background:linear-gradient(180deg,#ffe9a8,#e0ab3a);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 2px 10px rgba(0,0,0,.25)}
 h2{font-family:Georgia,'Times New Roman',serif;font-size:1.12rem;letter-spacing:.02em;padding-bottom:6px;margin-bottom:.6em;border-bottom:1px solid rgba(244,201,93,.28)}
 .panel{background:linear-gradient(180deg,rgba(10,38,22,.72),rgba(5,22,13,.66));border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.07);backdrop-filter:blur(3px)}
-.code{font-family:Georgia,'Times New Roman',serif;letter-spacing:.22em;text-shadow:0 2px 8px rgba(0,0,0,.4)}
 button{background:linear-gradient(180deg,#ffd978,var(--gold2));box-shadow:0 2px 0 #a67a17,0 4px 10px rgba(0,0,0,.3);border-radius:10px;transition:transform .08s ease,box-shadow .08s ease,filter .12s ease}
 button:not(:disabled):hover{filter:brightness(1.07)}
 button:not(:disabled):active{transform:translateY(2px);box-shadow:0 0 0 #a67a17,0 2px 5px rgba(0,0,0,.3)}
@@ -222,15 +180,8 @@ button.ghost:not(:disabled):active{box-shadow:none}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 input[type=text],select{background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.18);border-radius:10px;box-shadow:inset 0 2px 4px rgba(0,0,0,.35)}
 input[type=checkbox]{accent-color:var(--gold2)}
-.seat{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:10px}
 .tag{background:rgba(0,0,0,.25)}
-.opt{border-top-color:rgba(255,255,255,.08)}
-.sc{background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px 10px;transition:border-color .2s,box-shadow .2s}
-.sc.act{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 0 16px rgba(244,201,93,.35)}
 .dot{width:12px;height:12px;box-shadow:0 0 0 2px rgba(0,0,0,.25)}
-.bar{height:12px;background:rgba(0,0,0,.4);box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
-.bar i{background:linear-gradient(180deg,#ffe08a,#d9a531);box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
-.num{font-size:1.25rem;color:#fff3cf;text-shadow:0 1px 4px rgba(0,0,0,.5)}
 .card{border-radius:9px;border:1px solid #cfc6ab;background:linear-gradient(155deg,#ffffff 0%,#fbf6e6 55%,#efe6cc 100%);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 2px 3px rgba(0,0,0,.25),0 6px 12px rgba(0,0,0,.28)}
 .card.red{color:#c62f22}
 button.card:not(:disabled):hover{transform:translateY(-5px);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 10px 18px rgba(0,0,0,.45);filter:none}
@@ -240,8 +191,6 @@ button.card{font-weight:inherit}
 .back{background-color:#7d1d2b;background-image:radial-gradient(circle at 50% 50%,rgba(255,220,150,.22) 0 18%,transparent 19%),repeating-linear-gradient(45deg,rgba(255,255,255,.12) 0 2px,transparent 2px 7px),repeating-linear-gradient(-45deg,rgba(255,255,255,.12) 0 2px,transparent 2px 7px);border:3px solid #fbf6e6;box-shadow:0 2px 3px rgba(0,0,0,.25),0 6px 12px rgba(0,0,0,.3)}
 .cards{gap:8px}
 @keyframes dealin{from{opacity:0;transform:translateY(14px) rotate(-3deg)}to{opacity:1;transform:none}}
-.crest,.lrow,.lbox{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.03));border-top:1px solid rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.06)}
-.coin{box-shadow:0 1px 0 rgba(0,0,0,.4)}
 dialog{background:linear-gradient(180deg,#134a2b,#0b2c1a);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.6);border:1px solid rgba(244,201,93,.35)}
 dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:blur(2px)}
 .toast{background:linear-gradient(180deg,#fff0a8,#f3d35c);border:1px solid #b88d1d;border-radius:14px;box-shadow:0 8px 22px rgba(0,0,0,.5)}
@@ -251,9 +200,10 @@ details>summary{cursor:pointer}
 @media (min-width:760px){#app{padding-top:22px}.panel{padding:18px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
-<link rel="stylesheet" href="legacy.css?v=2026-12-23d">
+<link rel="stylesheet" href="legacy.css?v=2026-12-23e">
+<link rel="stylesheet" href="table.css?v=2026-12-23e">
 </head>
-<body>
+<body class="leg ord">
 <div class="toasts" id="toasts"></div>
 <div id="legbg" aria-hidden="true"><i class="felt"></i><i class="glow"></i></div>
 <div id="app"></div>
@@ -270,7 +220,6 @@ details>summary{cursor:pointer}
 <div id="trivia" hidden></div>
 <button id="snapbtn" hidden>SNAP!<small>+2</small></button>
 <dialog id="rules"><div id="rulesBody"></div><p style="text-align:right;margin-top:12px"><button onclick="document.getElementById('rules').close()">Close</button></p></dialog>
-<script src="legacy.js?v=2026-12-23d"></script>
 <script>
 'use strict';
 const MODES = {
@@ -505,7 +454,7 @@ function cardHtml0(c, cls = '', extra = '', attrs = '') {
   const face = 'JQK'.includes(rc), ix = `${r}<i>${SUIT[c[1]]}</i>`;
   const two = LEG && LEG.alt && LEG.alt[c] ? lab(rc === c[0] ? LEG.alt[c] : c[0]) : null; // the value on the other end, as in Scout
   if (two) { cls += ' twof'; extra += `<span class="twov">⇅${two}</span>`; }
-  return `<button class="card ${red ? 'red' : ''} ${face ? 'face' : ''} ${cls}" data-c="${c}" data-fl="c${c}" ${attrs} aria-label="${r} of ${{ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' }[c[1]]}"><span class="ix">${ix}</span><span class="pip">${LEGUI && !/\bsm\b/.test(cls) ? legFace(rc, c[1]) : face ? r : SUIT[c[1]]}</span><span class="ix b">${two ? `${two}<i>${SUIT[c[1]]}</i>` : ix}</span>${extra}</button>`;
+  return `<button class="card ${red ? 'red' : ''} ${face ? 'face' : ''} ${cls}" data-c="${c}" data-fl="c${c}" ${attrs} aria-label="${r} of ${{ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' }[c[1]]}"><span class="ix">${ix}</span><span class="pip">${!/\bsm\b/.test(cls) ? legFace(rc, c[1]) : face ? r : SUIT[c[1]]}</span><span class="ix b">${two ? `${two}<i>${SUIT[c[1]]}</i>` : ix}</span>${extra}</button>`;
 }
 const cardText = (c) => (c === '??' ? 'Blind card' : c[0] === 'X' ? 'Joker' : (c[0] === 'T' ? '10' : c[0]) + SUIT[c[1]]);
 const backHtml = (n) => Array.from({ length: n }, () => '<span class="card sm back"></span>').join('');
@@ -600,7 +549,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-23d';
+const CLIENT_V = '2026-12-23e';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -726,45 +675,24 @@ function render() {
   const app = $('app');
   if (legRender(app)) return; // Legacy games have their own screen (legacy.js)
   if (!code || !S) return (app.innerHTML = homeHtml());
-  const before = snapFl();
+  const before = snapFl(), keep = {}, act = document.activeElement, id = act && app.contains(act) && act.id, at = id && act.type !== 'number' ? act.selectionStart : null;
+  app.querySelectorAll('[data-keep]').forEach((el) => { keep[el.dataset.keep] = el.scrollTop; });
   app.innerHTML = S.game ? tableHtml() : lobbyHtml();
+  app.querySelectorAll('[data-keep]').forEach((el) => { el.scrollTop = keep[el.dataset.keep] || 0; });
+  if (id && $(id)) { $(id).focus({ preventScroll: true }); if (at !== null && $(id).setSelectionRange) try { $(id).setSelectionRange(at, at); } catch {} } // typing survives someone else's change
+  legTip(null);
   flipFl(before);
   const lg = $('log'); if (lg) lg.scrollTop = lg.scrollHeight; // keep the newest log lines in view
-}
-
-function homeHtml() {
-  const pre = (location.hash || '').replace('#', '').toUpperCase().slice(0, 4);
-  return `<h1>Cribbage Variants</h1><p class="sub">2 to 4 players. Bots can fill empty seats.</p>
-  <div class="panel"><h2>Your name</h2><input type="text" id="name" maxlength="16" value="${esc(myName)}" placeholder="Name" style="width:100%"></div>
-  <div class="panel"><h2>New table</h2><button data-a="create">Create a table</button></div>
-  <div class="panel"><h2>Join a table</h2><div class="row"><input type="text" id="joincode" maxlength="4" placeholder="CODE" value="${esc(pre)}" style="width:7em;text-transform:uppercase;letter-spacing:.2em"><button data-a="join">Join</button></div></div>
-  <div class="panel"><h2>Side games</h2><p class="sub">Side games on one screen: Cribbage Squares, Cribbage Solitaire, Defeat Dummy Dealer, Table Top Cribbage against the computer, and Cribbeach for two.</p><a href="/squares.html"><button class="ghost">Play Cribbage Squares</button></a> <a href="/solitaire.html"><button class="ghost">Cribbage Solitaire</button></a> <a href="/dummy.html"><button class="ghost">Defeat Dummy Dealer</button></a> <a href="/tabletop.html"><button class="ghost">Table Top Cribbage</button></a> <a href="/cribbeach.html"><button class="ghost">Cribbeach (2 players)</button></a></div>
-  <div id="conn"></div>`;
 }
 
 let showSel = false, clearedMods = [];
 function selBar(cfg, host) {
   const on = MODS.filter(([k]) => cfg.mods[k]);
-  let h = `<div class="row" style="gap:8px;padding-bottom:8px"><button class="ghost small" data-a="showsel">${showSel ? 'Hide' : 'Show'} selected (${on.length})</button>`;
+  let h = `<div class="selb"><button class="ghost small" data-a="showsel">${showSel ? 'Hide' : 'Show'} selected (${on.length})</button>`;
   if (host) h += on.length ? `<button class="ghost small" data-a="clearmods">Clear all</button>` : clearedMods.length ? `<button class="ghost small" data-a="restoremods">Restore ${clearedMods.length} cleared</button>` : '';
   h += '</div>';
-  if (showSel) h += `<div class="opt" style="display:block">${on.length ? on.map(([, n]) => `<span class="tag">${esc(n)}</span>`).join(' ') : '<span class="sub">No variants selected.</span>'}</div>`;
+  if (showSel) h += `<div class="rl">${on.length ? on.map(([, n, d]) => `<span class="chip" title="${esc(d)}">${esc(n)}</span>`).join('') : '<span class="say">No variants selected.</span>'}</div>`;
   return h;
-}
-
-function lobbyHtml() {
-  const host = S.host === S.you, cfg = S.cfg, nine = cfg.mode === 'nine';
-  const seats = S.seats.map((x, i) => `<div class="seat"><span class="grow">${esc(x.name)}</span>${x.you ? '<span class="tag gold">You</span>' : ''}${x.bot ? '<span class="tag">Bot</span>' : ''}${!x.on ? '<span class="tag off">Offline</span>' : ''}${host && !x.you ? `<button class="ghost small" data-a="remove" data-i="${i}">Remove</button>` : ''}</div>`).join('');
-  const dis = host ? '' : 'disabled';
-  const modes = Object.entries(MODES).map(([k, v]) => `<label class="opt"><input type="radio" name="mode" value="${k}" ${cfg.mode === k ? 'checked' : ''} ${dis}><span><b>${v[0]}</b><span class="sub">${v[1]}</span></span></label>`).join('');
-  const mods = MODS.map(([k, n, d, stdOnly]) => { const off = (stdOnly && nine) || (k === 'roulette' && (cfg.mods.steal || cfg.mods.auction)) || (k === 'auction' && cfg.mods.steal) || (k === 'gopoints' && cfg.mods.gotax); return `<label class="opt ${off ? 'disabled' : ''}"><input type="checkbox" data-mod="${k}" ${cfg.mods[k] ? 'checked' : ''} ${dis} ${off ? 'disabled' : ''}><span><b>${n}${stdOnly ? ' <span class="tag">Not in Nine-card</span>' : ''}</b><span class="sub">${d}</span></span></label>`; }).join('');
-  return `<div class="row"><h1 class="grow">Cribbage Variants</h1><button class="ghost small" data-a="leave">Leave</button></div>
-  <div class="panel"><div class="row"><div class="grow"><div class="sub">Table code</div><div class="code">${esc(S.code)}</div></div><button class="ghost" data-a="copy">Copy invite link</button></div></div>
-  <div class="panel"><h2>Seats (${S.seats.length} of 4)</h2>${seats}
-    ${host ? `<div class="row" style="margin-top:8px"><button class="ghost" data-a="addbot" ${S.seats.length >= 4 ? 'disabled' : ''}>Add a bot</button><span class="grow"></span><button data-a="start" ${S.seats.length < 2 ? 'disabled' : ''}>Start game</button></div>` : '<p class="sub">Waiting for the host to start the game.</p>'}</div>
-  ${legLobbyCard(host)}<div class="panel"><h2>Game</h2>${modes}
-    <div class="opt"><span class="grow"><b>Play to</b></span><select id="target" ${dis}>${[31, 61, 121, 181, 241].map((t) => `<option ${cfg.target === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
-  <div class="panel"><h2>Variants</h2>${selBar(cfg, host)}${host ? `<div class="opt"><span class="grow"><b>Random variants</b><span class="sub">Switches every variant off, then turns on this many at random. ${Object.values(cfg.mods).filter(Boolean).length} on now.</span></span><input type="number" id="randn" min="0" max="${MODS.length}" value="${randN}" style="width:4.5em"> <button class="ghost small" data-a="randmods">Pick</button></div>` : '<p class="sub">Only the host can change these.</p>'}${mods}</div><div id="conn"></div>`;
 }
 
 // Points needed to land on the next spring (multiple of 11) and pit (multiple of 13, unless it is also a spring).
@@ -776,12 +704,12 @@ function ringGaps(score, target) {
   }
   return { spring, pit };
 }
-const PCOL = ['#ff6b4a', '#4fb3ff', '#ffd23f', '#8ee07a'];
+const PCOL = ['#e0604a', '#59a5de', '#b38be0', '#7dbd68']; // seat colours that sit well on felt and brass
 // Pegging board: rows of 30 holes, one lane per player, front peg on the score and back peg on the previous score.
 function boardHtml(g) {
   const n = g.players.length, T = g.cfg.target;
-  // Phones get 15 holes a row (twice the size) for games to 121 or less; otherwise 30 a row.
-  const PER = window.innerWidth < 560 && T <= 121 ? 15 : 30, rows = (T - 1) / PER;
+  // 15 holes a row for games to 121 or less, so the holes stay readable in the side column; otherwise 30 a row.
+  const PER = T <= 121 ? 15 : 30, rows = (T - 1) / PER;
   const left = 36, sp = 19, gap5 = 4, lane = 13, rowGap = 20, top = 18;
   const hx = (i) => left + (i - 1) * sp + Math.floor((i - 1) / 5) * gap5;
   const W = hx(PER) + 30, rowH = n * lane, H = top + 8 + rows * rowH + (rows - 1) * rowGap;
@@ -820,7 +748,7 @@ function boardHtml(g) {
     if (p.prev !== p.score) o += `<circle cx="${bx}" cy="${by}" r="4.4" fill="${PCOL[li]}" opacity=".5" stroke="rgba(0,0,0,.4)" stroke-width=".8"/>`;
     o += `<g data-fl="p${li}"><circle cx="${fx}" cy="${fy + 1}" r="5.4" fill="rgba(0,0,0,.35)"/><circle cx="${fx}" cy="${fy}" r="5.2" fill="${PCOL[li]}" stroke="#fff" stroke-width="1.3"/><circle cx="${fx - 1.6}" cy="${fy - 1.7}" r="1.5" fill="#fff" opacity=".65"/></g>`;
   });
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Pegging board. ${g.players.map((p) => esc(p.name) + ' ' + p.score).join(', ')}">${o}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" class="board" role="img" aria-label="Pegging board. ${g.players.map((p) => esc(p.name) + ' ' + p.score).join(', ')}">${o}</svg>`;
 }
 
 function rulesHtml(cfg) {
@@ -934,65 +862,6 @@ function handCards(g) {
       return cardHtml(c, '', '', 'disabled');
     }).join('')}${g.bonus.length ? '<span class="hgap" style="width:10px"></span>' + g.bonus.map((c) => cardHtml(c, '', '<span class="who">whacked</span>', 'disabled')).join('') : ''}${g.mystery && !g.show ? '<span class="hgap" style="width:10px"></span><button class="card back blind" disabled aria-label="Mystery card"><span class="r">MYSTERY</span></button>' : ''}`;
 }
-function showHtml(g) {
-  let show = '';
-  if (g.show) {
-    const line = (title, h) => `<div class="showhand"><div class="row"><b class="grow">${title}</b><span class="tot">${h.total}</span></div><div class="cards" style="margin:6px 0">${h.cards.map((c) => cardHtml(c, 'sm', c === h.mystery ? '<span class="who">mystery</span>' : h.bonus && h.bonus.includes(c) ? '<span class="who">whacked</span>' : '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(h.starter, 'sm', '<span class="who">starter</span>', 'disabled')}</div>${h.speed && h.speed.length ? `<div class="sub" style="margin-top:6px">Speed crib: scores ${h.speedScore}, already included in the total above</div><div class="cards" style="margin:6px 0">${h.speed.map((c) => cardHtml(c, 'sm', '', 'disabled')).join('')}</div>` : ''}<div class="parts" style="padding-top:6px">${h.parts.length ? h.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}${h.wild && h.wild.length ? ` · Joker counted as ${h.wild.map(cardText).join(', ')}` : ''}${h.gambleCard ? ` · Gamble card ${cardText(h.gambleCard)}` : ''}</div></div>`;
-    show = `<div class="panel"><h2>${g.show.reference ? 'The show, for reference only' : 'The show'}</h2>${g.show.reference ? '<p class="sub">The game ended during pegging, so these points were not scored.</p>' : ''}${g.show.hands.map((h) => line(esc(g.players[h.p].name), h)).join('')}${line(`Crib (${esc(g.players[g.show.crib.owner].name)})`, g.show.crib)}
-      ${g.show.crib.flip ? `<div class="row"><span class="sub">Top card:</span>${cardHtml(g.show.crib.flip, 'sm', '', 'disabled')}</div>` : ''}
-      ${g.show.crib.notes.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
-  }
-  return show;
-}
-
-function tableHtml() {
-  const g = S.game, me = g.me, n = g.players.length, host = S.host === S.you;
-  bindGame(g);
-  const key = g.handNo + ':' + g.phase;
-  if (key !== selKey) { sel = {}; selKey = key; }
-  const acting = (i) => g.pending.includes(i);
-  const scores = g.players.map((p, i) => `<div class="sc ${acting(i) ? 'act' : ''}"><div class="nm"><span class="dot" style="background:${PCOL[i]}"></span>${esc(p.name)} ${p.role ? `<span class="tag">${esc(p.role)}</span>` : ''}${i === g.dealer ? '<span class="tag gold">D</span>' : ''}${i === me ? '<span class="tag">You</span>' : ''}${g.peg && g.phase === 'peg' && g.peg.bomb === i ? '<span class="tag off">Bomb</span>' : ''}${g.hot === i ? '<span class="tag off">Hot seat</span>' : ''}${g.shop ? `<span class="tag">${g.shop.coins[i]} coins</span>` : ''}${g.shop && g.shop.perks[i].length ? `<div class="sub" style="white-space:normal;font-size:.75rem">${g.shop.perks[i].map((k) => esc(g.catalog.perks[k][0])).join(', ')}</div>` : ''}${g.levels && Object.values(g.levels[i]).some((v) => v) ? `<div class="sub" style="white-space:normal;font-size:.75rem">${Object.entries(g.levels[i]).filter(([, v]) => v).map(([k, v]) => `${k} Lv${v}`).join(', ')}</div>` : ''}${!S.seats[i].on ? `<span class="tag off">Offline</span>${host ? ` <button class="ghost small" data-a="botify" data-i="${i}">Make bot</button>` : ''}` : ''}</div><div class="bar"><i style="width:${Math.min(100, (p.score / g.cfg.target) * 100)}%"></i></div><div class="num"><span data-fl="s${i}" style="display:inline-block">${p.score}</span>${g.cfg.mods.springs && !g.over ? ((r) => `${r.spring ? `<span class="gap up" title="Points to the next spring">▲${r.spring}</span>` : ''}${r.pit ? `<span class="gap dn" title="Points to the next pit">▼${r.pit}</span>` : ''}`)(ringGaps(p.score, g.cfg.target)) : ''}</div></div>`).join('');
-
-  const [prompt, action] = phasePrompt(g);
-  const starters = [g.starter, g.starter2, g.cut2].filter(Boolean);
-  const mid = `<div><div class="sub">Starter</div><div class="cards">${starters.length ? starters.map((c) => cardHtml(c, '', '', 'disabled')).join('') : '<span class="card back"></span>'}</div>${g.blackout ? '<div class="sub">Hidden: Blackout</div>' : ''}${g.gift ? `<div class="sub" style="margin-top:8px">Your own starter</div><div class="cards">${cardHtml(g.gift, 'sm', '', 'disabled')}</div>` : ''}
-      <div class="sub" style="margin-top:10px">Crib (${g.cribCount})${g.cribOwner >= 0 ? ' · ' + esc(g.players[g.cribOwner].name) + ' won it' : ''}${g.phase === 'pick' || g.sideCount && g.phase === 'discard' ? ` · Side (${g.sideCount})` : ''}</div>
-      <div class="cards">${g.openCrib ? g.openCrib.map((x) => x.cards.map((c) => cardHtml(c, 'sm', `<span class="who">${esc(g.players[x.p].name)}</span>`, 'disabled')).join('')).join('') + backHtml(g.cribCount - g.openCrib.reduce((a, x) => a + x.cards.length, 0)) : backHtml(g.cribCount)}</div></div>
-    <div>${g.peg && g.phase === 'peg' ? `<div class="row"><div><div class="sub">Count</div><div class="count">${g.cfg.mods.countdown ? g.limit - g.peg.count : g.peg.count}<span class="sub"> ${g.cfg.mods.countdown ? 'down to 0' : '/ ' + g.limit}</span></div></div>${g.cfg.mods.royal && n > 2 ? `<span class="tag">Order ${g.peg.dir > 0 ? '→' : '←'}</span>` : ''}</div>
-      ${!g.peg.seq.length && g.peg.prev ? '<div class="sub" style="margin-top:8px">Last count, now cleared. Final card: ' + esc(g.players[g.peg.prev[g.peg.prev.length - 1].p].name) + '</div>' : ''}<div class="cards" style="margin-top:10px;min-height:70px;padding-bottom:10px">${(g.peg.seq.length ? g.peg.seq : g.peg.prev || []).map((e) => cardHtml(e.card, g.peg.seq.length ? 'sm' : 'sm dim', `<span class="who">${esc(g.players[e.p].name)}</span>${e.as !== undefined ? `<span class="bd">= ${e.as ? ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'][e.as] : '0'}</span>` : ''}`, 'disabled')).join('')}</div>` : ''}
-      ${g.side ? `<div class="sub">Side cards</div><div class="cards">${g.side.map((c) => cardHtml(c, 'can', '', 'data-a="pick"')).join('')}</div>` : ''}
-      <div class="sub" style="margin-top:6px">${g.players.map((p, i) => (i === me ? '' : `${esc(p.name)}: ${p.cards} card${p.cards === 1 ? '' : 's'}`)).filter(Boolean).join(' · ')}</div></div>`;
-
-  let hand = '';
-  if (me >= 0 && (g.hand.length || (g.bonus.length && !g.show))) {
-    hand = `<div class="panel"><div class="row"><span class="sub grow">Your hand</span><button class="ghost small" data-a="sort" aria-pressed="${sortHand}">${sortHand ? 'Sorted by rank ✓' : 'Sort by rank'}</button></div><div class="cards" style="padding-top:12px">${handCards(g)}</div></div>`;
-  }
-
-  if (g.draftRow) hand = `<div class="panel"><div class="sub">Draft row</div><div class="cards" style="padding-top:8px">${g.draftRow.map((c) => (g.draftTurn === me ? cardHtml(c, 'can', '', 'data-a="draft"') : cardHtml(c, '', '', 'disabled'))).join('')}</div></div>` + hand;
-  if (g.speed && g.speed.length && g.phase !== 'show' && !g.over) hand += `<div class="panel"><div class="sub">Your speed crib. It scores with the starter at the show.</div><div class="cards" style="padding-top:8px">${g.speed.map((c) => cardHtml(c, 'sm', '', 'disabled')).join('')}</div></div>`;
-  if (g.wheelAsk) hand = `<div class="panel"><div class="sub">Your hand and the starter</div><div class="cards" style="padding-top:8px">${g.wheelAsk.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(g.wheelAsk.starter, '', '', 'disabled')}</div><div class="parts" style="padding-top:8px">${g.wheelAsk.parts.length ? g.wheelAsk.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}</div></div>`;
-  if (g.cut) hand = `<div class="panel"><div class="sub">Your hand</div><div class="cards" style="padding-top:8px">${g.cut.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}</div>
-    <div class="sub" style="padding-top:12px">Tap a starter to choose it</div><div class="row" style="align-items:flex-start;gap:18px;padding-top:8px">${g.cut.options.map((o) => `<div style="max-width:220px">${cardHtml(o.starter, 'can', '', 'data-a="cut"')}<div class="tot" style="padding-top:6px">${o.total} point${o.total === 1 ? '' : 's'}</div><div class="parts">${o.parts.length ? o.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}</div></div>`).join('')}</div></div>`;
-  if (g.gamble) hand = `<div class="panel"><div class="sub">Your hand and the starter</div><div class="cards" style="padding-top:8px">${g.gamble.cards.map((c) => cardHtml(c, '', '', 'disabled')).join('')}<span style="width:8px"></span>${cardHtml(g.gamble.starter, '', '', 'disabled')}</div><div class="parts" style="padding-top:8px">${g.gamble.parts.length ? g.gamble.parts.map((p) => `${esc(p[0])} ${p[1]}`).join(' · ') : 'Nothing'}</div></div>`;
-  let shop = '';
-  if (g.shop && g.phase === 'show' && me >= 0) {
-    const coins = g.shop.coins[me], mine = g.shop.perks[me], full = mine.length >= g.catalog.maxPerks;
-    shop = `<div class="panel"><h2>Perk Shop <span class="tag gold">${coins} coins</span></h2>${g.shop.offers.length ? g.shop.offers.map((k) => { const v = g.catalog.perks[k]; return `<div class="opt"><span class="grow"><b>${esc(v[0])}</b><span class="sub">${esc(v[2])}</span></span><button class="small" data-a="buy" data-k="${k}" ${coins >= v[1] && !full ? '' : 'disabled'}>Buy for ${v[1]}</button></div>`; }).join('') : '<p class="sub">Nothing left on offer this hand.</p>'}
-      <p class="sub" style="padding-top:8px">${mine.length ? `Your perks (${mine.length} of ${g.catalog.maxPerks}): ` + mine.map((k) => `<b>${esc(g.catalog.perks[k][0])}</b>`).join(', ') : `You have no perks yet. You can hold ${g.catalog.maxPerks}.`}</p></div>`;
-  }
-  const show = showHtml(g);
-  return `<div class="row"><span class="code" style="font-size:1.1rem">${esc(S.code)}</span><span class="sub grow">Hand ${g.handNo} · ${MODES[g.cfg.mode][0]} to ${g.cfg.target}${tableStatus(g).map((x) => ' · ' + x).join('')}</span><button class="ghost small" data-a="rules">Rules</button><button class="ghost small" data-a="abandon">${S.host === S.you ? 'Abandon game' : 'Leave'}</button></div>
-  <div id="conn"></div>
-  <div class="panel scores">${scores}</div>
-  <div class="panel mid">${mid}</div>
-  ${g.boss ? `<div class="panel" style="border-color:#ff6b4a"><b>Boss Hand: ${esc(g.boss.name)}.</b> <span class="sub">${esc(g.boss.text)} The best hand wins 5.</span></div>` : ''}
-  ${g.event || g.rps ? `<div class="panel">${g.event ? `<b>Event: ${esc(g.event.name)}.</b> <span class="sub">${esc(g.event.text)}</span>` : ''}${g.rps ? `<div class="sub">Throws: ${g.rps.map((v, i) => `${esc(g.players[i].name)} ${{ r: 'Rock', p: 'Paper', s: 'Scissors' }[v]}`).join(', ')}</div>` : ''}</div>` : ''}
-  <div class="prompt">${prompt}</div>${action ? `<div class="row">${action}</div>` : ''}
-  ${hand}${shop}${show}
-  <div class="panel"><div class="sub">Log</div><div class="log" id="log">${g.log.map((l) => `<div>${esc(l)}</div>`).join('')}</div></div>
-  <div class="panel" style="padding:8px">${boardHtml(g)}${g.cfg.mods.springs ? '<div class="sub" style="padding:6px 4px 0">Green rings are springs (+5). Red rings are pits (−5). Beside each score, ▲ is the points needed to land on the next spring and ▼ the next pit.</div>' : ''}</div>`;
-}
-
 // Apply the change locally straight away, so a second quick change builds on it instead of on stale options.
 let randN = 5;
 // Pairs that cannot both be on (the server switches one off), so the random pick avoids them.
@@ -1065,6 +934,7 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'cut') send({ t: 'cut', card: el.dataset.c });
   else if (a === 'sort') { sortHand = !sortHand; store.set('crib.sort', sortHand ? '1' : '0'); render(); }
   else if (a === 'vote') send({ t: 'vote', yes: el.dataset.y === '1' });
+  else if (a === 'grp') { const k = el.dataset.k; if (!lobOpen.delete(k)) lobOpen.add(k); render(); }
   else if (a === 'showsel') { showSel = !showSel; render(); }
   else if (a === 'clearmods') { clearedMods = Object.keys(S.cfg.mods).filter((k) => S.cfg.mods[k]); pushCfg((c) => { for (const k of Object.keys(c.mods)) c.mods[k] = false; }); render(); }
   else if (a === 'restoremods') { const back = clearedMods; clearedMods = []; pushCfg((c) => { for (const k of back) c.mods[k] = true; }); render(); }
@@ -1096,6 +966,10 @@ document.addEventListener('change', (ev) => {
   else if (el.dataset.mod) pushCfg((c) => { c.mods[el.dataset.mod] = el.checked; if (c.mods.steal) { c.mods.roulette = false; c.mods.auction = false; } if (c.mods.auction) c.mods.roulette = false; });
 });
 
+</script>
+<script src="legacy.js?v=2026-12-23e"></script>
+<script src="table.js?v=2026-12-23e"></script>
+<script>
 render();
 // Following an invite link: join straight away if we already know the player's name.
 (() => { const h = (location.hash || '').replace('#', '').toUpperCase(); if (/^[A-Z]{4}$/.test(h) && myName) { code = h; wantCreate = false; connect(); } })();
