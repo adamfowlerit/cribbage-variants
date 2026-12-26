@@ -200,8 +200,8 @@ details>summary{cursor:pointer}
 @media (min-width:760px){#app{padding-top:22px}.panel{padding:18px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
-<link rel="stylesheet" href="legacy.css?v=2026-12-23e">
-<link rel="stylesheet" href="table.css?v=2026-12-23e">
+<link rel="stylesheet" href="legacy.css?v=2026-12-26a">
+<link rel="stylesheet" href="table.css?v=2026-12-26a">
 </head>
 <body class="leg ord">
 <div class="toasts" id="toasts"></div>
@@ -379,6 +379,10 @@ let pid = store.get('crib.pid');
 if (!pid) { pid = (crypto.randomUUID ? crypto.randomUUID() : 'p-' + Math.random().toString(36).slice(2) + Date.now().toString(36)); store.set('crib.pid', pid); }
 let myName = store.get('crib.name') || '';
 let sortHand = store.get('crib.sort') === '1';
+// Tables this browser can go back to (a game or a Legacy campaign under way), newest first, for the front page.
+const recentTables = () => { try { return (JSON.parse(store.get('crib.tables') || '[]') || []).filter((x) => x && /^[A-Z]{4}$/.test(x.c) && Date.now() - x.t < 60 * 864e5); } catch { return []; } };
+function noteTable(c, what) { const list = recentTables().filter((x) => x.c !== c); if (what) list.unshift({ c, t: Date.now(), w: what }); store.set('crib.tables', JSON.stringify(list.slice(0, 4))); }
+const tableWhat = (m) => (m.camp && !m.camp.done ? `Legacy campaign, ${m.camp.played} of ${m.camp.games} games played` : m.game && !m.game.over ? 'Game in progress' : '');
 const RORD = 'A23456789TJQK', SORD = 'CDHS';
 // Rank order A to K, suits within a rank; jokers and the blind card go last.
 const shownRank = (c) => (LEG && LEG.face && LEG.face[c]) || c[0]; // a flipped two-faced card shows its second value
@@ -391,20 +395,42 @@ let ENH = {}, ENHLABEL = {}; // enhancements the viewer may see, and their card 
 let ws = null, S = null, code = null, wantCreate = false, sel = {}, selKey = '', retry = null, closedByUser = false;
 
 function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = 'none'), 3500); }
-function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); else if (o.t !== 'join' && o.t !== 'poke') toast('Not connected. Trying again…'); }
 
+let pingWait = null, lastState = 0, pokes = 0;
 function connect() {
-  closedByUser = false;
+  closedByUser = false; clearTimeout(retry); clearTimeout(pingWait); pingWait = null;
+  if (ws) { const old = ws; ws = null; try { old.close(); } catch {} } // a replaced socket's handlers do nothing (see `sock !== ws`)
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}/ws?room=${code}`);
-  ws.onopen = () => { setConn(''); send({ t: 'join', id: pid, name: myName, create: wantCreate }); };
-  ws.onmessage = (ev) => {
+  const sock = ws = new WebSocket(`${proto}://${location.host}/ws?room=${code}`);
+  sock.onopen = () => { if (sock !== ws) return; setConn(''); send({ t: 'join', id: pid, name: myName, create: wantCreate }); };
+  sock.onmessage = (ev) => {
+    if (sock !== ws) return;
+    if (ev.data === 'pong') { clearTimeout(pingWait); pingWait = null; return; }
     const m = JSON.parse(ev.data);
-    if (m.t === 'error') { toast(m.msg); if (m.fatal) { closedByUser = true; ws.close(); code = null; S = null; history.replaceState(null, '', location.pathname); render(); } return; }
-    if (m.t === 'state') { S = m; wantCreate = false; if (location.hash !== '#' + m.code) history.replaceState(null, '', '#' + m.code); render(); }
+    if (m.t === 'error' && m.taken && wantCreate) { fetch('/api/new').then((r) => r.json()).then((j) => { code = j.code; connect(); }).catch(() => toast('Could not reach the server.')); return; }
+    if (m.t === 'error') { toast(m.msg); if (m.fatal) { noteTable(code, ''); closedByUser = true; ws.close(); code = null; S = null; history.replaceState(null, '', location.pathname); render(); } return; }
+    if (m.t === 'state') { S = m; if (m.seats.some((x) => x.you)) noteTable(m.code, tableWhat(m)); lastState = Date.now(); pokes = 0; wantCreate = false; if (location.hash !== '#' + m.code) history.replaceState(null, '', '#' + m.code); render(); }
   };
-  ws.onclose = () => { if (closedByUser || !code) return; setConn('Connection lost. Reconnecting…'); clearTimeout(retry); retry = setTimeout(connect, 1500); };
+  sock.onclose = () => { if (sock !== ws || closedByUser || !code) return; setConn('Connection lost. Reconnecting…'); clearTimeout(retry); retry = setTimeout(connect, 1500); };
 }
+// A phone that slept or changed network can leave a socket that looks open but is dead. Ask the server for a sign of life
+// now and then, and straight away when the page comes back into view; with no answer in 6 seconds, connect again.
+function ping() {
+  if (!code || closedByUser || !ws || pingWait) return;
+  if (ws.readyState > 1) { connect(); return; }
+  if (ws.readyState !== 1) return;
+  ws.send('ping');
+  pingWait = setTimeout(() => { pingWait = null; if (code && !closedByUser) { setConn('Connection lost. Reconnecting…'); connect(); } }, 6000);
+}
+setInterval(() => { if (!document.hidden) ping(); }, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+// A bot that has not moved for 9 seconds may have lost its timer: nudge the server, three times at most.
+setInterval(() => {
+  const g = S && S.game;
+  if (!g || g.over || !ws || ws.readyState !== 1 || pokes >= 3 || Date.now() - lastState < 9000 * (pokes + 1)) return;
+  if (g.pending.some((i) => S.seats[i] && S.seats[i].bot)) { pokes++; send({ t: 'poke' }); }
+}, 3000);
 function setConn(t) { const c = $('conn'); if (c) c.textContent = t; }
 
 // Hovering (or long-pressing) any card with a change explains it: stickers, owners and their powers.
@@ -549,7 +575,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-23e';
+const CLIENT_V = '2026-12-26a';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -680,7 +706,7 @@ function render() {
   app.innerHTML = S.game ? tableHtml() : lobbyHtml();
   app.querySelectorAll('[data-keep]').forEach((el) => { el.scrollTop = keep[el.dataset.keep] || 0; });
   if (id && $(id)) { $(id).focus({ preventScroll: true }); if (at !== null && $(id).setSelectionRange) try { $(id).setSelectionRange(at, at); } catch {} } // typing survives someone else's change
-  legTip(null);
+  legFit(); legTip(null);
   flipFl(before);
   const lg = $('log'); if (lg) lg.scrollTop = lg.scrollHeight; // keep the newest log lines in view
 }
@@ -883,7 +909,8 @@ function pushCfg(mut) { const cfg = JSON.parse(JSON.stringify(S.cfg)); mut(cfg);
 document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-a]');
   if (!el) return;
-  const a = el.dataset.a, g = S && S.game;
+  if (el.dataset.a === 'rejoin') $('joincode').value = el.dataset.code;
+  const a = el.dataset.a === 'rejoin' ? 'join' : el.dataset.a, g = S && S.game;
   if (a === 'create' || a === 'join') {
     myName = ($('name').value || '').trim() || 'Player'; store.set('crib.name', myName);
     if (a === 'create') {
@@ -967,8 +994,8 @@ document.addEventListener('change', (ev) => {
 });
 
 </script>
-<script src="legacy.js?v=2026-12-23e"></script>
-<script src="table.js?v=2026-12-23e"></script>
+<script src="legacy.js?v=2026-12-26a"></script>
+<script src="table.js?v=2026-12-26a"></script>
 <script>
 render();
 // Following an invite link: join straight away if we already know the player's name.

@@ -28,6 +28,8 @@ export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.room = null;
+    // The page's "ping" is answered without waking the room (see the page's ping()).
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
   async load() {
@@ -54,6 +56,7 @@ export class Room extends DurableObject {
   }
 
   async webSocketMessage(ws, raw) {
+    if (raw === 'ping') return ws.send('pong');
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     if (!msg || typeof msg.t !== 'string') return;
@@ -66,10 +69,14 @@ export class Room extends DurableObject {
         if (!msg.create) return ws.send(JSON.stringify({ t: 'error', msg: 'No room with that code.', fatal: true }));
         room = this.room = newRoom(att.code);
       }
+      // A new table's random code can match an old table. The page then asks for another code.
+      else if (msg.create && !room.seats.some((x) => x.id === pid)) return ws.send(JSON.stringify({ t: 'error', msg: 'That table code is in use.', taken: true }));
       att.pid = pid;
       ws.serializeAttachment(att);
     }
     if (!room || !att.pid) return;
+    // A page that has waited too long for a bot asks for the timer to be set again, if it was lost.
+    if (msg.t === 'poke') { if ((await this.ctx.storage.getAlarm()) == null) await this.sync(); return; }
     const con = this.connected();
     const err = handle(room, att.pid, msg, con);
     if (err) ws.send(JSON.stringify({ t: 'error', msg: err }));

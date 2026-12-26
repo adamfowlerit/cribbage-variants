@@ -65,28 +65,33 @@ async function game(cfg, label) {
   console.log(`${label}: finished in ${hands + 1} hands, scores ${g.players.map((p) => p.name + ' ' + p.score).join(', ')}, winner ${g.winners.map((i) => g.players[i].name).join('+')}${g.sudden ? ' (sudden end)' : ''}`);
   a.ws.close(); b2.ws.close();
 }
-await game({ mode: 'standard', target: 61, mods: { steal: true, trump: true, royal: true, springs: true, doublecut: true } }, 'standard + steal/trump/royal/springs');
-await game({ mode: 'nine', target: 121, mods: { jokers: true, poker: true, open: true } }, 'nine-card + jokers/poker/open');
-await game({ mode: 'standard', target: 61, mods: { countdown: true, bust: true, thief: true, ghost: true, bomb: true, pass: true, roulette: true, blind: true, double: true, poison: true } }, 'standard + all ten new variants');
-await game({ mode: 'nine', target: 121, mods: { bust: true, pass: true, blind: true, double: true, poison: true, bomb: true } }, 'nine-card + bust/pass/blind/double/poison/bomb');
-await game({ mode: 'standard', target: 61, mods: { jokers: true, sevens: true, doublepairs: true, tens: true, aces: true, streak: true, finish: true, underdog: true, colours: true, blacklady: true, royals: true } }, 'standard + jokers and the third batch');
-await game({ mode: 'standard', target: 61, mods: { rps: true, snap: true, chaos: true, magic: true, doublecut: true } }, 'standard + crazy rules and double cut');
-await game({ mode: 'standard', target: 61, mods: { gopher: true, snap: true, mystery: true, chaos: true, slots: true } }, 'standard + gopher, mystery card, chaos, slots');
-await game({ mode: 'standard', target: 61, mods: { auction: true, draft: true, hotseat: true, bounty: true, clock: true, wheel: true, dice: true, whack: true, trivia: true, meteor: true } }, 'standard + fourth batch');
-await game({ mode: 'nine', target: 121, mods: { draft: true, wheel: true, whack: true, trivia: true, meteor: true, auction: true } }, 'nine-card + draft/wheel/whack/trivia/meteor/auction');
-await game({ mode: 'standard', target: 61, mods: { tokens: true, bust: true } }, 'standard + power tokens');
-await game({ mode: 'standard', target: 61, mods: { shop: true, enhance: true, levels: true, boss: true } }, 'standard + perk shop, enhanced cards, levels, bosses');
-await game({ mode: 'standard', target: 61, mods: { nineteen: true, back10: true, nullpoint: true, threeruns: true, noregrets: true, blackhole: true, rubberband: true, stinkhole: true, rockcrib: true, gopoints: true, oneeyed: true, twocuts: true } }, 'standard + published variants');
-await game({ mode: 'standard', target: 61, mods: { thirtyone: true, contemplation: true, captain: true, threecut: true } }, 'standard + cribbage 31, contemplation, captain, three cut');
-await game({ mode: 'standard', target: 61, mods: { speedcrib: true, drawcrib: true } }, 'standard + speed crib, draw cribbage');
-await game({ mode: 'standard', target: 61, mods: { drawcrib2: true } }, 'standard + double draw cribbage');
-await game({ mode: 'standard', target: 61, mods: { pairswap: true, magnet: true, jumpjack: true, hothands: true, cribraid: true } }, 'standard + pair swap/magnet/jumping jack/hot hands/crib raid');
-await game({ mode: 'standard', target: 61, mods: { cursed: true, quake: true, tornado: true, polter: true, pot: true } }, 'standard + cursed/earthquake/tornado/poltergeist/pot');
-await game({ mode: 'standard', target: 61, mods: { stairs: true, oddseven: true, handduel: true, hotsuit: true, gotax: true } }, 'standard + stairs/odds-evens/duel/hot suit/go tax');
-await game({ mode: 'standard', target: 61, mods: { superspeed: true } }, 'standard + super speed crib');
-await game({ mode: 'standard', target: 61, mods: { jokerzero: true } }, 'standard + zero jokers');
-await game({ mode: 'five', target: 61, mods: {} }, 'five-card');
-await game({ mode: 'seven', target: 61, mods: {} }, 'seven-card');
-await game({ mode: 'shotgun', target: 31, mods: {} }, 'shotgun');
+// Every game takes about half a minute. A third argument such as 8-15 plays only those games (counting from 1).
+const GAMES = [
+  [{ mode: 'standard', target: 61, mods: { steal: true, trump: true, royal: true, springs: true, doublecut: true } }, 'standard + steal/trump/royal/springs'],
+  [{ mode: 'nine', target: 121, mods: { jokers: true, poker: true, open: true } }, 'nine-card + jokers/poker/open'],
+  [{ mode: 'standard', target: 61, mods: { countdown: true, bust: true, thief: true, ghost: true, bomb: true, pass: true, roulette: true, blind: true, double: true, poison: true } }, 'standard + all ten new variants'],
+  [{ mode: 'nine', target: 121, mods: { bust: true, pass: true, blind: true, double: true, poison: true, bomb: true } }, 'nine-card + bust/pass/blind/double/poison/bomb'],
+  [{ mode: 'standard', target: 61, mods: { jokers: true, sevens: true, doublepairs: true, tens: true, aces: true, streak: true, finish: true, underdog: true, colours: true, blacklady: true, royals: true } }, 'standard + jokers and the third batch'],
+  [{ mode: 'standard', target: 61, mods: { rps: true, snap: true, chaos: true, magic: true, doublecut: true } }, 'standard + crazy rules and double cut'],
+  [{ mode: 'standard', target: 61, mods: { gopher: true, snap: true, mystery: true, chaos: true, slots: true } }, 'standard + gopher, mystery card, chaos, slots'],
+  [{ mode: 'standard', target: 61, mods: { auction: true, draft: true, hotseat: true, bounty: true, clock: true, wheel: true, dice: true, whack: true, trivia: true, meteor: true } }, 'standard + fourth batch'],
+  [{ mode: 'nine', target: 121, mods: { draft: true, wheel: true, whack: true, trivia: true, meteor: true, auction: true } }, 'nine-card + draft/wheel/whack/trivia/meteor/auction'],
+  [{ mode: 'standard', target: 61, mods: { tokens: true, bust: true } }, 'standard + power tokens'],
+  [{ mode: 'standard', target: 61, mods: { shop: true, enhance: true, levels: true, boss: true } }, 'standard + perk shop, enhanced cards, levels, bosses'],
+  [{ mode: 'standard', target: 61, mods: { nineteen: true, back10: true, nullpoint: true, threeruns: true, noregrets: true, blackhole: true, rubberband: true, stinkhole: true, rockcrib: true, gopoints: true, oneeyed: true, twocuts: true } }, 'standard + published variants'],
+  [{ mode: 'standard', target: 61, mods: { thirtyone: true, contemplation: true, captain: true, threecut: true } }, 'standard + cribbage 31, contemplation, captain, three cut'],
+  [{ mode: 'standard', target: 61, mods: { speedcrib: true, drawcrib: true } }, 'standard + speed crib, draw cribbage'],
+  [{ mode: 'standard', target: 61, mods: { drawcrib2: true } }, 'standard + double draw cribbage'],
+  [{ mode: 'standard', target: 61, mods: { pairswap: true, magnet: true, jumpjack: true, hothands: true, cribraid: true } }, 'standard + pair swap/magnet/jumping jack/hot hands/crib raid'],
+  [{ mode: 'standard', target: 61, mods: { cursed: true, quake: true, tornado: true, polter: true, pot: true } }, 'standard + cursed/earthquake/tornado/poltergeist/pot'],
+  [{ mode: 'standard', target: 61, mods: { stairs: true, oddseven: true, handduel: true, hotsuit: true, gotax: true } }, 'standard + stairs/odds-evens/duel/hot suit/go tax'],
+  [{ mode: 'standard', target: 61, mods: { superspeed: true } }, 'standard + super speed crib'],
+  [{ mode: 'standard', target: 61, mods: { jokerzero: true } }, 'standard + zero jokers'],
+  [{ mode: 'five', target: 61, mods: {} }, 'five-card'],
+  [{ mode: 'seven', target: 61, mods: {} }, 'seven-card'],
+  [{ mode: 'shotgun', target: 31, mods: {} }, 'shotgun'],
+];
+const [from, to] = (process.argv[3] || `1-${GAMES.length}`).split('-').map(Number);
+for (const [cfg, label] of GAMES.slice(from - 1, to)) await game(cfg, label);
 console.log('ws tests passed');
 process.exit(0);

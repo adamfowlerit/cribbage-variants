@@ -26,6 +26,8 @@ body.ord #app:has(.lob){font-size:max(15px,var(--fs))}
 .ord .home .lhead{padding:0;margin:0;justify-content:center;text-align:center}.ord .home .lhead h1{font-size:3.4em}.ord .home>.say{text-align:center;margin-top:-.6em}
 .ord .ways{display:flex;flex-wrap:wrap;align-items:center;gap:.8em;margin-top:1em}.ord .ways .or{color:var(--dim)}
 .ord #app .ways .go1,.ord #app .lgo .go1{font-size:1.2em;padding:.55em 1.4em}
+.ord .rcs{display:grid;gap:.45em;margin-top:1em}.ord .rcs>span{color:var(--dim)}
+.ord #app .rcs button{display:flex;align-items:baseline;gap:.8em;text-align:left;padding:.5em .8em}.ord .rcs small{color:#d9c79d;font-size:.95em}
 .ord .jn{display:flex;gap:.5em}.ord #joincode{width:6em;text-transform:uppercase;letter-spacing:.18em}
 .ord .sgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(13em,1fr));gap:.6em;margin-top:.7em}
 .ord .sgs a{display:grid;gap:.1em;padding:.6em .8em;border-radius:.5em;color:var(--ink);text-decoration:none;border:1px solid rgba(226,189,116,.35);background:rgba(20,10,4,.42)}
@@ -109,14 +111,16 @@ body.ord:has(.ordt) #app{height:100%}
   .ord .mid3{grid-template-columns:1fr 1fr;gap:.4em .8em}.ord .mid3 .cen{grid-column:1/-1;grid-row:2}
   .ord .spot .card{--cs:.6em}.ord .heap{min-height:4.9em}.ord .spot .slot{width:3.4em}
   .ord .spot .card.sm{--cs:.52em}
-  .ord .count1{min-height:0;grid-template-columns:1fr;justify-items:center}.ord .count1 .cl,.ord .count1 .pops{display:none}.ord .cm b{font-size:3.6em}
+  .ord .count1{min-height:0;grid-template-columns:1fr;justify-items:center;gap:.2em}.ord .count1 .cl{display:none}
+  .ord .count1 .pops{min-height:2.5em;justify-items:center}.ord .ppt b,.ord .pops.many .ppt b{font-size:1.25em}.ord .ppt:first-child b,.ord .pops.many .ppt:first-child b{font-size:1.7em}.ord .ppt em{display:inline}.ord .ppt:nth-child(n+4){display:none}.ord .cm b{font-size:3.6em}
   .ord .pile{min-height:7em}.ord .pl .card{--cs:.78em}.ord .pl .by{max-width:4.6em}
   .ord .hush h2{font-size:2.3em}
   .ord .seat0{display:flex;flex-direction:column;align-items:stretch;gap:.7em;min-height:0}
   .ord .seat0 .mycol{order:2}.ord .seat0 .plate{min-height:0;grid-template-rows:auto;padding:.3em .8em .35em .5em}.ord .seat0 .candle{display:none}.ord .seat0 .med{min-width:2.3em;height:2.3em;padding:0}.ord .seat0 .med span{font-size:1.2em}.ord .seat0 .who1{display:flex;align-items:center;gap:.6em}
   .ord .seat0 .pts{display:flex;align-items:baseline;gap:.35em}.ord .seat0 .pts b{font-size:1.7em}.ord .seat0 .pts .gps{padding:0}
   .ord .todo{flex-wrap:wrap;gap:.4em .8em}.ord .todo>p{flex:1 1 100%}
-  .ord .hand .card{--cs:1.06em}.ord .hrow{flex-wrap:wrap}.ord .hrow .spd{flex:1 1 100%}
+  .ord .hand .card{--cs:1.06em}
+  .ord .hand.long{flex-wrap:wrap;gap:.4em .3em}.ord .hand.long>.card:not(:first-child){margin-left:0}.ord .hand.long .card{--cs:.8em}.ord .hrow{flex-wrap:wrap}.ord .hrow .spd{flex:1 1 100%}
   .ord .slips{flex-wrap:wrap}.ord #app .slip.offer{flex:1 1 9em}.ord .ask .cards .card{--cs:.72em}
   .ord .shows{flex-direction:column;gap:.45em}
   .ord .res{display:grid;grid-template-columns:11.2em minmax(0,1fr);gap:.15em .7em;padding:.45em .6em .4em;text-align:left;flex:none}

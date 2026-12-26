@@ -1,0 +1,26 @@
+/* The look of the five side games, to match the main game. Each page keeps its own layout; this file loads after it. */
+@font-face{font-family:Alegreya;font-weight:400;font-display:swap;src:url(fonts/alegreya-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Alegreya;font-weight:400;font-style:italic;font-display:swap;src:url(fonts/alegreya-latin-400-italic.woff2) format('woff2')}
+@font-face{font-family:Alegreya;font-weight:700;font-display:swap;src:url(fonts/alegreya-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Alegreya;font-weight:800;font-display:swap;src:url(fonts/alegreya-latin-800-normal.woff2) format('woff2')}
+@font-face{font-family:'Fell SC';font-weight:400;font-display:swap;src:url(fonts/im-fell-english-sc-latin-400-normal.woff2) format('woff2');unicode-range:U+20-2F,U+3A-FF,U+2013-2019}
+body{margin:0;min-height:100vh;color:#f6e8cb;font:17px/1.4 Alegreya,Georgia,serif;font-variant-numeric:lining-nums;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='500'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .11' numOctaves='4' seed='8'/%3E%3CfeColorMatrix values='0 0 0 0 .05 0 0 0 0 .02 0 0 0 0 0 0 0 0 -1.5 1.15'/%3E%3C/filter%3E%3Crect width='900' height='500' filter='url(%23w)'/%3E%3C/svg%3E") 0 0/900px 500px,radial-gradient(120% 95% at 50% 42%,#6b4122 0%,#472a15 45%,#1b0f07 100%);background-attachment:fixed;background-color:#24150b}
+main{max-width:410px;margin:20px auto;padding:20px 24px 26px;border-radius:20px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 .05 0 0 0 0 .02 0 0 0 -.9 .62'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23f)'/%3E%3C/svg%3E"),radial-gradient(75% 70% at 50% 45%,#2c6b4a 0%,#184632 48%,#0b271b 100%);
+  box-shadow:0 0 0 2px #7a5520,0 0 0 4px #e2bd74,0 0 0 6px #6b4a1c,0 0 0 12px rgba(20,10,4,.55),inset 0 6px 30px rgba(0,0,0,.6)}
+@media (min-width:760px) and (min-height:900px){main{zoom:1.2}}
+@media (max-width:460px){main{margin:8px;padding:14px 12px 20px}}
+h1{font:400 30px/1.1 'Fell SC',Alegreya,serif;color:#ecd092;text-shadow:0 2px 5px rgba(0,0,0,.55);margin:0 0 6px}
+a{color:#ecd092}
+.sub{color:#d9c79d;font-size:14.5px}
+.total{font:700 21px/1.25 Alegreya,serif;color:#ffe6ab}
+button{background:linear-gradient(180deg,#ecd092,#c79a4b);color:#22140a;border:1px solid #ecd092;border-radius:8px;font:700 16px Alegreya,serif;padding:9px 16px;box-shadow:0 2px 0 #7a5520,0 5px 12px rgba(0,0,0,.4);cursor:pointer}
+button:not(:disabled):hover{filter:brightness(1.08)}button:focus-visible,.cell:focus-visible,.card:focus-visible{outline:3px solid #ffb54a;outline-offset:2px}
+.cell{border:2px dashed rgba(226,189,116,.4);background:rgba(0,0,0,.2)}.cell:hover{border-color:#ffb54a}
+.num{color:#ffe6ab}.num.them{color:#8cc4ee}
+.card{border:1px solid #b9a67c;color:#1d1712;background:linear-gradient(155deg,#fffdf4,#f8efd8 60%,#ecdfbd);box-shadow:0 3px 8px rgba(0,0,0,.45);font-family:Alegreya,serif}
+.card.red{color:#b3261b}
+.card .ix i,.card .pip:not(.fc){font-family:Georgia,'Segoe UI Symbol',serif}
+.card .pip.fc{font:800 20px Alegreya,serif;border-color:currentColor}
+.card.sel{outline:3px solid #ffb54a}.card.mid{outline:2px solid #ffb54a}.card.last{outline:2px solid #8cc4ee}
+.lay .card:last-child{outline:2px solid #ffb54a}
+.card.back{background-color:#7a1f2b;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.1) 0 2px,transparent 2px 7px),repeating-linear-gradient(-45deg,rgba(255,255,255,.1) 0 2px,transparent 2px 7px);box-shadow:inset 0 0 0 2px #fbf8ef,inset 0 0 0 3px #5c1620,0 3px 8px rgba(0,0,0,.45)}

@@ -1,14 +1,17 @@
 /* The ordinary game's three screens: the front page, the lobby and the table. They share the Legacy screen's look
    (legacy.css, with table.css for the differences) and its drawing helpers (legacy.js), and work down to phone width. */
-/* global S, code, PCOL, MODES, MODS, RANKS, esc, cardHtml, cardText, bindGame, tableStatus, phasePrompt, handCards, sortHand, sel:writable, selKey:writable, boardHtml, ringGaps, selBar, randN, myName, render, legSpan, legRow, lc, legName, legDot, legStage, legSay, legHead, legLobbyCard */
+/* global recentTables, S, code, PCOL, MODES, MODS, RANKS, esc, cardHtml, cardText, bindGame, tableStatus, phasePrompt, handCards, sortHand, sel:writable, selKey:writable, boardHtml, ringGaps, selBar, randN, myName, render, legSpan, legRow, lc, legName, legDot, legStage, legSay, legHead, legLobbyCard */
 
 // ---------- the front page ----------
 function homeHtml() {
   const pre = (location.hash || '').replace('#', '').toUpperCase().slice(0, 4);
   const side = [['squares', 'Cribbage Squares', 'Fill a 4 by 4 grid, alone'], ['solitaire', 'Cribbage Solitaire', 'Hand and crib, alone'], ['dummy', 'Defeat Dummy Dealer', 'Beat a dealer who never thinks'], ['tabletop', 'Table Top Cribbage', 'Against the computer'], ['cribbeach', 'Cribbeach', 'Two players, one screen']];
+  const ago = (t) => { const d = Math.floor((Date.now() - t) / 864e5); return d < 1 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; };
+  const back = recentTables().filter((x) => x.c !== pre);
   return `<div class="lob home"><header class="lhead"><h1>Cribbage Variants</h1></header><p class="say">2 to 4 players. Bots can fill empty seats.</p>
   <section class="bx1"><label class="fld"><span>Your name</span><input type="text" id="name" maxlength="16" value="${esc(myName)}" placeholder="Name" autocomplete="nickname"></label>
-    <div class="ways"><button class="go1" data-a="create">Create a table</button><span class="or">or join one</span><span class="jn"><input type="text" id="joincode" maxlength="4" placeholder="CODE" aria-label="Table code" autocapitalize="characters" autocomplete="off" value="${esc(pre)}"><button class="ghost" data-a="join">Join</button></span></div></section>
+    <div class="ways"><button class="go1" data-a="create">Create a table</button><span class="or">or join one</span><span class="jn"><input type="text" id="joincode" maxlength="4" placeholder="CODE" aria-label="Table code" autocapitalize="characters" autocomplete="off" value="${esc(pre)}"><button class="ghost" data-a="join">Join</button></span></div>
+    ${back.length ? `<div class="rcs"><span>Go back to</span>${back.map((x) => `<button class="ghost" data-a="rejoin" data-code="${x.c}"><b class="cd">${x.c}</b><small>${esc(x.w)}, ${ago(x.t)}</small></button>`).join('')}</div>` : ''}</section>
   <section class="bx1"><h2>Side games</h2><div class="sgs">${side.map(([f, n, d]) => `<a href="/${f}.html"><b>${n}</b><span>${d}</span></a>`).join('')}</div></section>
   <div id="conn"></div></div>`;
 }
@@ -97,7 +100,7 @@ function ordSeat(g) {
   if (g.phase === 'show' || g.over) return g.show ? '' : `<div class="seat0 short">${ordPlate(g, me)}</div>`;
   const [prompt, action] = phasePrompt(g), n = g.hand.length + g.bonus.length + (g.mystery && !g.show ? 1 : 0), asked = g.wheelAsk || g.gamble; // those two show the whole hand in the middle
   return `<div class="seat0"><div class="mycol">${ordPlate(g, me)}</div><div class="handw"><div class="todo ${g.pending.includes(me) ? 'act' : ''}"><p>${prompt}</p><div class="acts">${action}</div>${g.hand.length > 1 && !asked ? `<button class="lnk" data-a="sort" aria-pressed="${sortHand}">${sortHand ? 'Sorted by rank' : 'Sort by rank'}</button>` : ''}</div>
-    ${asked ? '' : `<div class="hrow">${n ? legRow(legSpan(handCards(g)), n, 'hand') : ''}${g.speed && g.speed.length ? `<div class="spd"><span class="lbl">Speed crib</span>${legRow(g.speed.map((c) => lc(c, 'sm')).join(''), g.speed.length, 'tight')}</div>` : ''}</div>`}</div></div>`;
+    ${asked ? '' : `<div class="hrow">${n ? legRow(legSpan(handCards(g)), n, n > 6 ? 'hand long' : 'hand') : ''}${g.speed && g.speed.length ? `<div class="spd"><span class="lbl">Speed crib</span>${legRow(g.speed.map((c) => lc(c, 'sm')).join(''), g.speed.length, 'tight')}</div>` : ''}</div>`}</div></div>`;
 }
 function ordSide(g) {
   const note = (cls, small, title, text) => `<div class="note ${cls}"><small>${small}</small><b>${title}</b>${text ? `<span>${text}</span>` : ''}</div>`;

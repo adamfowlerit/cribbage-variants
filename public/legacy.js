@@ -64,6 +64,7 @@ function legRender(app) {
   app.innerHTML = S.game ? legTable() : legCampaign();
   app.querySelectorAll('[data-keep]').forEach((el) => { el.scrollTop = keep[el.dataset.keep] || 0; });
   const lg = $('log'); if (lg) lg.scrollTop = lg.scrollHeight;
+  legFit();
   legMove(before);
   legMoney();
   legTip(null);
@@ -289,13 +290,13 @@ function legSeat(g) {
   if (g.phase === 'show' || g.over) return g.show ? '' : `<div class="seat0 short">${legPlate(g, me)}</div>`;
   if (L.shop && !L.pick) return `<div class="seat0 short">${legPlate(g, me)}</div>`; // the new hand waits until you leave the shop
   let [prompt, action] = phasePrompt(g), cards = handCards(g);
-  if (L.auc && L.auc.stage !== 'bid' && L.auc.winner === me) {
+  if (L.pick) { prompt = 'Choose above.'; action = ''; } // a pending choice comes before the auction and the starter
+  else if (L.auc && L.auc.stage !== 'bid' && L.auc.winner === me) {
     const key = g.hand.slice().sort().join(); if (key !== aucHand) { aucHand = key; aucSel = []; }
     cards = handOrder(g.hand).map((c) => cardHtml(c, aucSel.includes(c) ? 'sel' : '', aucSel.includes(c) ? '<span class="bd">SWAP</span>' : '', 'data-a="aucsel"')).join('');
     prompt = 'Click the cards to swap.';
   } else if (L.auc) prompt = L.auc.bid === null ? 'Place your bid.' : 'Waiting for the other bids.';
   else if (L.sr) prompt = L.sr.p === me ? 'Keep the starter, or pay for a new one?' : `${legName(L.sr.p)} is deciding on the starter.`;
-  else if (L.pick) { prompt = 'Choose above.'; action = ''; }
   if (L.canFlip) action += ` <button class="ghost flipb" data-a="flip" title="${esc(`You hold ${g.hand.filter((c) => L.alt[c]).map(cardNameJs).join(', ')}. ${L.flipped ? 'They count as their second value this hand.' : 'Flip to use their second value this hand.'} The choice locks when you discard.`)}">${L.flipped ? 'Turn hand back' : 'Flip hand'}</button>`;
   const mine = g.pending.includes(me), n = g.hand.length + g.bonus.length + (g.mystery && !g.show ? 1 : 0);
   return `<div class="seat0"><div class="mycol">${legMyTalents(g)}${legPlate(g, me)}</div><div class="handw"><div class="todo ${mine ? 'act' : ''}"><p>${prompt}</p><div class="acts">${action}</div>${g.hand.length > 1 ? `<button class="lnk" data-a="sort" aria-pressed="${sortHand}">${sortHand ? 'Sorted by rank' : 'Sort by rank'}</button>` : ''}</div>
@@ -434,6 +435,17 @@ function legMove(before) {
     el.style.zIndex = 5;
     el.animate([{ transform: `translate(${dx}px,${dy}px) scale(${sc}) rotate(${fresh ? -9 : 0}deg)`, opacity: fresh ? 0.2 : 1 }, { opacity: 1, offset: 0.35 }, { transform: 'none' }], { duration: 380, delay, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'backwards' }).onfinish = () => { el.style.zIndex = ''; };
   });
+}
+// The middle of the table shrinks to fit when it has more to show than room, such as four players in a short window.
+function legFit() {
+  const st = document.querySelector('.tbl .stage');
+  if (!st) return;
+  for (let k = 0, f = 1; k < 3; k++) {
+    const over = st.scrollHeight / (st.clientHeight || 1);
+    if (over <= 1.01) break;
+    f = Math.max(0.7, (f / over) * 0.985); st.style.fontSize = f + 'em';
+    if (f === 0.7) break;
+  }
 }
 // Coins fly from whoever lost them to whoever gained them; otherwise to or from the middle of the table.
 function legMoney() {

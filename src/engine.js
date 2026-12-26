@@ -787,9 +787,9 @@ export function applyPass(s, pi, card) {
   return null;
 }
 
-// Legacy pegging scores, sent to the page as data so it can show them beside the count.
+// Pegging scores, sent to the page as data so it can show them beside the count.
 // popStart opens a new group at each play or go; the last group that scored is kept until another one does.
-function popStart(s) { if (!s.leg) return; s.popOpen = true; s.popNew = true; if (s.pops) s.pops.live = false; }
+function popStart(s) { s.popOpen = true; s.popNew = true; if (s.pops) s.pops.live = false; }
 // `pts` of 0 is a line of news with no score, such as a signature card evolving.
 function pop(s, pi, pts, why, coin, parts) {
   if (!s.popOpen || (!pts && !why)) return;
@@ -2764,7 +2764,7 @@ export function viewFor(s, pi) {
     gamble: s.phase === 'gamble' && me && !(pi in s.gamble) ? previewFor(s, pi) : null,
     show: showing ? s.show : null,
     legacy: legOn(s) ? legView(s, pi) : null,
-    pops: s.leg && s.pops && s.pops.hand === s.handNo && (s.phase === 'peg' || s.phase === 'show' || s.over) ? s.pops : null,
+    pops: s.pops && s.pops.hand === s.handNo && (s.phase === 'peg' || s.phase === 'show' || s.over) ? s.pops : null,
     log: s.log.slice(-40), ready: s.ready, over: s.over, winners: s.winners, sudden: s.sudden,
   };
   if (view.legacy) {

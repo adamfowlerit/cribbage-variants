@@ -22,13 +22,14 @@ To change the name in the address, edit `name` in `wrangler.toml` before deployi
 ## Tests
 
 - `npm test` checks scoring and plays 600 bot games across random variant mixes.
-- `node test/ws.test.mjs` plays full games against a running `wrangler dev`.
+- `node test/ws.test.mjs` plays full games against a running `wrangler dev` (about 12 minutes; add `ws://127.0.0.1:8787 1-8` to play only games 1 to 8).
 
 ## Files
 
 - `public/index.html` the game page: connection, variants list, prompts, pop-ups
 - `public/table.js`, `public/table.css` the front page, lobby and ordinary table
 - `public/legacy.js`, `public/legacy.css` the Legacy screen, and the look both share
+- `public/side.css` the look of the five side games (each is one page of its own)
 - `public/talents.js` the Legacy talents, used by the page and the server
 - `src/engine.js` rules, scoring, variants, bots
 - `src/room.js` lobby, seats, options
