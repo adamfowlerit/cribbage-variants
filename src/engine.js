@@ -44,11 +44,11 @@ export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'sprin
   // Variants other people have published (pagat.com, Wikipedia, cribbage-online.net, cribbagecorner.com)
   'tossfives', 'seveneights', 'nineteen', 'back10', 'nullpoint', 'threeruns', 'noregrets', 'blackhole',
   'rubberband', 'stinkhole', 'stairs', 'oddseven', 'handduel', 'hotsuit', 'gotax', 'cursed', 'quake', 'tornado', 'polter', 'pot', 'pairswap', 'magnet', 'jumpjack', 'hothands', 'cribraid', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts',
-  'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib', 'drawcrib2', 'superspeed', 'choosecut', 'jokerzero'];
+  'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib', 'drawcrib2', 'superspeed', 'choosecut', 'jokerzero', 'passcrib'];
 export const LEG_KINDS = ['off', 'comp', 'coop'];
 export const MODE_KEYS = ['standard', 'nine', 'five', 'seven', 'shotgun'];
 export const TARGETS = [31, 61, 121, 181, 241];
-export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts', 'noregrets', 'twocuts', 'threecut', 'pickcrib', 'speedo', 'speedcrib', 'drawcrib', 'drawcrib2', 'superspeed', 'choosecut']; // not in nine-card
+export const STANDARD_ONLY = ['steal', 'doublecut', 'goalposts', 'noregrets', 'twocuts', 'threecut', 'pickcrib', 'speedo', 'speedcrib', 'drawcrib', 'drawcrib2', 'superspeed', 'choosecut', 'passcrib']; // not in nine-card
 export const inHole = (v) => v > 0 && (v % 30 >= 26 || v % 30 === 0); // Black Hole Cribbage: 26-30, 56-60, ...
 function forcedRanks(m) { const f = []; if (m.tossfives) f.push(5); if (m.seveneights) f.push(7, 8); return f; }
 // Toss Fives / Sevens and Eights: those cards must go to the crib, as many as the discard allows.
@@ -79,6 +79,9 @@ export function cleanCfg(c) {
   if (d.mods.twocuts) d.mods.doublecut = false;
   // Shotgun has no crib, so nothing that needs one.
   if (d.mode === 'shotgun') for (const k of ['steal', 'auction', 'roulette', 'open', 'tossfives', 'seveneights', 'rockcrib', 'pickcrib', 'speedo']) d.mods[k] = false;
+  // Pass the Crib: every crib is made by the player before its owner, so there is no dealer's crib and nothing that needs one.
+  if (d.mode !== 'standard') d.mods.passcrib = false;
+  if (d.mods.passcrib) for (const k of ['steal', 'auction', 'roulette', 'open', 'tossfives', 'seveneights', 'rockcrib', 'pickcrib', 'speedo', 'speedcrib', 'superspeed', 'cribraid']) d.mods[k] = false;
   if (d.mods.pickcrib) d.mods.speedo = false;
   if (d.mods.jokerzero) d.mods.jokers = false; // the two jokers are zeros instead of wild
   if (d.mode !== 'standard') d.mods.superspeed = false;
@@ -282,11 +285,13 @@ export function discardNeed(s, pi) {
   const md = s.cfg.mode;
   if (md === 'nine') return { crib: 2, side: 1 };
   if (md === 'shotgun') return { crib: 0, side: 0 };
+  if (s.cfg.mods.passcrib) return { crib: 0, side: 4, speed: true, pass: (pi + 1) % s.players.length }; // Pass the Crib: 4 to the next player's crib
   if (s.cfg.mods.superspeed) return { crib: 2, side: 4, speed: true }; // Super Speed Crib: 2 to the crib, 4 to your own speed crib
   const base = md === 'seven' || s.players.length === 2 ? 2 : 1;
   // Speedo: the non-dealer hands their discards to the dealer, who then lays away the whole crib.
   return { crib: speedoOn(s) && pi === s.dealer ? base * 2 : base, side: 0 };
 }
+const noCrib = (s) => s.cfg.mode === 'shotgun' || !!s.cfg.mods.passcrib; // no dealer's crib to count
 function ccOn(s) { return !!s.cfg.mods.choosecut && s.players.length === 2; }
 function speedoOn(s) { return !!s.cfg.mods.speedo && s.players.length === 2; }
 // Partners who share a score with this player: Teams (4 players) or the crew in Captain's Cribbage (3 players).
@@ -309,9 +314,9 @@ function startHand(s) {
   if (legOn(s) && s.leg.torn.length) s.deck = s.deck.filter((c) => !s.leg.torn.includes(c));
   s.crib = []; s.cribFrom = []; s.side = [];
   s.starter = null; s.starter2 = null; s.cut2 = null; s.show = null; s.ready = []; s.peg = null;
-  const per = (nine ? 9 : md === 'seven' ? 7 : md === 'shotgun' ? 4 : md === 'five' ? 5 : s.cfg.mods.superspeed ? 10 : n === 2 ? 6 : 5) - (s.cfg.mods.draft ? 1 : 0);
+  const per = (nine ? 9 : md === 'seven' ? 7 : md === 'shotgun' ? 4 : md === 'five' ? 5 : s.cfg.mods.passcrib ? 8 : s.cfg.mods.superspeed ? 10 : n === 2 ? 6 : 5) - (s.cfg.mods.draft ? 1 : 0);
   for (const p of s.players) {
-    p.hand = s.deck.splice(0, per); p.kept = []; p.discarded = false; p.passCard = null; p.bonus = [];
+    p.hand = s.deck.splice(0, per); p.kept = []; p.discarded = false; p.passCard = null; p.bonus = []; p.gave = null;
     p.blind = s.cfg.mods.blind ? p.hand[rnd(p.hand.length)] : null;
   }
   s.gamble = null; s.cutPick = null; s.wheel = null; s.cribOwner = null; s.bids = null;
@@ -327,7 +332,7 @@ function startHand(s) {
   s.boss = s.cfg.mods.boss && s.handNo % 3 === 0 ? Object.keys(BOSSES)[rnd(6)] : null;
   s.shop = null;
   s.poison = s.cfg.mods.poison ? 1 + rnd(13) : 0;
-  if (((md === 'standard' || md === 'five') && n === 3 && !s.cfg.mods.superspeed) || (md === 'seven' && n === 2)) s.crib.push(s.deck.shift());
+  if (((md === 'standard' || md === 'five') && n === 3 && !s.cfg.mods.superspeed && !s.cfg.mods.passcrib) || (md === 'seven' && n === 2)) s.crib.push(s.deck.shift());
   // Mystery Card: one extra face-down card each, unseen until the show, where it joins the hand.
   for (const p of s.players) p.mystery = s.cfg.mods.mystery ? s.deck.shift() : null;
   // Speed Crib: a second, 4-card hand each that is never played and scores like a crib at the show.
@@ -872,7 +877,7 @@ export function applyDiscard(s, pi, crib, side, sides) {
   if (speedoOn(s) && pi === s.dealer && !s.players[1 - pi].discarded) return 'Wait for your opponent to hand you their cards.';
   crib = Array.isArray(crib) ? crib : [];
   const sp = need.speed ? (Array.isArray(sides) ? sides : []) : null;
-  if (sp && sp.length !== need.side) return `Choose ${need.side} cards for your speed crib.`;
+  if (sp && sp.length !== need.side) return need.pass != null ? `Choose ${need.side} cards for ${s.players[need.pass].name}'s crib.` : `Choose ${need.side} cards for your speed crib.`;
   const all = crib.concat(sp || (need.side ? [side] : []));
   if (crib.length !== need.crib) return `Choose ${need.crib} card(s) for the crib.`;
   if (new Set(all).size !== all.length || all.some((c) => !p.hand.includes(c) || c === p.blind)) return 'Invalid cards.';
@@ -881,7 +886,8 @@ export function applyDiscard(s, pi, crib, side, sides) {
   p.discarded = true;
   if (give) { s.players[s.dealer].hand.push(...crib); log(s, `Speedo: ${p.name} hands ${crib.length} cards to the dealer.`); }
   else { s.crib.push(...crib); s.cribFrom.push({ p: pi, cards: crib }); }
-  if (sp) p.speed = sp; else if (need.side) s.side.push(side);
+  if (sp && need.pass != null) { s.players[need.pass].speed = sp; p.gave = sp; } // unseen by its new owner until the show
+  else if (sp) p.speed = sp; else if (need.side) s.side.push(side);
   if (s.players.every((x) => x.discarded)) {
     if (s.event === 'musical') {
       const n = s.players.length, hs = s.players.map((x) => x.hand), bs = s.players.map((x) => x.blind);
@@ -916,6 +922,9 @@ export function applyPick(s, pi, card) {
 function startPeg(s) {
   if (legStarterHold(s)) return;
   for (const p of s.players) p.kept = p.hand.slice();
+  // Banned Rank: those cards sit out the play. They are still in the hand that is counted.
+  const ban = legBanned(s);
+  if (ban) for (const p of s.players) { p.hand = p.hand.filter((c) => isJoker(c) || rankOf(c) !== ban); if (p.blind && !p.hand.includes(p.blind)) p.blind = null; }
   if (s.cfg.mods.polter && s.players.length > 1) {
     // Poltergeist: everyone passes one random card from their pegging hand to the player on their left. Hands for scoring stay as kept.
     const n0 = s.players.length, give = s.players.map((p) => { const ok = p.hand.filter((c) => c !== p.blind); return ok.length ? ok[rnd(ok.length)] : null; });
@@ -929,6 +938,8 @@ function startPeg(s) {
   s.peg = { count: 0, seq: [], table: [], turn: first, dir: back ? -1 : 1, passed: [], bomb: s.cfg.mods.bomb ? first : -1 };
   s.phase = 'peg';
   s.hotSuit = null;
+  if (!s.players[first].hand.length) advance(s, first, false); // every card they kept is banned
+  if (s.phase !== 'peg') return;
   if (s.cfg.mods.hotsuit) { s.hotSuit = SUITS[rnd(4)]; log(s, `Hot Suit: ${s.hotSuit} cards score 1 each when played.`); pushToast(s, '🔥', `Hot suit this hand: ${{ S: '♠', H: '♥', D: '♦', C: '♣' }[s.hotSuit]}. Each one you play scores 1`); }
 }
 
@@ -1440,7 +1451,7 @@ function baseScores(s, hideMystery) {
     const my = (s.players[p].bonus || []).concat(myst).concat(c2); // whacked cards are known; the mystery card is not
     const hc0 = s.players[p].kept.concat((s.players[p].bonus || []).concat(myst)), hc = hc0.concat(c2);
     res[p] = sc(hc, false, (s.cutPick && s.cutPick[p]) || (s.gift && s.gift[p]), my.length);
-    if (s.players[p].speed) { const sp = sc(s.players[p].speed, true); res[p].parts.push(['Speed crib', sp.total]); res[p].total += sp.total; res[p].speed = s.players[p].speed; res[p].speedScore = sp.total; }
+    if (s.players[p].speed) { const sp = sc(s.players[p].speed, true); const from = m.passcrib ? (p - 1 + n) % n : null; res[p].parts.push([from != null ? `Crib from ${s.players[from].name}` : 'Speed crib', sp.total]); res[p].total += sp.total; res[p].speed = s.players[p].speed; res[p].speedScore = sp.total; res[p].speedFrom = from; }
     res[p].cards = hc0; res[p].mystery = myst[0] || null; res[p].bonus = (s.players[p].bonus || []).slice();
     extra(res[p], hc, false, p);
     const k = s.poison ? hc0.filter((c) => rankOf(c) === s.poison).length : 0;
@@ -1566,7 +1577,7 @@ function doShow(s) {
   if (m.cursed && s.cursed) {
     const base = s.cursed.slice(0, 2), has = (cs) => cs.some((c) => !isJoker(c) && c.slice(0, 2) === base);
     for (const p of order) if (has(s.players[p].kept)) { notes.push(`${name(p)} is holding the cursed ${s.cursed}: -6.`); addScore(s, p, -Math.min(6, s.players[p].score), 'cursed card'); if (s.over) return; }
-    if (s.cfg.mode !== 'shotgun' && has(s.crib)) { notes.push(`The cursed ${s.cursed} is in the crib: ${name(owner)} loses 6.`); addScore(s, owner, -Math.min(6, s.players[owner].score), 'cursed card in the crib'); if (s.over) return; }
+    if (!noCrib(s) && has(s.crib)) { notes.push(`The cursed ${s.cursed} is in the crib: ${name(owner)} loses 6.`); addScore(s, owner, -Math.min(6, s.players[owner].score), 'cursed card in the crib'); if (s.over) return; }
   }
   if (m.pot) {
     s.pot = s.pot || 0;
@@ -1591,7 +1602,7 @@ function doShow(s) {
     if (res[p].total === 0) { zeroPen(p, 'hand'); if (s.over) return; }
     if (m.slots && res[p].total >= 12) { spinSlot(s, p, `a hand of ${res[p].total}`); if (s.over) return; }
   }
-  if (s.cfg.mode === 'shotgun') return; // no crib
+  if (noCrib(s)) return;
   const ladies = m.blacklady ? s.crib.filter((c) => c.startsWith('QS')).length : 0;
   if (ladies) {
     notes.push(`The Black Lady is in the crib: ${name(owner)} loses ${5 * ladies}.`);
@@ -1688,7 +1699,12 @@ export const LEG_EVENTS = {
   poison: ['Poison Rank', 'For this hand only, one rank is poison: every card of it in your hand at the show costs 3.'],
   gamble: ['Double or Nothing', 'For this hand only, before the show you may gamble your hand on the top card of the deck: red doubles it, black scores nothing.'],
   smallhand: ['Short Hands', 'For this hand only, everyone is dealt five cards: keep three and peg to the limit once.'],
+  passcrib: ['Pass the Crib', 'For this hand only, everyone is dealt 8 cards: keep 4 and pass 4 to the next player as their crib. There is no dealer’s crib.'],
   bighand: ['Long Hands', 'For this hand only, everyone is dealt seven cards and keeps five.'],
+  banned: ['Banned Rank', 'For this hand only, one rank cannot be played in pegging. Those cards still count at the show.'],
+  firsts: ['First of Its Kind', 'For this hand only, the first card of each rank played in pegging scores 1 extra.'],
+  limbo: ['Limbo', 'For this hand only, the lowest hand at the show scores 10 extra. A tie for lowest pays nobody.'],
+  hill: ['King of the Hill', 'For this hand only, it is the leader against the rest. If the leader has the best hand outright they score 6. If not, every other player scores 3.'],
   boom: ['Boom Time', 'For this hand only, every coin earned is doubled.'],
 };
 // Each suit is a faction with its own power, which grows through three levels.
@@ -2003,12 +2019,14 @@ function legTalentView(s, pi, kept, starter, guess = false) {
   const have = Array(16).fill(0); all.forEach((c) => have[rankOf(c)]++);
   let runs = 0, len = 0, ways = 1; for (let v = 1; v <= 14; v++) { if (have[v]) { len++; ways *= have[v]; } else { if (len >= 3) runs += ways; len = 0; ways = 1; } }
   const o = { crib: false, fivePlus: false, trump: false }, plain = guess ? 0 : core(real, null, o).total, sh = s.show, cribOn = !guess && sh && sh.crib;
+  // Pass the Crib: your crib is the one passed to you, and the crib you made is the other player's.
+  const pc = cribOn && s.cfg.mods.passcrib, spd = (i) => (sh.hands.find((h) => h.p === i) || {}).speedScore || 0;
   const own = real.filter((c) => legOwns(s, pi, c)).length;
   return {
     r, s: real.map((c) => c[1]), n: real.length, runs, pairs: legPairs(real, starter).length, fifteens: legFifteens(real, starter).length, plain,
     total: guess ? core(real, null, o).total : ((sh && sh.hands.find((h) => h.p === pi)) || { total: 0 }).total,
     own, rival: real.filter((c) => { const w = legOwnerOf(s, c); return w !== null && w !== pi; }).length, coins: s.players[pi].coins || 0, players: s.players.length,
-    cribMine: cribOn ? (sh.crib.owner != null ? sh.crib.owner : s.dealer) === pi : false, cribTotal: cribOn ? sh.crib.total : 99, guess,
+    cribMine: pc ? true : cribOn ? (sh.crib.owner != null ? sh.crib.owner : s.dealer) === pi : false, cribTotal: pc ? spd(pi) : cribOn ? sh.crib.total : 99, gave: pc ? spd((pi + 1) % s.players.length) : null, guess,
   };
 }
 const legTalentPay = (s, pi, key, x) => { const v = TALENTS[key][2](x); return v ? v + (s.leg.sharp[pi][key] ? SHARP : 0) : 0; }; // a sharpened talent pays more
@@ -2103,7 +2121,7 @@ function legSigPlay(s, pi, card, sg, pts) {
 }
 
 // Events that switch an existing variant on for one hand.
-const LEG_EVENT_MODS = { passleft: 'pass', hothands: 'hothands', countdown: 'countdown', roulette: 'roulette', rockcrib: 'rockcrib', mystery: 'mystery', poison: 'poison', gamble: 'double' };
+const LEG_EVENT_MODS = { passleft: 'pass', hothands: 'hothands', countdown: 'countdown', roulette: 'roulette', rockcrib: 'rockcrib', mystery: 'mystery', poison: 'poison', gamble: 'double', passcrib: 'passcrib' };
 const LEG_EVENT_MODES = { smallhand: 'five', bighand: 'seven' };
 // A variant can be switched on mid-campaign only if it is off and would not knock out anything already in force.
 function legCanMod(s, key) {
@@ -2435,12 +2453,9 @@ function legStartHand(s) {
     L.mission.text = legMissionText(L.mission);
   }
   if (legHas(s, 'twists') && k > 1 && (k - 1) % n === 0 && k <= L.total) {
-    const pool = [legComp(s) ? 'boom' : 'highstakes', 'wildrank'];
-    if (!L.revDone) pool.push('revolution', 'revolution', 'revolution'); if (legComp(s) && !L.resetDone) pool.push('reset', 'reset', 'reset');
-    if (legComp(s)) pool.push('topsy');
-    for (const [ek, mk] of Object.entries(LEG_EVENT_MODS)) if (legCanMod(s, mk)) pool.push(ek);
-    for (const [ek, mode] of Object.entries(LEG_EVENT_MODES)) if (legCanMode(s, mode)) pool.push(ek);
-    const ev = { key: pool[rnd(pool.length)], met: false };
+    const pool = legEventPool(s), nx = L.nextEv; L.nextEv = null;
+    const ev = { key: nx && pool.includes(nx.key) ? nx.key : pool[rnd(pool.length)], met: false };
+    if (nx && ev.key === nx.key) ev.by = nx.by;
     if (ev.key === 'revolution') {
       L.revDone = true;
       const min = Math.min(...s.players.map((p) => p.score)), lows = s.players.map((p, i) => (p.score === min ? i : -1)).filter((i) => i >= 0);
@@ -2453,14 +2468,30 @@ function legStartHand(s) {
     }
     if (LEG_EVENT_MODS[ev.key]) { s.cfg.mods[LEG_EVENT_MODS[ev.key]] = true; L.temp = { mods: [LEG_EVENT_MODS[ev.key]] }; }
     if (LEG_EVENT_MODES[ev.key]) { L.temp = { mode: s.cfg.mode }; s.cfg.mode = LEG_EVENT_MODES[ev.key]; }
+    if (ev.key === 'banned') { ev.rankN = 1 + rnd(13); ev.note = ` This hand it is every ${RANK_NAMES[ev.rankN]}.`; }
+    if (ev.key === 'hill') { ev.who = s.players.map((_, i) => i).sort((a, b) => s.players[b].score - s.players[a].score || (s.players[b].coins || 0) - (s.players[a].coins || 0) || a - b)[0]; ev.note = ` The leader is ${s.players[ev.who].name}.`; }
     if (ev.key === 'wildrank') { ev.rank = 'A23456789TJQK'[rnd(13)]; ev.note = ` This hand it is every ${RANK_NAMES[RCH.indexOf(ev.rank) + 1]}.`; }
     L.event = ev;
-    const text = LEG_EVENTS[ev.key][1] + (ev.note || '') + (ev.condText ? ` Condition: ${ev.condText}.` : '');
-    legBook(s, `Event: ${LEG_EVENTS[ev.key][0]}. ${text}`);
-    pushFx(s, 'legacy', `Event: ${LEG_EVENTS[ev.key][0]}`, text);
+    const text = LEG_EVENTS[ev.key][1] + (ev.note || '') + (ev.condText ? ` Condition: ${ev.condText}.` : ''), by = ev.by != null ? ` Chosen by ${s.players[ev.by].name}.` : '';
+    legBook(s, `Event: ${LEG_EVENTS[ev.key][0]}. ${text}${by}`);
+    pushFx(s, 'legacy', `Event: ${LEG_EVENTS[ev.key][0]}`, text + (by ? '\n' + by.trim() : ''));
   }
   L.starting = false;
 }
+// The events that could open the next hand, judged without the event of the hand just played. Some are listed more than once: they come up more often.
+function legEventPool(s) {
+  const L = s.leg, mods = s.cfg.mods, mode = s.cfg.mode, t = L.temp, co = L.kind === 'coop';
+  if (t) { s.cfg.mods = { ...mods }; for (const k of t.mods || []) s.cfg.mods[k] = false; if (t.mode) s.cfg.mode = t.mode; }
+  const pool = [legComp(s) ? 'boom' : 'highstakes', 'wildrank', 'banned', 'firsts'];
+  if (!co) pool.push('limbo', 'hill');
+  if (!L.revDone) pool.push('revolution', 'revolution', 'revolution'); if (legComp(s) && !L.resetDone) pool.push('reset', 'reset', 'reset');
+  if (legComp(s)) pool.push('topsy');
+  for (const [ek, mk] of Object.entries(LEG_EVENT_MODS)) if (legCanMod(s, mk)) pool.push(ek);
+  for (const [ek, md] of Object.entries(LEG_EVENT_MODES)) if (legCanMode(s, md)) pool.push(ek);
+  if (t) { s.cfg.mods = mods; s.cfg.mode = mode; }
+  return pool;
+}
+const legBanned = (s) => (s.leg && s.leg.event && s.leg.event.key === 'banned' ? s.leg.event.rankN : 0);
 // Suit owners earn at most BOOST_CAP a hand from boosted cards and Trespass.
 function legPay(s, owner, pts, why) {
   const L = s.leg, g = Math.min(pts, BOOST_CAP - (L.inc[owner] || 0));
@@ -2477,6 +2508,7 @@ function legPlay(s, pi, card, pts) {
     if ((m.key === 'run3' && pts.some((x) => /^run/.test(x[0]))) || (m.key === 'pair' && pts.some((x) => /pair|of a kind/.test(x[0]))) || (m.key === 'count' && pg.count === m.n) || (m.key === 'limit' && pg.count === s.limit)) legMissionDone(s, pi);
   }
   if (L.event && L.event.cond === 'limit' && pg.count === s.limit) L.event.met = true;
+  if (L.event && L.event.key === 'firsts' && !isJoker(card)) { const sn = (L.event.seen = L.event.seen || {}), r = rankOf(card); if (!sn[r]) { sn[r] = 1; pts.push([`first ${RANK_NAMES[r]}`, 1]); } }
   const co = L.kind === 'coop', sp = legPower(s, pi, 'S'), dm = legPower(s, pi, 'D'), sg = L.sig[card];
   if (sp && legIs(s, card, 'S', pi) && pts.some((x) => /^run|pair|of a kind/.test(x[0])) && legUse(s, pi, 'S')) {
     if (co) pts.push(['Thieves', sp]);
@@ -2559,6 +2591,7 @@ function legApply(s, pi, o) {
     pushFx(s, 'legacy', `${p.name} changes the rules: ${name}`, desc + ' This lasts for the rest of the campaign.');
     return;
   }
+  if (o.k === 'event') { L.nextEv = { key: o.key, by: pi }; return; }
   if (o.k === 'twoface') { if (L.torn.includes(o.card)) return; L.alt[o.card] = o.rank; legChange(s, `${p.name} writes a second value on the ${nm}: it can also be ${/^[A8]/.test(RANK_NAMES[RCH.indexOf(o.rank) + 1]) ? 'an' : 'a'} ${RANK_NAMES[RCH.indexOf(o.rank) + 1]}.`); return; }
   if (o.k === 'burden') { const b = LEG_BURDENS[o.key]; L.burden = { p: o.target, key: o.key, by: pi, left: 4 }; legBook(s, `${p.name} gives ${s.players[o.target].name} a burden for this game: ${b[0]}. ${b[1]}`); pushFx(s, 'legacy', `${s.players[o.target].name}’s burden: ${b[0]}`, `Chosen by ${p.name}, who came last in the previous game.\n${b[1]}`); return; }
   if (o.k === 'power') { L.pw[o.suit] = 1; legChange(s, `${p.name} has the ${LEG_POWERS[o.suit][0]} ${SUIT_SYM[o.suit]}: ${LEG_POWERS[o.suit][1](1, !legComp(s))}`); return; }
@@ -2590,9 +2623,10 @@ export function legacyAfter(s) {
   const comp = legComp(s);
   const note = (pi, pts, why) => { addScore(s, pi, pts, why); L.notes.push(`${s.players[pi].name}: +${pts} ${why}`); L.extra.push({ p: pi, n: pts, why }); };
   const tot = s.show.hands.map((h) => h.total), hi = Math.max(...tot), lo = Math.min(...tot);
-  { const R = legRec(s), bh = s.show.hands.find((h) => h.total === hi); if (bh && hi > 0 && (!R.hand || hi > R.hand.n)) R.hand = { who: s.players[bh.p].name, n: hi, game: legGameNo(s) }; }
+  const own4 = (h) => h.total - (h.speedFrom != null ? h.speedScore : 0); // the hand without a crib passed to it
+  { const R = legRec(s), bh = s.show.hands.reduce((a, h) => (own4(h) > own4(a) ? h : a)), bn = own4(bh); if (bn > 0 && (!R.hand || bn > R.hand.n)) R.hand = { who: s.players[bh.p].name, n: bn, game: legGameNo(s) }; }
   const winners = s.show.hands.filter((h) => h.total === hi).map((h) => h.p);
-  if (comp) { for (const h of s.show.hands) if (h.total >= (n === 2 ? 20 : 18)) legTrophy(s, h.p, 'highroller'); const cr = s.show.crib; if (cr && cr.owner != null && cr.total >= 10) legTrophy(s, cr.owner, 'cribking'); }
+  if (comp) { for (const h of s.show.hands) { if (own4(h) >= (n === 2 ? 20 : 18)) legTrophy(s, h.p, 'highroller'); if (h.speedFrom != null && h.speedScore >= 10) legTrophy(s, h.p, 'cribking'); } const cr = s.show.crib; if (cr && cr.owner != null && cr.total >= 10) legTrophy(s, cr.owner, 'cribking'); }
   // Own-suit bonuses at the show.
   s.players.forEach((p, i) => {
     const kept = p.kept || [], mine = legScoringCards(kept, s.starter).filter((c) => legOwns(s, i, c)).length;
@@ -2614,9 +2648,14 @@ export function legacyAfter(s) {
     const co2 = s.show.crib && s.show.crib.owner != null ? s.show.crib.owner : s.dealer, t = Math.min(2, s.crib.filter((c) => legOwns(s, co2, c)).length);
     if (t) note(co2, t, 'tithe');
   }
-  if (L.mission && L.mission.key === 'hand') for (const h of s.show.hands) if (h.total >= L.mission.n) legMissionDone(s, h.p);
+  if (L.mission && L.mission.key === 'hand') for (const h of s.show.hands) if (own4(h) >= L.mission.n) legMissionDone(s, h.p);
   // Events that resolve at the show.
   const ev = L.event;
+  if (ev && ev.key === 'limbo') { const lows = s.show.hands.filter((h) => h.total === lo); if (lows.length === 1) note(lows[0].p, 10, 'Limbo (lowest hand)'); else L.notes.push('Limbo: a tie for the lowest hand, so nobody scores it.'); }
+  if (ev && ev.key === 'hill' && s.players[ev.who]) {
+    if (winners.length === 1 && winners[0] === ev.who) note(ev.who, 6, 'King of the Hill (best hand)');
+    else s.players.forEach((_, i) => { if (i !== ev.who) note(i, 3, 'King of the Hill (leader beaten)'); });
+  }
   if (ev && ev.key === 'topsy' && hi > lo) {
     const top = s.show.hands.filter((h) => h.total === hi), bot = s.show.hands.filter((h) => h.total === lo);
     if (top.length === 1 && bot.length === 1) {
@@ -2653,6 +2692,13 @@ export function legacyAfter(s) {
     const ch = s.players.map((_, i) => i).sort((a, b) => s.players[a].score - s.players[b].score || ht(a) - ht(b) || a - b)[0];
     const opts = shuffle(legRuleKeys(s)).slice(0, 3).map((key) => ({ k: 'rule', key, name: LEG_RULES[key][0], desc: LEG_RULES[key][1] }));
     if (opts.length) q[ch].push({ type: 'rule', title: co ? 'The team is yours to steer: make a permanent rule change' : 'You are in last place: make a permanent rule change', opts });
+  }
+  // A new round opens with a twist: the player in last place chooses it from two.
+  if (legHas(s, 'twists') && k % n === 0 && k + 1 <= L.total) {
+    const ht = (i) => { const h = s.show.hands.find((x) => x.p === i); return h ? h.total : 0; };
+    const ch = s.players.map((_, i) => i).sort((a, b) => s.players[a].score - s.players[b].score || ht(a) - ht(b) || a - b)[0];
+    const keys = []; for (const key of shuffle(legEventPool(s))) if (!keys.includes(key) && keys.length < 2) keys.push(key);
+    if (keys.length === 2) q[ch].push({ type: 'event', title: co ? 'Choose the twist for the next hand' : 'You are in last place: choose the twist for the next hand', opts: keys.map((key) => ({ k: 'event', key, name: LEG_EVENTS[key][0], desc: LEG_EVENTS[key][1] })) });
   }
   if (comp) { if (legHas(s, 'draft') && k % n === 0) legDraftOpen(s); } // once a round, so everyone has dealt once since the last
   else for (const h of s.show.hands) {
@@ -2808,7 +2854,8 @@ export function viewFor(s, pi) {
     players: s.players.map((p, i) => ({ name: p.name, bot: p.bot, score: p.score, prev: p.prev || 0, cards: p.hand.length,
       role: s.cfg.mods.teams && s.players.length === 4 ? (i % 2 ? 'Team 2' : 'Team 1') : s.captain != null && s.cfg.mods.captain ? (i === s.captain ? `Captain, to ${goalOf(s, i)}` : 'Crew') : '' })),
     needGift: s.phase === 'gift' && !!me && !(pi in s.giftPick), gift: s.gift && pi >= 0 ? s.gift[pi] || null : null,
-    needDraw: s.phase === 'draw' && !!me && !(pi in s.drawn), drawRound: s.phase === 'draw' ? s.drawRound || 1 : 0, speed: me ? me.speed || null : null,
+    needDraw: s.phase === 'draw' && !!me && !(pi in s.drawn), drawRound: s.phase === 'draw' ? s.drawRound || 1 : 0, speed: me ? (s.cfg.mods.passcrib ? me.gave : me.speed) || null : null, speedFor: me && s.cfg.mods.passcrib && me.gave ? (pi + 1) % s.players.length : -1,
+    benched: me && s.phase === 'peg' && legBanned(s) ? me.kept.filter((c) => !me.hand.includes(c) && !isJoker(c) && rankOf(c) === legBanned(s)) : null,
     vote: s.phase === 'vote' && s.vote ? { round: s.vote.round, need: pi >= 0 && voters(s).includes(pi) && !(pi in s.vote.votes) } : null,
     pending: pendingPlayers(s),
     hand: me ? me.hand.map(hide) : [],
@@ -2890,6 +2937,25 @@ export function botDiscard(s, pi) {
   const sign = (s.cfg.mods.roulette ? 0 : pi === (s.cribOwner != null ? s.cribOwner : s.dealer) ? 1 : -1) * (s.cfg.mods.rockcrib ? -1 : 1);
   const o = { crib: false, fivePlus: nine, trump: false, poker: s.cfg.mods.poker };
   const out = need.crib + need.side;
+  // Limbo: now and then a bot goes for the lowest hand instead.
+  if (s.leg && s.leg.event && s.leg.event.key === 'limbo' && !need.side && rnd(100) < 35) {
+    let low = null;
+    for (const d of combos(p.hand.filter((c) => c !== p.blind), out)) { if (!tossOk(s, pi, d)) continue; const v = keepValue(p.hand.filter((c) => !d.includes(c)), o, s.poison) + rnd(100) / 1000; if (!low || v < low.v) low = { v, crib: d, side: undefined }; }
+    if (low) return low;
+  }
+  if (need.pass != null) {
+    // Pass the Crib: keep the best four, and mind what the other four are worth to whoever gets them.
+    const friend = mates(s, pi).includes(need.pass) || (s.leg && s.leg.kind === 'coop');
+    let bk = null;
+    for (const k of combos(p.hand, 4)) {
+      if (p.blind && !k.includes(p.blind)) continue;
+      const give = p.hand.filter((c) => !k.includes(c));
+      const v = keepValue(k, o, s.poison) + (s.leg && s.leg.talents && s.leg.kind === 'comp' ? legTalentPts(s, pi, k, s.leg.talents[pi]) : 0)
+        + (friend ? 0.9 : -0.9) * (scoreShow(give.filter((c) => !isJoker(c)), null, { crib: true }).total + 5 * give.filter(isJoker).length) + rnd(100) / 1000;
+      if (!bk || v > bk.v) bk = { v, give };
+    }
+    return { crib: [], side: undefined, sides: bk.give };
+  }
   if (need.speed) {
     // Super Speed Crib: forced crib cards first, then the best playing hand, then the best speed crib from what is left.
     const f = forcedRanks(s.cfg.mods), open = p.hand.filter((c) => c !== p.blind);

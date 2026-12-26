@@ -28,7 +28,7 @@ export const TALENTS = {
   patriot: ['Patriot', () => 'Each card of your own in your hand scores 1.', (x) => x.own, 'suits'],
   poacher: ['Poacher', (n) => `Three or more rival cards in your hand score ${6 - n}.`, (x) => (x.rival >= 3 ? 6 - x.players : 0), 'suits'],
   hoarder: ['Hoarder', () => 'Score 1 for every 10 coins you hold, up to 3.', (x) => Math.min(3, Math.floor(x.coins / 10))],
-  raider: ['Crib Raider', () => 'When another player’s crib is worth 4 or less, score 4.', (x) => (x.guess ? 1 : !x.cribMine && x.cribTotal <= 4 ? 4 : 0)],
+  raider: ['Crib Raider', () => 'When another player’s crib is worth 4 or less, score 4.', (x) => (x.guess ? 1 : (x.gave != null ? x.gave <= 4 : !x.cribMine && x.cribTotal <= 4) ? 4 : 0)],
   crib: ['Crib Keeper', (n) => `When your own crib is worth 4 or more, score ${n * 2}.`, (x) => (x.guess ? 1 : x.cribMine && x.cribTotal >= 4 ? x.players * 2 : 0)],
 };
 export const TALENT_SLOTS = 4;

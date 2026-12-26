@@ -18,7 +18,7 @@ function homeHtml() {
 
 // ---------- the lobby ----------
 const GROUPS = [
-  ['The deal and the discard', 'pass blind draft drawcrib drawcrib2 superspeed mystery eightdecks tossfives seveneights handduel'],
+  ['The deal and the discard', 'pass blind draft drawcrib drawcrib2 superspeed passcrib mystery eightdecks tossfives seveneights handduel'],
   ['The starter', 'trump doublecut twocuts threecut choosecut noregrets oneeyed'],
   ['The crib', 'steal open roulette auction pickcrib speedo speedcrib cribraid rockcrib nineteen back10 nullpoint'],
   ['Pegging', 'goalposts countdown bust ghost aces tens magic sevens doublepairs streak finish stairs hotsuit gopoints gotax contemplation royal quake clock'],
@@ -100,7 +100,7 @@ function ordSeat(g) {
   if (g.phase === 'show' || g.over) return g.show ? '' : `<div class="seat0 short">${ordPlate(g, me)}</div>`;
   const [prompt, action] = phasePrompt(g), n = g.hand.length + g.bonus.length + (g.mystery && !g.show ? 1 : 0), asked = g.wheelAsk || g.gamble; // those two show the whole hand in the middle
   return `<div class="seat0"><div class="mycol">${ordPlate(g, me)}</div><div class="handw"><div class="todo ${g.pending.includes(me) ? 'act' : ''}"><p>${prompt}</p><div class="acts">${action}</div>${g.hand.length > 1 && !asked ? `<button class="lnk" data-a="sort" aria-pressed="${sortHand}">${sortHand ? 'Sorted by rank' : 'Sort by rank'}</button>` : ''}</div>
-    ${asked ? '' : `<div class="hrow">${n ? legRow(legSpan(handCards(g)), n, n > 6 ? 'hand long' : 'hand') : ''}${g.speed && g.speed.length ? `<div class="spd"><span class="lbl">Speed crib</span>${legRow(g.speed.map((c) => lc(c, 'sm')).join(''), g.speed.length, 'tight')}</div>` : ''}</div>`}</div></div>`;
+    ${asked ? '' : `<div class="hrow">${n ? legRow(legSpan(handCards(g)), n, n > 6 ? 'hand long' : 'hand') : ''}${g.speed && g.speed.length ? `<div class="spd"><span class="lbl">${g.speedFor >= 0 ? `Crib for ${legName(g.speedFor)}` : 'Speed crib'}</span>${legRow(g.speed.map((c) => lc(c, 'sm')).join(''), g.speed.length, 'tight')}</div>` : ''}</div>`}</div></div>`;
 }
 function ordSide(g) {
   const note = (cls, small, title, text) => `<div class="note ${cls}"><small>${small}</small><b>${title}</b>${text ? `<span>${text}</span>` : ''}</div>`;

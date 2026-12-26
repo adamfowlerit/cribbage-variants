@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { applyGift, applyDraw, applyVote, pendingPlayers, applyBuy, PERKS, BOSSES, ENHANCE, applyToken, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, WHEEL, spinSlot, slotPayout, SLOT_LINES, applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
+import { discardNeed, applyGift, applyDraw, applyVote, pendingPlayers, applyBuy, PERKS, BOSSES, ENHANCE, applyToken, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, WHEEL, spinSlot, slotPayout, SLOT_LINES, applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
 import { newRoom, handle, settle, botStep, needsBot, stateFor } from '../src/room.js';
 
 const std = { crib: false, fivePlus: false, trump: false, poker: false };
@@ -100,7 +100,7 @@ outer: for (let k = 0; k < 600; k++) {
     else throw new Error('stuck in ' + g.phase + ' ' + JSON.stringify(cfg));
     for (const p of g.players) assert.ok(p.score >= 0 && Number.isInteger(p.score));
     if (g.phase === 'peg' || g.phase === 'show') {
-      assert.equal(g.crib.length, { nine: 2 * n, shotgun: 0, seven: n === 2 ? 5 : 2 * n }[g.cfg.mode] ?? (g.cfg.mods.superspeed ? 2 * n : 4), 'crib size ' + g.cfg.mode + n);
+      assert.equal(g.crib.length, { nine: 2 * n, shotgun: 0, seven: n === 2 ? 5 : 2 * n }[g.cfg.mode] ?? (g.cfg.mods.passcrib ? 0 : g.cfg.mods.superspeed ? 2 * n : 4), 'crib size ' + g.cfg.mode + n);
       assert.ok(g.peg.count <= g.limit);
     }
     for (let i = -1; i < n; i++) JSON.stringify(viewFor(g, i));
@@ -590,7 +590,7 @@ for (const n of [2, 3, 4]) {
   assert.equal(bossHands, 3); assert.equal(Object.keys(BOSSES).length, 6); assert.equal(Object.keys(ENHANCE).length, 4);
 }
 // Removed variants cannot be switched on any more
-{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 92); }
+{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 93); }
 // ---- Eight Decks ----
 {
   const d = mkDeck(true, 8); assert.equal(d.length, 418); assert.equal(new Set(d).size, 418); assert.equal(d.filter((c) => c.startsWith('5H')).length, 8);
@@ -776,5 +776,47 @@ for (const n of [2, 3, 4]) {
   const c = cleanCfg({ mode: 'standard', target: 121, mods: { jokers: true, jokerzero: true } }); assert.equal(c.mods.jokers, false);
   const g = pegGame({ jokerzero: true }, ['X1 2D 5H 6C', 'AS KD 9C 8C']); applyPlay(g, 0, '2D'); applyPlay(g, 1, 'AS'); applyPlay(g, 0, 'X1'); assert.equal(g.peg.count, 3); assert.equal(g.players[0].score, 23);
   const n = newGame(c, setupSeats(2)); assert.equal(n.deck.length + 12 + (n.starter ? 1 : 0), 54);
+}
+{ // Pass the Crib: 8 cards, keep 4, the other 4 are the next player's crib; no dealer's crib
+  const c = cleanCfg({ mode: 'standard', target: 121, mods: { passcrib: true, steal: true, tossfives: true, speedcrib: true, open: true } });
+  assert.equal(c.mods.passcrib, true); for (const k of ['steal', 'tossfives', 'speedcrib', 'open']) assert.equal(c.mods[k], false);
+  assert.equal(cleanCfg({ mode: 'seven', target: 121, mods: { passcrib: true } }).mods.passcrib, false);
+  for (const n of [2, 3, 4]) {
+    const g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { passcrib: true } }), setupSeats(n));
+    assert.equal(g.crib.length, 0); for (const p of g.players) assert.equal(p.hand.length, 8);
+    assert.deepEqual(discardNeed(g, 0), { crib: 0, side: 4, speed: true, pass: 1 }); assert.equal(discardNeed(g, n - 1).pass, 0);
+    const h = g.players[0].hand.slice();
+    assert.equal(typeof applyDiscard(g, 0, [], undefined, h.slice(0, 3)), 'string'); assert.equal(typeof applyDiscard(g, 0, h.slice(0, 2), undefined, h.slice(2, 6)), 'string');
+    assert.equal(applyDiscard(g, 0, [], undefined, h.slice(0, 4)), null);
+    assert.deepEqual(g.players[1].speed, h.slice(0, 4)); assert.deepEqual(g.players[0].hand, h.slice(4));
+    assert.deepEqual(viewFor(g, 0).speed, h.slice(0, 4)); assert.equal(viewFor(g, 0).speedFor, 1); // the giver sees what they passed
+    assert.equal(viewFor(g, 1).speed, null); assert.ok(!JSON.stringify(viewFor(g, 1)).includes(`"${h[0]}"`)); // its new owner does not, until the show
+    for (let i = 1; i < n; i++) { const d = botDiscard(g, i); assert.equal(d.sides.length, 4); assert.equal(applyDiscard(g, i, d.crib, d.side, d.sides), null); }
+    assert.equal(g.phase, 'peg'); assert.equal(g.crib.length, 0); assert.equal(g.deck.length, 52 - 8 * n - 1);
+  }
+  // The show: each hand counts with the crib passed to it, and nothing is counted for a dealer's crib.
+  const x = newGame(cleanCfg({ mode: 'standard', target: 241, mods: { passcrib: true, thirtyone: true, nineteen: true } }), setupSeats(2));
+  x.players[0].hand = '5H 5D 5S JC AS AD 3H QC'.split(' '); x.players[1].hand = '2H 4D 6S 9C 7H 8H 9H KD'.split(' '); x.players.forEach((q) => (q.score = 60));
+  x.deck = x.deck.filter((q) => !x.players.some((w) => w.hand.includes(q)));
+  applyDiscard(x, 0, [], undefined, ['AS', 'AD', '3H', 'QC']); applyDiscard(x, 1, [], undefined, ['7H', '8H', '9H', 'KD']); x.starter = '5C';
+  while (x.phase === 'peg') { const tt = x.peg.turn; applyPlay(x, tt, botPlay(x, tt)); }
+  const hs = x.show.hands, a = hs.find((q) => q.p === 0), b = hs.find((q) => q.p === 1);
+  assert.equal(a.speedFrom, 1); assert.equal(b.speedFrom, 0); assert.deepEqual(a.speed, ['7H', '8H', '9H', 'KD']);
+  assert.equal(a.speedScore, scoreShow(['7H', '8H', '9H', 'KD'], '5C', { crib: true }).total); assert.equal(b.speedScore, scoreShow(['AS', 'AD', '3H', 'QC'], '5C', { crib: true }).total);
+  assert.ok(a.parts.some((q) => q[0] === 'Crib from B1' && q[1] === a.speedScore)); assert.equal(x.show.crib.cards.length, 0);
+  assert.ok(x.log.some((l) => l.includes(`B0 +${a.total} (hand)`))); assert.ok(x.log.some((l) => l.includes(`B1 +${b.total} (hand)`)));
+  assert.ok(!x.log.some((l) => /crib\)/.test(l))); // nothing counted, and no fine, for the dealer's crib that is not there
+  // Whole games with bots finish.
+  for (const n of [2, 3, 4]) for (const mods of [{ passcrib: true }, { passcrib: true, blind: true, draft: true, jokers: true }, { passcrib: true, pass: true, mystery: true, choosecut: true, teams: true }]) {
+    const room = newRoom('TEST'); room.seats = setupSeats(n).map((q, i) => ({ ...q, id: 'b' + i }));
+    room.cfg = cleanCfg({ mode: 'standard', target: 121, mods }); room.game = newGame(room.cfg, room.seats); const g = room.game; let guard = 0;
+    while (!g.over) {
+      if (++guard > 20000) throw new Error('pass the crib game did not finish, phase ' + g.phase);
+      if (needsBot(room)) botStep(room); else if (g.phase === 'show') nextHand(g); else throw new Error('stuck in ' + g.phase);
+      if (g.phase === 'peg' || g.phase === 'show') { assert.equal(g.crib.length, 0); if (g.phase === 'show' && !g.show.reference) for (const q of g.show.hands) assert.equal(q.speed.length, 4); }
+      for (let i = 0; i < n; i++) JSON.stringify(viewFor(g, i));
+    }
+    assert.ok(g.winners.length >= 1);
+  }
 }
 console.log('all tests passed');
