@@ -200,8 +200,8 @@ details>summary{cursor:pointer}
 @media (min-width:760px){#app{padding-top:22px}.panel{padding:18px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
-<link rel="stylesheet" href="legacy.css?v=2026-12-26c">
-<link rel="stylesheet" href="table.css?v=2026-12-26c">
+<link rel="stylesheet" href="legacy.css?v=2026-12-27a">
+<link rel="stylesheet" href="table.css?v=2026-12-27a">
 </head>
 <body class="leg ord">
 <div class="toasts" id="toasts"></div>
@@ -576,7 +576,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-26c';
+const CLIENT_V = '2026-12-27a';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -995,8 +995,8 @@ document.addEventListener('change', (ev) => {
 });
 
 </script>
-<script src="legacy.js?v=2026-12-26c"></script>
-<script src="table.js?v=2026-12-26c"></script>
+<script src="legacy.js?v=2026-12-27a"></script>
+<script src="table.js?v=2026-12-27a"></script>
 <script>
 render();
 // Following an invite link: join straight away if we already know the player's name.

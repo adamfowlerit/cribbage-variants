@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { applyStarter, newGame, cleanCfg, MOD_KEYS, LEG_RULES, LEG_SCARS, LEG_POWERS, legCarry, pendingPlayers, applyRedraw, applyFlip, useGame, rankOf, scoreShow, applyDiscard, applyGo, nextHand, viewFor, applyShop, applyLegacy, legPending, legGoal, legacyAfter, applyPlay, legSuit, legScoringCards } from '../src/engine.js';
+import { discardNeed, applyStarter, newGame, cleanCfg, MOD_KEYS, LEG_RULES, LEG_SCARS, LEG_POWERS, legCarry, pendingPlayers, applyRedraw, applyFlip, useGame, rankOf, scoreShow, applyDiscard, applyGo, nextHand, viewFor, applyShop, applyLegacy, legPending, legGoal, legacyAfter, applyPlay, legSuit, legScoringCards } from '../src/engine.js';
 import { readFileSync } from 'node:fs';
 import { VERSION } from '../src/room.js';
 assert.ok(readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').includes(`const CLIENT_V = '${VERSION}';`), 'the page and the server carry the same version');
@@ -47,7 +47,7 @@ assert.deepEqual(legScoringCards(['AH', '3S', '8C', 'QD'], '9H'), []);
 for (const [n, laps] of [[2, 3], [3, 2], [4, 2], [2, 4]]) {
   const g = run({ mode: 'standard', legacy: { kind: 'comp', laps }, mods: {} }, n);
   assert.equal(g.handNo, n * laps); assert.deepEqual(Object.values(g._deals), Array(n).fill(laps));
-  const max = Math.max(...g.players.map((p) => p.score));
+  const marks = [...new Set(g.players.map((p) => p.score))].sort((a, b) => b - a), max = g.leg.event && g.leg.event.key === 'second' && marks.length > 1 ? marks[1] : marks[0]; // under Second Place Wins, the runner-up
   const top = g.players.map((p, i) => (p.score === max ? i : -1)).filter((i) => i >= 0), rich = Math.max(...top.map((i) => g.players[i].coins));
   assert.deepEqual(g.winners, top.filter((i) => g.players[i].coins === rich), 'most points wins, coins break a tie');
   assert.equal(g.leg.rules.length, laps - 1, 'one rule change per lap');
@@ -130,6 +130,49 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
   nextHand(g); assert.equal(g.handNo, 4); assert.equal(g.leg.event.key, want); assert.equal(g.leg.event.by, 1); assert.equal(g.leg.nextEv, null);
   assert.ok(g.leg.book.some((b) => /Chosen by B1/.test(b.text || b)));
 }
+// ================= a twist lasts its round, and the twists that settle at the end of one =================
+{ // the same twist runs from the first deal of a round to the last, and whatever it switched on is off again afterwards
+  const room = newRoom('RD'); room.seats = seats(3); room.cfg = cleanCfg({ legacy: { kind: 'comp', laps: 3 }, mods: {} }); let rounds = 0, temps = 0;
+  for (let k = 0; k < 30 && (rounds < 12 || temps < 3); k++) { room.game = newGame(room.cfg, room.seats); const g = room.game; let cur = null;
+    while (!g.over) { const h0 = g.handNo; if (needsBot(room)) botStep(room); else nextHand(g); if (g.over || g.handNo === h0) continue;
+      if ((g.handNo - 1) % 3 === 0) { cur = g.leg.event ? g.leg.event.key : null; if (g.handNo > 1) { assert.ok(cur, 'every round after the first has a twist'); rounds++; if (g.leg.temp) temps++; } }
+      else assert.equal(g.leg.event ? g.leg.event.key : null, cur, 'the twist carries through its round');
+      if (g.leg.temp && g.leg.temp.mods) assert.ok(g.cfg.mods[g.leg.temp.mods[0]]); }
+    assert.ok(!g.leg.temp, 'the twist is cleared when the game ends'); assert.equal(g.cfg.mode, 'standard'); assert.ok(!g.cfg.mods.passcrib && !g.cfg.mods.pass && !g.cfg.mods.roulette && !g.cfg.mods.mystery); }
+  assert.ok(rounds >= 12 && temps >= 3);
+}
+{ // Giveaway: what a play pegs goes to the other players
+  const g = mk('comp', ['5H 4H', '5S 9C', '2D 3D'], { H: 0, S: 1, D: 2 }); g.leg.event = { key: 'giveaway' }; const tot = () => g.players.map((p) => p.score + p.coins), b = tot();
+  applyPlay(g, 0, '5H'); applyPlay(g, 1, '5S'); const a = tot(); assert.equal(a[1] - b[1], 0, 'the pair pays its player nothing'); assert.ok(a[0] - b[0] >= 2 && a[2] - b[2] >= 2, 'and 2 to each of the others');
+}
+{ // Open Hands: everyone else's pegging hand is on show
+  const g = mk('comp', ['5H 4H', '5S 9C']); g.leg.event = { key: 'openhand' }; const v = viewFor(g, 0); assert.deepEqual(v.players[1].open, ['5S', '9C']); assert.equal(v.players[0].open, null);
+  g.leg.event = null; assert.equal(viewFor(g, 0).players[1].open, null);
+}
+{ // Second Place Wins
+  const fin = (scores, ev) => { const g = mk('comp', ['5H 5D', '2S 4S', 'AC 2C'], { H: 0, S: 1, C: 2 }); g.players.forEach((p, i) => { p.score = scores[i]; }); g.leg.event = ev; g.handNo = g.leg.total; showOf(g, [1, 1, 1]); g.leg.pick = null; g.leg.draft = null; nextHand(g); assert.ok(g.over); return g.winners; };
+  assert.deepEqual(fin([30, 20, 10], null), [0]); assert.deepEqual(fin([30, 20, 10], { key: 'second' }), [1]); assert.deepEqual(fin([30, 30, 10], { key: 'second' }), [2], 'two share first, so the next score down is second');
+  assert.deepEqual(fin([30, 30, 30], { key: 'second' }), [0, 1, 2]);
+}
+{ // Slow Lane and the Pact are settled when the round ends
+  const low = (hand, ev) => { const g = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD', 'AC 2C 3C 9C'], { H: 0, S: 1, C: 2 }); g.handNo = hand; g.starter = 'KD'; [30, 24, 28].forEach((v, i) => { g.players[i].score = v; }); g.leg.event = ev; showOf(g, [6, 6, 6]); legacyAfter(g); return g.players.map((p) => p.score); };
+  const base = low(3, null), ev = () => ({ key: 'lowround', start: [20, 20, 20] });
+  assert.deepEqual(low(3, ev()).map((v, i) => v - base[i]), [0, 15, 0]); assert.deepEqual(low(1, ev()).map((v, i) => v - low(1, null)[i]), [0, 0, 0], 'nothing until the round ends');
+  const pact = (sum, hand) => { const g = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD']); g.handNo = hand; g.starter = 'KD'; g.leg.event = { key: 'pact', goal: 34, sum }; g.leg.boxes = []; showOf(g, [8, 8]); const c = g.players.map((p) => p.coins); legacyAfter(g); return { g, d: g.players.map((p, i) => p.coins - c[i]) }; };
+  assert.deepEqual(pact(20, 2).d, [5, 5], 'kept, with no sealed box left: coins for all'); assert.equal(pact(20, 1).g.leg.event.sum, 36);
+  const br = pact(5, 2).g; assert.equal(br.leg.scars.length, 1); assert.equal(br.cfg.mods[br.leg.scars[0].key], true, 'broken: a harsh rule joins the campaign');
+  const bx = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD']); bx.leg.total = 6; bx.handNo = 2; bx.starter = 'KD'; bx.leg.event = { key: 'pact', goal: 34, sum: 20 }; showOf(bx, [8, 8]); const sealed = (bx.leg.boxes || []).filter((b) => !b.open).length; legacyAfter(bx);
+  if (sealed) assert.equal(bx.leg.boxes.filter((b) => !b.open).length, sealed - 1, 'kept: a sealed box opens');
+  const end = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD']); end.handNo = end.leg.total; end.starter = 'KD'; end.leg.event = { key: 'pact', goal: 34, sum: 20 }; showOf(end, [8, 8]); const s0 = (end.leg.boxes || []).filter((b) => !b.open).length, c0 = end.players.map((p) => p.coins); legacyAfter(end);
+  assert.equal((end.leg.boxes || []).filter((b) => !b.open).length, s0, 'on the last hand of all no box opens, so nobody is left with a choice to make'); assert.deepEqual(end.players.map((p, i) => p.coins - c0[i]), [5, 5]); assert.deepEqual(legPending(end), []);
+}
+{ // Coin Revolution: only on offer when the leader is also the richest, and it shares every coin out
+  const g = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD', 'AC 2C 3C 9C'], { H: 0, S: 1, C: 2 }); g.handNo = 3; g.starter = 'KD'; [40, 20, 10].forEach((v, i) => { g.players[i].score = v; }); [20, 3, 2].forEach((v, i) => { g.players[i].coins = v; });
+  showOf(g, [1, 1, 1]); legacyAfter(g); g.leg.pick = null; g.leg.draft = null; g.leg.nextEv = { key: 'bowser', by: 2 }; const pot = g.players.reduce((a, p) => a + p.coins, 0); nextHand(g);
+  assert.equal(g.leg.event.key, 'bowser'); assert.equal(g.players.reduce((a, p) => a + p.coins, 0), pot); assert.ok(Math.max(...g.players.map((p) => p.coins)) - Math.min(...g.players.map((p) => p.coins)) <= 1);
+  const h = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD', 'AC 2C 3C 9C'], { H: 0, S: 1, C: 2 }); h.handNo = 3; h.starter = 'KD'; [40, 20, 10].forEach((v, i) => { h.players[i].score = v; }); [3, 20, 2].forEach((v, i) => { h.players[i].coins = v; });
+  showOf(h, [1, 1, 1]); legacyAfter(h); h.leg.pick = null; h.leg.draft = null; h.leg.nextEv = { key: 'bowser', by: 2 }; nextHand(h); assert.notEqual(h.leg.event && h.leg.event.key, 'bowser', 'not when the leader is not the richest');
+}
 // ================= co-op keeps the earlier rules =================
 { // own-suit pegging bonus, boost pays points, mission earns an extra pick
   const g = mk('coop', ['5H 4H', 'TS 9C']); applyPlay(g, 0, '5H'); assert.equal(g.players[0].score, 20); applyPlay(g, 1, 'TS'); assert.equal(g.players[1].score, 23, 'fifteen 2 + own suit 1'); assert.equal(g.players[1].coins, 5, 'no coins in co-op');
@@ -150,7 +193,7 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
 { // rules flags and the revolution
   const s2 = mk('coop', ['JH 3D 8H QD', '2S 4S 8C QC']); s2.handNo = 1; s2.starter = '6H'; Object.assign(s2.leg.flags, { loyaljacks: true, hometurf: true, tithe: true }); s2.crib = ['3C', '9S', 'KS', '2H']; showOf(s2, [0, 0]); legacyAfter(s2);
   assert.equal(s2.players[0].score, 24); assert.equal(s2.players[1].score, 22);
-  const g = mk('coop', ['5H 5D', '2S 4S', 'AC 2C'], { H: 0, S: 1, C: 2 }); g.handNo = 1; g.leg.event = { key: 'revolution', cond: 'limit', met: false }; showOf(g, [6, 4, 3]); legacyAfter(g); assert.deepEqual(g.leg.suitOwner, { H: 1, S: 2, C: 0 });
+  const g = mk('coop', ['5H 5D', '2S 4S', 'AC 2C'], { H: 0, S: 1, C: 2 }); g.handNo = 3; g.leg.event = { key: 'revolution', cond: 'limit', met: false }; showOf(g, [6, 4, 3]); legacyAfter(g); assert.deepEqual(g.leg.suitOwner, { H: 1, S: 2, C: 0 });
 }
 { // co-op setup: two players choose a power suit, and their five is signed for them
   const room = newRoom('S'); room.seats = [{ name: 'Hu', bot: false, id: 'h0' }, { name: 'Bo', bot: true, id: 'b1' }];
@@ -217,7 +260,7 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
     }
     g.players[0].coins = Math.max(g.players[0].coins, 3);
     if (g.over) break;
-    if (g.phase === 'discard' && !g.players[0].discarded) { if (!g.players[1].discarded) botStep(room); assert.equal(handle(room, 'a', { t: 'discard', crib: g.players[0].hand.slice(0, 2) }, con), null); continue; } // the human discards last, as a human
+    if (g.phase === 'discard' && !g.players[0].discarded) { if (!g.players[1].discarded) botStep(room); { const nd = discardNeed(g, 0), h = g.players[0].hand; assert.equal(handle(room, 'a', { t: 'discard', crib: h.slice(0, nd.crib), side: nd.side && !nd.speed ? h[nd.crib] : undefined, sides: nd.speed ? h.slice(nd.crib, nd.crib + nd.side) : [] }, con), null); } continue; } // the human discards last, as a human
     g.players[0].bot = true; if (needsBot(room)) botStep(room); else { handle(room, 'a', { t: 'ready' }, con); settle(room, con); } g.players[0].bot = false;
   }
   assert.equal(seen, 2);
@@ -429,13 +472,14 @@ console.log('boxes opened per campaign:', (opened / camps).toFixed(1), 'of 5');
   const toll = mk('comp', ['8S 4H', 'KD 9C']); toll.leg.reset = { stage: 'open' }; toll.leg.claim = { '8S': 1, KD: 1 }; applyPlay(toll, 0, '8S'); assert.equal(toll.players[1].coins, 6, 'the claimant collects the toll, whatever the suit'); assert.equal(toll.leg.claim['8S'], 1, 'a claimed card cannot be claimed again');
   const pw = mk('comp', ['8H 4H', '8D 9C'], null, { S: 2 }); pw.leg.reset = { stage: 'open' }; pw.leg.claim = { '8D': 1 }; applyPlay(pw, 0, '8H'); applyPlay(pw, 1, '8D'); assert.equal(pw.players[1].coins, 5 + 2 + 2, 'Thieves work with any card you own'); assert.equal(pw.players[0].coins, 3);
   // the event itself: wipes recruits and wilds, keeps signature owners and boosts, happens once, and opens the next hand
-  const room = newRoom('R'); room.seats = seats(3); room.cfg = cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }); let hit = null;
+  const room = newRoom('R'); room.seats = seats(3); room.cfg = cleanCfg({ legacy: { kind: 'comp', laps: 3 }, mods: {} }); let hit = null;
   for (let k = 0; k < 60 && !hit; k++) { room.game = newGame(room.cfg, room.seats); const x = room.game; x.leg.conv = { '2H': 'W', '3H': 'S' }; x.leg.boost = { '4H': 1 };
     while (!x.over && !hit) { if (needsBot(room)) botStep(room); else nextHand(x); if (x.leg.reset) hit = x; } }
   assert.ok(hit, 'the event turns up'); assert.equal(hit.leg.reset.stage, 'blank'); assert.ok(hit.leg.resetDone); assert.ok(!hit.leg.conv['3H'] && !hit.leg.conv['2H']); assert.equal(hit.leg.boost['4H'], 1);
   assert.ok(Object.keys(hit.leg.claim).length >= 1 && Object.keys(hit.leg.claim).every((c) => hit.leg.sig[c]), 'only signature cards keep an owner (one made wild by a rule has none)');
-  const h0 = hit.handNo; while (!hit.over && hit.handNo === h0) { if (needsBot(room)) botStep(room); else nextHand(hit); }
-  if (!hit.over) { assert.equal(hit.leg.reset.stage, 'open'); const c2 = legCarry(hit); assert.equal(c2.reset.stage, 'open'); assert.ok(c2.resetDone); }
+  const h0 = hit.handNo, step = () => { const h = hit.handNo; while (!hit.over && hit.handNo === h) { if (needsBot(room)) botStep(room); else nextHand(hit); } };
+  assert.equal((h0 - 1) % 3, 0, 'it opens a round'); step(); if (!hit.over) { assert.equal(hit.leg.reset.stage, 'blank', 'it lasts the round'); assert.equal(hit.leg.event.key, 'reset'); }
+  step(); step(); if (!hit.over) { assert.equal(hit.handNo, h0 + 3); assert.equal(hit.leg.reset.stage, 'open'); const c2 = legCarry(hit); assert.equal(c2.reset.stage, 'open'); assert.ok(c2.resetDone); }
 }
 { // new events: wild rank, topsy-turvy, and variants switched on for one hand only
   const w = mk('comp', ['8H 4H', '8S 9C']); w.leg.event = { key: 'wildrank', rank: '8' }; assert.equal(legSuit(w, '8H'), 'W'); assert.equal(legSuit(w, '4H'), 'H'); assert.equal(viewFor(w, 0).legacy.wildRank, '8');
@@ -455,7 +499,7 @@ console.log('boxes opened per campaign:', (opened / camps).toFixed(1), 'of 5');
   assert.equal(applyRedraw(d, 0, ['5H']), null); assert.deepEqual(d.players[0].hand, ['5H', '8C', '9C', 'AS'], 'only one copy is swapped');
 }
 { // winner's burden: last place of the previous game chooses 1 of 3 for its winner; each burden bites
-  const first = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2)), carry = { ...legCarry(first), chap: 4 };
+  const first = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2)), carry = { ...legCarry(first), chap: 4, boxes: [] }; // no sealed box, so nothing else opens with the game
   const g = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(2, false), { ...carry, camp: { game: 2, games: 5, wins: [1, 0], points: [40, 20], teamWins: 0, prev: { game: 1, scores: [40, 20], winners: [0] } } });
   assert.ok(legPending(g).includes(1)); const pk = viewFor(g, 1).legacy.pick; assert.equal(pk.type, 'burden'); assert.equal(pk.opts.length, 3); assert.ok(pk.opts.every((o) => o.target === 0 && o.name && o.desc));
   g.fx = []; assert.equal(applyLegacy(g, 1, 0), null); assert.equal(g.leg.burden.p, 0); assert.equal(g.leg.burden.by, 1); assert.ok(g.fx.some((f) => /burden/.test(f.title))); assert.equal(viewFor(g, 0).legacy.burden.name, pk.opts[0].name);

@@ -400,3 +400,7 @@ body.leg #legtip:not([hidden]){display:block;position:fixed;z-index:60;max-width
 .leg #app .camp .mid-c{gap:.7em}.leg .mid-c .lead{display:none}
 .leg .trbox .tr{display:grid;grid-template-columns:auto 1fr;column-gap:.1em;align-items:start}.leg .trbox .tr .cup{align-self:start;margin-top:.15em}.leg .trbox .tr em{grid-column:2;padding-left:0;font-size:.95em}
 .leg .chbox{flex:0 1 18.5em}
+
+.leg .fan.open{padding-left:0;gap:.2em;bottom:-1.5em}
+.leg .fan.open b{min-width:1.9em;padding:.12em .25em;border-radius:.2em;background:#fbf6ea;color:#1b1b1b;font:700 .8em/1.25 system-ui,sans-serif;text-align:center;box-shadow:0 .1em .3em rgba(0,0,0,.5)}
+.leg .fan.open b.rd{color:#b3261e}

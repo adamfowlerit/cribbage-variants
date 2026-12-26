@@ -811,6 +811,11 @@ function popParts(s, pts) {
     return { why, n, cards: q.slice(-k) };
   });
 }
+// What a play, a go or the last card pegs. Under the Giveaway twist it goes to every other player instead.
+function pegAward(s, pi, pts, why, parts = null) {
+  if (pts > 0 && s.leg && s.leg.event && s.leg.event.key === 'giveaway') { s.players.forEach((_, q) => { if (q !== pi && !s.over) addScore(s, q, pts, `${why}, given by ${s.players[pi].name}`); }); return; }
+  addScore(s, pi, pts, why, parts);
+}
 function addScore(s, pi, pts, why, parts = null) {
   if (s.over || !pts) return;
   const p = s.players[pi];
@@ -1088,7 +1093,7 @@ export function applyPlay(s, pi, card) {
   if (s.boss === 'wall') pts.length = 0; // Boss: nothing pegs for cards played
   const dbl = s.event === 'doublepeg' ? 2 : 1;
   const total = pts.reduce((a, x) => a + x[1], 0) * dbl;
-  if (total) addScore(s, pi, total, pts.map((x) => x[0]).join(' + ') + (dbl > 1 ? ', doubled' : ''), s.leg ? popParts(s, pts) : null);
+  if (total) pegAward(s, pi, total, pts.map((x) => x[0]).join(' + ') + (dbl > 1 ? ', doubled' : ''), s.leg ? popParts(s, pts) : null);
   if (s.over) return null;
   if (m.trivia && pg.count === 15 && cp.val > 0 && !s.trivia) askTrivia(s, pi);
   if (m.dice && pg.seq.length >= 2 && pg.seq[pg.seq.length - 2].p !== pi && pts.some((x) => /pair|of a kind/.test(x[0]))) {
@@ -1254,7 +1259,7 @@ function advance(s, from, skip) {
   if (pg.seq.length) {
     const last = pg.seq[pg.seq.length - 1].p;
     const anyLeft = s.players.some((x) => x.hand.length);
-    addScore(s, last, (!anyLeft && s.cfg.mods.finish ? 3 : s.cfg.mods.gotax ? 2 : 1) + (hasPerk(s, last, 'goer') ? 1 : 0), anyLeft ? 'go' : 'last card');
+    pegAward(s, last, (!anyLeft && s.cfg.mods.finish ? 3 : s.cfg.mods.gotax ? 2 : 1) + (hasPerk(s, last, 'goer') ? 1 : 0), anyLeft ? 'go' : 'last card');
     if (s.over) return;
     resetSeq(s); fiveStop(s);
     if (anyLeft) return advance(s, last, false);
@@ -1684,28 +1689,34 @@ export const LEG_RULES = {
   hotsuit: ['Hot Suit', 'A random suit is hot each hand, shown once pegging starts. Every hot-suit card you play scores 1.'],
 };
 export const LEG_EVENTS = {
-  revolution: ['Cribbage Revolution', 'Unless the condition is met this hand, every suit passes to the next player afterwards. Boosts, recruits and wilds stay on the cards.'],
-  wildfives: ['Wild Fives', 'For this hand only, every five is wild and counts as every player’s own suit.'],
-  highstakes: ['High Stakes', 'For this hand only, the own-suit bonus limits are doubled.'],
-  reset: ['Clean Slate', 'This hand no card belongs to anyone: no tolls, no boost payouts, and suit powers and signature cards do nothing.\nFrom the next hand on, suits no longer own cards. The first player to score in pegging with an unclaimed card owns it for the rest of the campaign.\nSignature cards go back to their owners and boost stars stay on the cards. Earlier recruits and wild cards are undone.'],
-  wildrank: ['Wild Rank', 'For this hand only, every card of one rank is wild: it counts as every player’s own suit and has no owner.'],
-  topsy: ['Topsy-Turvy', 'For this hand only, the best hand and the worst hand swap their show points. A tie at either end changes nothing.'],
-  passleft: ['Pass Left', 'For this hand only, everyone passes one card to the player on their left before discarding.'],
-  hothands: ['Hot Hands', 'For this hand only, just before the show one random card from each kept hand jumps to the next player.'],
-  countdown: ['Countdown', 'For this hand only, the count runs down from the limit to 0 instead of up.'],
-  roulette: ['Crib Roulette', 'For this hand only, nobody knows whose crib it is: the owner is drawn at random at the show.'],
-  rockcrib: ['Rock the Crib', 'For this hand only, crib points are subtracted from the crib owner’s score instead of added.'],
-  mystery: ['Mystery Card', 'For this hand only, everyone is dealt one extra card face down. Nobody sees it until the show, where it joins their hand.'],
-  poison: ['Poison Rank', 'For this hand only, one rank is poison: every card of it in your hand at the show costs 3.'],
-  gamble: ['Double or Nothing', 'For this hand only, before the show you may gamble your hand on the top card of the deck: red doubles it, black scores nothing.'],
-  smallhand: ['Short Hands', 'For this hand only, everyone is dealt five cards: keep three and peg to the limit once.'],
-  passcrib: ['Pass the Crib', 'For this hand only, everyone is dealt 8 cards: keep 4 and pass 4 to the next player as their crib. There is no dealer’s crib.'],
-  bighand: ['Long Hands', 'For this hand only, everyone is dealt seven cards and keeps five.'],
-  banned: ['Banned Rank', 'For this hand only, one rank cannot be played in pegging. Those cards still count at the show.'],
-  firsts: ['First of Its Kind', 'For this hand only, the first card of each rank played in pegging scores 1 extra.'],
-  limbo: ['Limbo', 'For this hand only, the lowest hand at the show scores 10 extra. A tie for lowest pays nobody.'],
-  hill: ['King of the Hill', 'For this hand only, it is the leader against the rest. If the leader has the best hand outright they score 6. If not, every other player scores 3.'],
-  boom: ['Boom Time', 'For this hand only, every coin earned is doubled.'],
+  revolution: ['Cribbage Revolution', 'Unless the condition is met this round, every suit passes to the next player at the end of it. Boosts, recruits and wilds stay on the cards.'],
+  wildfives: ['Wild Fives', 'For this round, every five is wild and counts as every player’s own suit.'],
+  highstakes: ['High Stakes', 'For this round, the own-suit bonus limits are doubled.'],
+  reset: ['Clean Slate', 'This round no card belongs to anyone: no tolls, no boost payouts, and suit powers and signature cards do nothing.\nFrom the next round on, suits no longer own cards. The first player to score in pegging with an unclaimed card owns it for the rest of the campaign.\nSignature cards go back to their owners and boost stars stay on the cards. Earlier recruits and wild cards are undone.'],
+  wildrank: ['Wild Rank', 'For this round, every card of one rank is wild: it counts as every player’s own suit and has no owner.'],
+  topsy: ['Topsy-Turvy', 'For this round, the best hand and the worst hand swap their show points. A tie at either end changes nothing.'],
+  passleft: ['Pass Left', 'For this round, everyone passes one card to the player on their left before discarding.'],
+  hothands: ['Hot Hands', 'For this round, just before the show one random card from each kept hand jumps to the next player.'],
+  countdown: ['Countdown', 'For this round, the count runs down from the limit to 0 instead of up.'],
+  roulette: ['Crib Roulette', 'For this round, nobody knows whose crib it is: the owner is drawn at random at the show.'],
+  rockcrib: ['Rock the Crib', 'For this round, crib points are subtracted from the crib owner’s score instead of added.'],
+  mystery: ['Mystery Card', 'For this round, everyone is dealt one extra card face down. Nobody sees it until the show, where it joins their hand.'],
+  poison: ['Poison Rank', 'For this round, each hand has a poison rank: every card of it in your hand at the show costs 3.'],
+  gamble: ['Double or Nothing', 'For this round, before the show you may gamble your hand on the top card of the deck: red doubles it, black scores nothing.'],
+  smallhand: ['Short Hands', 'For this round, everyone is dealt five cards: keep three and peg to the limit once.'],
+  passcrib: ['Pass the Crib', 'For this round, everyone is dealt 8 cards: keep 4 and pass 4 to the next player as their crib. There is no dealer’s crib.'],
+  bighand: ['Long Hands', 'For this round, everyone is dealt seven cards and keeps five.'],
+  banned: ['Banned Rank', 'For this round, one rank cannot be played in pegging. Those cards still count at the show.'],
+  firsts: ['First of Its Kind', 'For this round, the first card of each rank played in pegging scores 1 extra.'],
+  limbo: ['Limbo', 'For this round, the lowest hand at the show scores 10 extra. A tie for lowest pays nobody.'],
+  hill: ['King of the Hill', 'For this round, it is the leader against the rest. If the leader has the best hand outright they score 6. If not, every other player scores 3.'],
+  giveaway: ['Giveaway', 'For this round, what you score in pegging goes to every other player instead of you.'],
+  openhand: ['Open Hands', 'For this round, everyone pegs with their hand face up.'],
+  lowround: ['Slow Lane', 'Whoever scores the fewest points over this round scores 15 at the end of it. A tie pays nobody.'],
+  pact: ['The Pact', 'A goal for the whole table: the hands counted at the shows this round must add up to the goal.\nKeep it and a sealed box opens, or everyone gets 5 coins if none can. Break it and a harsh rule joins the campaign.'],
+  second: ['Second Place Wins', 'This is the last round, and the game is won by whoever finishes second.'],
+  bowser: ['Coin Revolution', 'The leader is also the richest, so every coin is pooled and shared out evenly.'],
+  boom: ['Boom Time', 'For this round, every coin earned is doubled.'],
 };
 // Each suit is a faction with its own power, which grows through three levels.
 export const LEG_POWERS = {
@@ -1861,7 +1872,7 @@ const LEG_NEW = {
   powers: ['Suit powers', 'Every suit is now a faction with a power. It pays points at the show and does something in pegging. The shop can train it.'],
   sig: ['Signature cards', `The five of your suit is now your signature card. Choose its ability, which works every time you play it. After three uses it evolves.\nA rival who scores ${SIG_CAP_MIN} or more in one play with your five captures it for ${SIG_CAP} coins. It then does nothing until you play it again or the game ends.`],
   boxes: ['The sealed boxes', 'Five sealed boxes wait on the table. You can see what opens each one, not what is inside. Any still sealed open when the final game begins.'],
-  twists: ['Twists', 'A round can now open with an event. After each game, the player in last place changes a rule for the rest of the campaign.'],
+  twists: ['Twists', 'From the second round of a game, each round has a twist, chosen by the player in last place. After each game, that player also changes a rule for the rest of the campaign.'],
 };
 export const LEG_ABIL = {
   double: ['Gambler', 'Triples the coins if the play scores (four times once evolved). Nothing if it does not.'],
@@ -2436,13 +2447,15 @@ function legStartHand(s) {
   const L = s.leg, n = s.players.length, k = s.handNo;
   L.starting = true;
   for (const k of Object.keys(L.face)) delete L.face[k]; L.flipBy = {}; // every card starts the hand on its own value
-  if (L.temp) { for (const k of L.temp.mods || []) s.cfg.mods[k] = false; if (L.temp.mode) s.cfg.mode = L.temp.mode; L.temp = null; } // last hand's event is over
-  if (L.reset && L.reset.stage === 'blank') { L.reset.stage = 'open'; legBook(s, 'The land grab begins: score in pegging with an unclaimed card to own it.'); pushFx(s, 'legacy', 'The land grab begins', 'Suits no longer own cards.\nThe first player to score in pegging with an unclaimed card owns it for the rest of the campaign.\nYour suit power now works on any card you own.'); }
-  L.pegB = {}; L.inc = {}; L.done = {}; L.pick = null; L.draft = null; L.event = null; L.pwUse = {}; L.shield = {}; L.inShow = false; L.auc = null; L.sr = null; L.mission = null;
+  const newRound = (k - 1) % n === 0; // a twist lasts the round, so that everyone deals under it once
+  if (newRound) legEndEvent(s);
+  if (newRound && L.reset && L.reset.stage === 'blank') { L.reset.stage = 'open'; legBook(s, 'The land grab begins: score in pegging with an unclaimed card to own it.'); pushFx(s, 'legacy', 'The land grab begins', 'Suits no longer own cards.\nThe first player to score in pegging with an unclaimed card owns it for the rest of the campaign.\nYour suit power now works on any card you own.'); }
+  L.pegB = {}; L.inc = {}; L.done = {}; L.pick = null; L.draft = null; L.pwUse = {}; L.shield = {}; L.inShow = false; L.auc = null; L.sr = null; L.mission = null;
   if (legComp(s)) {
     if (!L.camp) { if (!L.setup) legSetup(s); } // a one-off game has everything from the first hand
     else { const want = L.camp.game >= 2 ? Math.min(LEG_CHAPTERS, L.camp.game) : k > n ? 1 : 0; while (L.chap < want) legOpenChapter(s); }
   } else if (!L.setup) legSetup(s);
+  if (k === 1 && L.flags.pactbox) { delete L.flags.pactbox; const b = legHas(s, 'boxes') ? (L.boxes || []).find((x) => !x.open) : null; if (b) legOpenBox(s, b, 'the table kept the Pact in the last game.'); }
   if (k === 1 && legHas(s, 'boxes')) legBoxCheck(s, { start: true });
   if (k === 1 && legComp(s) && L.camp && L.camp.game > 1) s.players.forEach((p, i) => { const t = Object.values(L.trophies).filter((x) => x.p === i).length; if (t) { p.score += t; log(s, `${p.name} starts ${t} point${t === 1 ? '' : 's'} up for ${t === 1 ? 'a trophy' : `${t} trophies`}.`); } });
   if (k === 1) { L.burden = null; legBurdenOffer(s); legShopOpen(s); }
@@ -2452,25 +2465,33 @@ function legStartHand(s) {
     L.mission = { key, n: key === 'count' ? 16 + rnd(lim - 18) : key === 'limit' ? lim : key === 'hand' ? (s.cfg.mode === 'five' ? 6 : 10) : 0 };
     L.mission.text = legMissionText(L.mission);
   }
-  if (legHas(s, 'twists') && k > 1 && (k - 1) % n === 0 && k <= L.total) {
+  if (newRound) L.event = null; else if (L.event) legEventHand(s);
+  if (legHas(s, 'twists') && k > 1 && newRound && k <= L.total) {
     const pool = legEventPool(s), nx = L.nextEv; L.nextEv = null;
     const ev = { key: nx && pool.includes(nx.key) ? nx.key : pool[rnd(pool.length)], met: false };
     if (nx && ev.key === nx.key) ev.by = nx.by;
     if (ev.key === 'revolution') {
       L.revDone = true;
       const min = Math.min(...s.players.map((p) => p.score)), lows = s.players.map((p, i) => (p.score === min ? i : -1)).filter((i) => i >= 0);
-      if (lows.length === 1 && rnd(2) && L.kind !== 'coop') { ev.cond = 'lastwins'; ev.who = lows[0]; ev.condText = `${s.players[lows[0]].name}, in last place, has the best hand outright at the show`; }
-      else { ev.cond = 'limit'; ev.condText = `someone hits the pegging limit exactly (normally ${lim})`; }
+      if (lows.length === 1 && rnd(2) && L.kind !== 'coop') { ev.cond = 'lastwins'; ev.who = lows[0]; ev.condText = `${s.players[lows[0]].name}, in last place, has the best hand outright at a show this round`; }
+      else { ev.cond = 'limit'; ev.need = n === 4 ? 3 : 2; ev.hits = 0; ev.condText = `the pegging limit (normally ${lim}) is hit exactly ${ev.need} times this round`; }
     }
-    if (ev.key === 'reset') { // signature cards keep their owners; everything else starts unclaimed after this hand
+    if (ev.key === 'reset') { // signature cards keep their owners; everything else starts unclaimed after this round
       L.resetDone = true; const keep = {}; for (const c of Object.keys(L.sig)) { const o = legOwnerOf(s, c); if (o !== null) keep[c] = o; }
       L.conv = {}; L.claim = keep; L.reset = { stage: 'blank' };
     }
     if (LEG_EVENT_MODS[ev.key]) { s.cfg.mods[LEG_EVENT_MODS[ev.key]] = true; L.temp = { mods: [LEG_EVENT_MODS[ev.key]] }; }
     if (LEG_EVENT_MODES[ev.key]) { L.temp = { mode: s.cfg.mode }; s.cfg.mode = LEG_EVENT_MODES[ev.key]; }
-    if (ev.key === 'banned') { ev.rankN = 1 + rnd(13); ev.note = ` This hand it is every ${RANK_NAMES[ev.rankN]}.`; }
-    if (ev.key === 'hill') { ev.who = s.players.map((_, i) => i).sort((a, b) => s.players[b].score - s.players[a].score || (s.players[b].coins || 0) - (s.players[a].coins || 0) || a - b)[0]; ev.note = ` The leader is ${s.players[ev.who].name}.`; }
-    if (ev.key === 'wildrank') { ev.rank = 'A23456789TJQK'[rnd(13)]; ev.note = ` This hand it is every ${RANK_NAMES[RCH.indexOf(ev.rank) + 1]}.`; }
+    if (ev.key === 'banned') { ev.rankN = 1 + rnd(13); ev.note = ` This round it is every ${RANK_NAMES[ev.rankN]}.`; }
+    if (ev.key === 'hill') { ev.who = legLeadNow(s); ev.note = ` The leader is ${s.players[ev.who].name}.`; }
+    if (ev.key === 'lowround') ev.start = s.players.map((p) => p.score);
+    if (ev.key === 'pact') { ev.goal = PACT_GOAL[n] || 34 * n; ev.sum = 0; ev.note = ` The goal is ${ev.goal}.`; }
+    if (ev.key === 'bowser') {
+      const pot = s.players.reduce((a, p) => a + (p.coins || 0), 0), each = Math.floor(pot / n), order = s.players.map((_, i) => i).sort((a, b) => s.players[a].score - s.players[b].score || a - b);
+      s.players.forEach((p) => { p.coins = each; }); for (let j = 0; j < pot - each * n; j++) s.players[order[j]].coins++; // what is left over goes to the players at the back
+      ev.note = ' ' + s.players.map((p) => `${p.name} ${p.coins}`).join(', ') + '.';
+    }
+    if (ev.key === 'wildrank') { ev.rank = 'A23456789TJQK'[rnd(13)]; ev.note = ` This round it is every ${RANK_NAMES[RCH.indexOf(ev.rank) + 1]}.`; }
     L.event = ev;
     const text = LEG_EVENTS[ev.key][1] + (ev.note || '') + (ev.condText ? ` Condition: ${ev.condText}.` : ''), by = ev.by != null ? ` Chosen by ${s.players[ev.by].name}.` : '';
     legBook(s, `Event: ${LEG_EVENTS[ev.key][0]}. ${text}${by}`);
@@ -2478,12 +2499,31 @@ function legStartHand(s) {
   }
   L.starting = false;
 }
-// The events that could open the next hand, judged without the event of the hand just played. Some are listed more than once: they come up more often.
+const PACT_GOAL = { 2: 34, 3: 64, 4: 113 }; // what the hands of a round add up to about half the time
+// The leader right now: most points, then most coins, then the earlier seat.
+const legLeadNow = (s) => s.players.map((_, i) => i).sort((a, b) => s.players[b].score - s.players[a].score || (s.players[b].coins || 0) - (s.players[a].coins || 0) || a - b)[0];
+// A twist ends with its round: whatever it switched on goes off again.
+function legEndEvent(s) { const L = s.leg; if (L.temp) { for (const k of L.temp.mods || []) s.cfg.mods[k] = false; if (L.temp.mode) s.cfg.mode = L.temp.mode; L.temp = null; } }
+// A later hand of the same round: the twist carries on, and what it counts hand by hand starts again.
+function legEventHand(s) {
+  const ev = s.leg.event; delete ev.seen;
+  if (ev.key === 'hill') { ev.who = legLeadNow(s); ev.note = ` The leader is ${s.players[ev.who].name}.`; }
+}
+// The twists that could open the next round, judged without the twist of the round just played. Some are listed more than once: they come up more often.
 function legEventPool(s) {
   const L = s.leg, mods = s.cfg.mods, mode = s.cfg.mode, t = L.temp, co = L.kind === 'coop';
   if (t) { s.cfg.mods = { ...mods }; for (const k of t.mods || []) s.cfg.mods[k] = false; if (t.mode) s.cfg.mode = t.mode; }
   const pool = [legComp(s) ? 'boom' : 'highstakes', 'wildrank', 'banned', 'firsts'];
   if (!co) pool.push('limbo', 'hill');
+  if (legComp(s)) {
+    const n = s.players.length, k0 = L.starting ? s.handNo : s.handNo + 1;
+    pool.push('giveaway', 'openhand', 'lowround', 'pact');
+    if (n >= 3 && k0 + n > L.total) pool.push('second', 'second'); // only in the last round of a game
+    if (legCoinsOn(s)) {
+      const sc = s.players.map((p) => p.score), cn = s.players.map((p) => p.coins || 0), ld = sc.indexOf(Math.max(...sc)), rich = cn.indexOf(Math.max(...cn));
+      if (ld === rich && sc.filter((x) => x === sc[ld]).length === 1 && cn.filter((x) => x === cn[rich]).length === 1 && cn[rich] >= 6) pool.push('bowser', 'bowser');
+    }
+  }
   if (!L.revDone) pool.push('revolution', 'revolution', 'revolution'); if (legComp(s) && !L.resetDone) pool.push('reset', 'reset', 'reset');
   if (legComp(s)) pool.push('topsy');
   for (const [ek, mk] of Object.entries(LEG_EVENT_MODS)) if (legCanMod(s, mk)) pool.push(ek);
@@ -2507,7 +2547,7 @@ function legPlay(s, pi, card, pts) {
     const m = L.mission;
     if ((m.key === 'run3' && pts.some((x) => /^run/.test(x[0]))) || (m.key === 'pair' && pts.some((x) => /pair|of a kind/.test(x[0]))) || (m.key === 'count' && pg.count === m.n) || (m.key === 'limit' && pg.count === s.limit)) legMissionDone(s, pi);
   }
-  if (L.event && L.event.cond === 'limit' && pg.count === s.limit) L.event.met = true;
+  if (L.event && L.event.cond === 'limit' && pg.count === s.limit) { L.event.hits = (L.event.hits || 0) + 1; if (L.event.hits >= (L.event.need || 1)) L.event.met = true; }
   if (L.event && L.event.key === 'firsts' && !isJoker(card)) { const sn = (L.event.seen = L.event.seen || {}), r = rankOf(card); if (!sn[r]) { sn[r] = 1; pts.push([`first ${RANK_NAMES[r]}`, 1]); } }
   const co = L.kind === 'coop', sp = legPower(s, pi, 'S'), dm = legPower(s, pi, 'D'), sg = L.sig[card];
   if (sp && legIs(s, card, 'S', pi) && pts.some((x) => /^run|pair|of a kind/.test(x[0])) && legUse(s, pi, 'S')) {
@@ -2664,8 +2704,29 @@ export function legacyAfter(s) {
       L.notes.push(`Topsy-Turvy: ${s.players[a].name} (${hi}) and ${s.players[b].name} (${lo}) swap their hand points.`);
     }
   }
-  if (ev && ev.key === 'revolution') {
-    if (ev.cond === 'lastwins') ev.met = winners.length === 1 && winners[0] === ev.who && hi > lo;
+  const roundEnd = k % n === 0; // a twist is settled when its round ends
+  let pactBox = null;
+  if (ev && ev.key === 'pact') {
+    ev.sum += tot.reduce((a, x) => a + x, 0);
+    if (!roundEnd) L.notes.push(`The Pact: ${ev.sum} of ${ev.goal} so far.`);
+    else if (ev.sum >= ev.goal) {
+      const box = legHas(s, 'boxes') ? (L.boxes || []).find((b) => !b.open) : null;
+      legBook(s, `The Pact is kept: ${ev.sum} against a goal of ${ev.goal}.`);
+      if (box && !last) pactBox = box; // opened below, once this hand's other choices are set out
+      else if (box && legMore(s)) { L.flags.pactbox = true; legNews(s, 'The Pact is kept', `The hands added up to ${ev.sum}, against a goal of ${ev.goal}. A sealed box opens when the next game begins.`); }
+      else { s.players.forEach((_, i) => legCoin(s, i, 5, 'the Pact kept')); legNews(s, 'The Pact is kept', `The hands added up to ${ev.sum}, against a goal of ${ev.goal}. Everyone gets 5 coins.`); }
+    } else {
+      const pool = LEG_SCARS.filter((x) => !s.cfg.mods[x] && legCanMod(s, x));
+      if (pool.length) { const key = pool[rnd(pool.length)], nm = LEG_RULES[key] ? LEG_RULES[key][0] : key; s.cfg.mods[key] = true; L.scars.push({ key, hand: k }); legBook(s, `The Pact is broken: ${ev.sum} against a goal of ${ev.goal}. ${nm} is on for the rest of the campaign.`); pushFx(s, 'legacy', 'The Pact is broken', `The hands added up to ${ev.sum}, short of ${ev.goal}.\n${nm} is now on for the rest of the campaign.${LEG_RULES[key] ? '\n' + LEG_RULES[key][1] : ''}`); }
+      else { s.players.forEach((_, i) => legCoin(s, i, -3, 'the Pact broken')); legBook(s, `The Pact is broken: ${ev.sum} against a goal of ${ev.goal}. Everyone loses 3 coins.`); legNews(s, 'The Pact is broken', `The hands added up to ${ev.sum}, short of ${ev.goal}. Everyone loses 3 coins.`); }
+    }
+  }
+  if (ev && ev.key === 'lowround' && roundEnd) {
+    const gain = s.players.map((p, i) => p.score - ev.start[i]), min = Math.min(...gain), lows = gain.map((g, i) => (g === min ? i : -1)).filter((i) => i >= 0);
+    if (lows.length === 1) note(lows[0], 15, `Slow Lane (fewest points this round: ${min})`); else L.notes.push('Slow Lane: a tie for the fewest points this round, so nobody scores it.');
+  }
+  if (ev && ev.key === 'revolution' && ev.cond === 'lastwins' && winners.length === 1 && winners[0] === ev.who && hi > lo) ev.met = true;
+  if (ev && ev.key === 'revolution' && roundEnd) {
     if (ev.met) { legBook(s, 'The revolution is put down: suits stay where they are.'); legNews(s, 'Revolution averted', 'The condition was met. Every suit stays with its owner.'); }
     else {
       for (const su of SUITS4) if (L.suitOwner[su] != null) L.suitOwner[su] = (L.suitOwner[su] + 1) % n;
@@ -2693,12 +2754,12 @@ export function legacyAfter(s) {
     const opts = shuffle(legRuleKeys(s)).slice(0, 3).map((key) => ({ k: 'rule', key, name: LEG_RULES[key][0], desc: LEG_RULES[key][1] }));
     if (opts.length) q[ch].push({ type: 'rule', title: co ? 'The team is yours to steer: make a permanent rule change' : 'You are in last place: make a permanent rule change', opts });
   }
-  // A new round opens with a twist: the player in last place chooses it from two.
+  // The next round has a twist: the player in last place chooses it from two.
   if (legHas(s, 'twists') && k % n === 0 && k + 1 <= L.total) {
     const ht = (i) => { const h = s.show.hands.find((x) => x.p === i); return h ? h.total : 0; };
     const ch = s.players.map((_, i) => i).sort((a, b) => s.players[a].score - s.players[b].score || ht(a) - ht(b) || a - b)[0];
     const keys = []; for (const key of shuffle(legEventPool(s))) if (!keys.includes(key) && keys.length < 2) keys.push(key);
-    if (keys.length === 2) q[ch].push({ type: 'event', title: co ? 'Choose the twist for the next hand' : 'You are in last place: choose the twist for the next hand', opts: keys.map((key) => ({ k: 'event', key, name: LEG_EVENTS[key][0], desc: LEG_EVENTS[key][1] })) });
+    if (keys.length === 2) q[ch].push({ type: 'event', title: co ? 'Choose the twist for the next round' : 'You are in last place: choose the twist for the next round', opts: keys.map((key) => ({ k: 'event', key, name: LEG_EVENTS[key][0], desc: LEG_EVENTS[key][1] })) });
   }
   if (comp) { if (legHas(s, 'draft') && k % n === 0) legDraftOpen(s); } // once a round, so everyone has dealt once since the last
   else for (const h of s.show.hands) {
@@ -2710,6 +2771,7 @@ export function legacyAfter(s) {
   for (let i = 0; i < n; i++) q[i] = q[i].filter((x) => x.opts.length);
   L.pick = { q };
   for (let i = 0; i < n; i++) if (s.players[i].bot) while (q[i].length) { const set = q[i].shift(); legApply(s, i, set.opts[rnd(set.opts.length)]); }
+  if (pactBox && !pactBox.open) legOpenBox(s, pactBox, 'the table kept the Pact.');
   if (legHas(s, 'boxes')) legBoxCheck(s, { bighand: hi >= (n === 2 ? 16 : 14), zero: lo === 0 });
   legReveal(s);
 }
@@ -2732,18 +2794,19 @@ export function applyLegacy(s, pi, idx, force = false, drop = null) {
   return null;
 }
 function legFinish(s) {
-  const L = s.leg;
+  const L = s.leg, second = !!(L.event && L.event.key === 'second');
+  legEndEvent(s);
   s.over = true; s.phase = 'over';
   if (L.kind === 'coop') {
     const team = teamTotal(s), goal = legGoal(s, L.total);
     s.winners = team >= goal ? s.players.map((_, i) => i) : [];
     legBook(s, `Game over. Team total ${team} against a goal of ${goal}: ${s.winners.length ? 'the team wins!' : 'the team falls short.'}`);
   } else {
-    const max = Math.max(...s.players.map((p) => p.score)), tied = s.players.map((p, i) => (p.score === max ? i : -1)).filter((i) => i >= 0);
+    const marks = [...new Set(s.players.map((p) => p.score))].sort((a, b) => b - a), max = second && marks.length > 1 ? marks[1] : marks[0], tied = s.players.map((p, i) => (p.score === max ? i : -1)).filter((i) => i >= 0);
     const rich = Math.max(...tied.map((i) => s.players[i].coins || 0));
     s.winners = legCoinsOn(s) ? tied.filter((i) => (s.players[i].coins || 0) === rich) : tied;
-    legBook(s, `Game over. ${s.winners.map((i) => s.players[i].name).join(' and ')} win${s.winners.length > 1 ? '' : 's'} with ${max}${tied.length > s.winners.length ? ', ahead on coins' : ''}.`);
-    if (s.winners.length === 1) { const w = s.winners[0], next = Math.max(...s.players.map((p, i) => (i === w ? -1e9 : p.score))); if (max - next >= 15) legTrophy(s, w, 'sweep'); if (L.burden && L.burden.p === w) legTrophy(s, w, 'underdog'); }
+    legBook(s, `Game over. ${s.winners.map((i) => s.players[i].name).join(' and ')} win${s.winners.length > 1 ? '' : 's'} with ${max}${tied.length > s.winners.length ? ', ahead on coins' : ''}${second && marks.length > 1 ? `: second place wins, behind ${marks[0]}` : ''}.`);
+    if (s.winners.length === 1 && !second) { const w = s.winners[0], next = Math.max(...s.players.map((p, i) => (i === w ? -1e9 : p.score))); if (max - next >= 15) legTrophy(s, w, 'sweep'); if (L.burden && L.burden.p === w) legTrophy(s, w, 'underdog'); }
   }
 }
 
@@ -2851,7 +2914,7 @@ export function viewFor(s, pi) {
   const hideStarter = s.event === 'blackout' && s.phase === 'peg' && !(s.cfg.mode === 'nine' && pi === s.dealer);
   const view = {
     phase: s.phase, handNo: s.handNo, dealer: s.dealer, limit: s.limit, cfg: s.cfg, me: pi,
-    players: s.players.map((p, i) => ({ name: p.name, bot: p.bot, score: p.score, prev: p.prev || 0, cards: p.hand.length,
+    players: s.players.map((p, i) => ({ name: p.name, bot: p.bot, score: p.score, prev: p.prev || 0, cards: p.hand.length, open: s.phase === 'peg' && s.leg && s.leg.event && s.leg.event.key === 'openhand' && i !== pi ? p.hand.map((c) => (c === p.blind ? '??' : c)) : null,
       role: s.cfg.mods.teams && s.players.length === 4 ? (i % 2 ? 'Team 2' : 'Team 1') : s.captain != null && s.cfg.mods.captain ? (i === s.captain ? `Captain, to ${goalOf(s, i)}` : 'Crew') : '' })),
     needGift: s.phase === 'gift' && !!me && !(pi in s.giftPick), gift: s.gift && pi >= 0 ? s.gift[pi] || null : null,
     needDraw: s.phase === 'draw' && !!me && !(pi in s.drawn), drawRound: s.phase === 'draw' ? s.drawRound || 1 : 0, speed: me ? (s.cfg.mods.passcrib ? me.gave : me.speed) || null : null, speedFor: me && s.cfg.mods.passcrib && me.gave ? (pi + 1) % s.players.length : -1,
@@ -2938,7 +3001,8 @@ export function botDiscard(s, pi) {
   const o = { crib: false, fivePlus: nine, trump: false, poker: s.cfg.mods.poker };
   const out = need.crib + need.side;
   // Limbo: now and then a bot goes for the lowest hand instead.
-  if (s.leg && s.leg.event && s.leg.event.key === 'limbo' && !need.side && rnd(100) < 35) {
+  const evk = s.leg && s.leg.event ? s.leg.event.key : '', top = evk === 'second' && legLeadNow(s) === pi && s.players.filter((x) => x.score === p.score).length === 1; // the leader no longer wants points
+  if (!need.side && ((evk === 'limbo' || evk === 'lowround') ? rnd(100) < 35 : top && rnd(100) < 70)) {
     let low = null;
     for (const d of combos(p.hand.filter((c) => c !== p.blind), out)) { if (!tossOk(s, pi, d)) continue; const v = keepValue(p.hand.filter((c) => !d.includes(c)), o, s.poison) + rnd(100) / 1000; if (!low || v < low.v) low = { v, crib: d, side: undefined }; }
     if (low) return low;
@@ -3042,7 +3106,7 @@ export function botPlay(s, pi) {
     pg.seq.pop(); pg.count -= cp.val;
     let v = pts * 10 + cp.val * 0.1 + rnd(100) / 1000;
     if (after === 5 || after === s.limit - 10) v -= 3;
-    if (s.cfg.mods.lowball) v = -pts * 10 + cp.val * 0.1;
+    if (s.cfg.mods.lowball || (s.leg && s.leg.event && s.leg.event.key === 'giveaway')) v = -pts * 10 + cp.val * 0.1;
     if (!best || v > best.v) best = { v, card: c };
   }
   return best ? best.card : null;

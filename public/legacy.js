@@ -123,7 +123,7 @@ function legPlate(g, i) {
     <div class="who1"><b class="nm">${esc(p.name)}</b>${i !== me && L.talents && L.talents[i].length ? `<div class="rt" title="${esc(L.talents[i].map((t) => `${t.name}${t.sharp ? ' (sharpened)' : ''}: ${t.desc}`).join(' | '))}">${L.talents[i].map((t) => esc(t.name)).join(', ')}</div>` : ''}<div class="chips">${chips}</div>${pw.map((x) => `<div class="pw" title="${esc(x.desc)}">${esc(x.name)} ${legPips(x.lvl, L.maxLvl)}</div>`).join('')}</div>
     <div class="pts" title="Points"><b data-fl="s${i}">${p.score}</b><span>point${p.score === 1 ? '' : 's'}</span></div>
     ${L.coins ? `<div class="purse" data-coin="${i}" title="Coins: earned in pegging, spent on the auction, the draft and the starter, then in the shop between games."><i class="cn"></i><b data-fl="s_c${i}">${L.coins[i]}</b></div>` : ''}
-    ${i !== me && p.cards && !g.over && g.phase !== 'show' ? `<div class="fan" title="${p.cards} card${p.cards === 1 ? '' : 's'} in hand">${'<i></i>'.repeat(p.cards)}</div>` : ''}</div>`;
+    ${i !== me && p.open && p.open.length && !g.over ? `<div class="fan open">${p.open.map((c) => (c === '??' ? '<i></i>' : `<b class="${/[HD]$/.test(c.slice(0, 2)) ? 'rd' : ''}">${esc(cardText(c))}</b>`)).join('')}</div>` : i !== me && p.cards && !g.over && g.phase !== 'show' ? `<div class="fan" title="${p.cards} card${p.cards === 1 ? '' : 's'} in hand">${'<i></i>'.repeat(p.cards)}</div>` : ''}</div>`;
 }
 // The scoring board's track, cut into the table edge: one lane a player, a front and a back peg.
 function legRail(g) {
