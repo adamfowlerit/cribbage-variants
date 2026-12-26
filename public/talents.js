@@ -22,7 +22,7 @@ export const TALENTS = {
   monochrome: ['Monochrome', () => 'A hand all red or all black scores 5.', (x) => (x.n >= 3 && [0, x.s.length].includes(count(x.s, (u) => u === 'H' || u === 'D')) ? 5 : 0)],
   even: ['Even Keel', () => 'Three or more even cards in your hand score 5.', (x) => (count(x.r, (v) => v <= 10 && v % 2 === 0) >= 3 ? 5 : 0)],
   odd: ['Odd One In', () => 'Three or more odd cards in your hand score 5. Aces count, jacks and kings do not.', (x) => (count(x.r, (v) => v <= 10 && v % 2 === 1) >= 3 ? 5 : 0)],
-  light: ['Featherweight', () => 'A hand whose cards add up to 20 or less scores 4.', (x) => (x.n >= 3 && x.r.reduce((a, v) => a + Math.min(10, v), 0) <= 20 ? 4 : 0)],
+  light: ['Featherweight', () => 'A hand whose cards add up to 20 or less scores 4.', (x) => (x.n >= 3 && x.r.reduce((a, v) => a + (v === 14 ? 15 : Math.min(10, v)), 0) <= 20 ? 4 : 0)],
   underdog: ['Underdog', () => 'A hand worth 4 or less scores 6 extra points.', (x) => (x.guess ? (x.total <= 2 ? 3 : 0) : x.total <= 4 ? 6 : 0)],
   gambler: ['Opportunist', () => 'If the starter adds 4 or more to your hand, score 4 extra points.', (x) => (x.guess ? 1 : x.total - x.plain >= 4 ? 4 : 0)],
   patriot: ['Patriot', () => 'Each card of your own in your hand scores 1.', (x) => x.own, 'suits'],

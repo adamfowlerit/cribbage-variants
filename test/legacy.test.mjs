@@ -173,6 +173,24 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
   const h = mk('comp', ['5H 5D TH JD', '2S 4S 8C QD', 'AC 2C 3C 9C'], { H: 0, S: 1, C: 2 }); h.handNo = 3; h.starter = 'KD'; [40, 20, 10].forEach((v, i) => { h.players[i].score = v; }); [3, 20, 2].forEach((v, i) => { h.players[i].coins = v; });
   showOf(h, [1, 1, 1]); legacyAfter(h); h.leg.pick = null; h.leg.draft = null; h.leg.nextEv = { key: 'bowser', by: 2 }; nextHand(h); assert.notEqual(h.leg.event && h.leg.event.key, 'bowser', 'not when the leader is not the richest');
 }
+// ================= placing: coins for the runner-up, a boon for everyone further back =================
+{
+  const start = (n, scores, winners) => { const first = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(n)), carry = { ...legCarry(first), chap: 4, boxes: [] };
+    return newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(n, false), { ...carry, camp: { game: 2, games: 5, wins: scores.map((_, i) => (winners.includes(i) ? 1 : 0)), points: scores, teamWins: 0, prev: { game: 1, scores, winners } } }); };
+  const boonSet = (g, i) => (g.leg.pick.q[i] || []).find((x) => x.type === 'boon');
+  const a = start(3, [40, 30, 20], [0]), base = start(3, [40, 30, 20], [0]);
+  assert.ok(a.leg.book.some((b) => /B1 was the runner-up/.test(b.text || b))); assert.ok(!boonSet(a, 0) && !boonSet(a, 1), 'the winner and the runner-up are not offered one'); assert.ok(boonSet(a, 2), 'third place is');
+  assert.equal(boonSet(a, 2).opts.length, 3);
+  const two = start(2, [40, 20], [0]); assert.ok(boonSet(two, 1), 'with two players the loser takes a boon'); assert.ok(!two.leg.book.some((b) => /runner-up/.test(b.text || b)));
+  const four = start(4, [40, 30, 20, 10], [0]); assert.ok(boonSet(four, 2) && boonSet(four, 3) && !boonSet(four, 1));
+  for (const key of ['headstart', 'windfall', 'firstpick', 'freecut']) {
+    const g = start(3, [40, 30, 20], [0]); g.leg.pick.q[2] = [{ type: 'boon', title: 't', opts: [{ k: 'boon', key, name: key, desc: '' }] }]; const sc = g.players[2].score, co = g.players[2].coins;
+    assert.equal(applyLegacy(g, 2, 0), null); assert.equal(g.leg.boons[2], key); assert.deepEqual(viewFor(g, 0).legacy.boons.map((x) => x.p), [2]);
+    assert.equal(g.players[2].score - sc, key === 'headstart' ? 4 : 0); assert.equal(g.players[2].coins - co, key === 'windfall' ? 6 : 0);
+    if (key === 'freecut') { g.dealer = 2; assert.equal(viewFor(g, 2).legacy.srCost, 0); g.dealer = 0; assert.ok(viewFor(g, 2).legacy.srCost > 0); }
+  }
+  assert.deepEqual(start(3, [40, 30, 20], [0]).leg.boons, {}, 'a boon lasts one game');
+}
 // ================= co-op keeps the earlier rules =================
 { // own-suit pegging bonus, boost pays points, mission earns an extra pick
   const g = mk('coop', ['5H 4H', 'TS 9C']); applyPlay(g, 0, '5H'); assert.equal(g.players[0].score, 20); applyPlay(g, 1, 'TS'); assert.equal(g.players[1].score, 23, 'fifteen 2 + own suit 1'); assert.equal(g.players[1].coins, 5, 'no coins in co-op');
@@ -328,7 +346,7 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
     x.handNo = 1; x.starter = 'KS'; x.players.forEach((p) => { p.bot = true; }); if (prep) prep(x); showOf(x, [14, 2]); legacyAfter(x);
     assert.equal(x.leg.boxes[0].open, 2); assert.ok(x.fx.some((f) => f.icon === 'box' && /^Trigger: /.test(f.text))); return x;
   };
-  for (const item of ['jokers', 'vault', 'second', 'mastery', 'heirloom', 'atlas', 'lostrule', 'forge', 'mint', 'treasury', 'masks', 'bounty', 'hourglass', 'scribe']) {
+  for (const item of ['jokers', 'vault', 'second', 'mastery', 'heirloom', 'atlas', 'lostrule', 'forge', 'mint', 'treasury', 'masks', 'bounty', 'hourglass', 'scribe', 'gods']) {
     const x = box(item, (g) => { g.leg.talents = [['runner', 'twins'], ['odd']]; g.players[0].score = 5; }), L = x.leg; assert.equal(L.boxes[0].item, item, item);
     if (item === 'second') { assert.equal(Object.keys(L.sig).length, 2); assert.ok(Object.values(L.sig).every((v) => v.ab)); }
     if (item === 'heirloom') assert.deepEqual(Object.values(L.sig).map((v) => v.stars >= 3), [false, true], 'the lowest player’s card evolves');
@@ -418,7 +436,7 @@ for (const kind of ['comp', 'coop']) {
       for (const su of Object.keys(prev.pw)) assert.ok(g.leg.pw[su] >= prev.pw[su], 'powers carry over'); for (const c of Object.keys(prev.sig)) assert.ok(g.leg.sig[c], 'signature cards carry over');
       assert.deepEqual(g.leg.boxes.map((x) => x.cond), prev.boxes.map((x) => x.cond)); prev.boxes.forEach((x, i) => { if (x.open) assert.deepEqual(g.leg.boxes[i], x, 'an open box stays as it was'); });
       if (kind === 'coop') assert.ok(legPending(g).every((i) => g.leg.pick.q[i].every((set) => set.title.startsWith('The '))), 'the opening choices only happen once');
-      while (legPending(g).length) handle(room, 'h0', { t: 'legacy', idx: 0 }, con);
+      for (let k = 0; legPending(g).length; k++) { assert.ok(k < 200, 'the opening choices can all be made'); const mine = g.leg.pick && (g.leg.pick.q[0] || []).length; handle(room, 'h0', !mine && g.leg.shop && !g.leg.shop.done[0] ? { t: 'legacy', shopDone: true } : { t: 'legacy', idx: 0 }, con); } // the human may be able to afford the shop, so they close it
       if (quiet) assert.deepEqual(g.leg.rules, prev.rules); else assert.deepEqual(g.leg.rules.slice(0, prev.rules.length), prev.rules); for (const r of prev.rules) assert.ok(MOD_KEYS.includes(r.key) ? g.cfg.mods[r.key] : g.leg.flags[r.key]);
       if (kind === 'coop') assert.equal(g.leg.rules.length, gm - 1, 'one rule change after each game but the last'); else { const tw = g.leg.plan.findIndex((c) => c.includes('twists')) + 1, lost = g.leg.boxes.some((b) => b.open && b.item === 'lostrule') ? 1 : 0; assert.equal(g.leg.rules.length, Math.max(0, gm - tw) + lost, 'competitive: one after each game once twists have arrived, plus the Lost Rule'); assert.equal(g.leg.chap, Math.min(4, gm)); }
       assert.ok(g.leg.book.length >= prev.book.length);

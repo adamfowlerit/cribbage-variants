@@ -200,8 +200,8 @@ details>summary{cursor:pointer}
 @media (min-width:760px){#app{padding-top:22px}.panel{padding:18px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
-<link rel="stylesheet" href="legacy.css?v=2026-12-27a">
-<link rel="stylesheet" href="table.css?v=2026-12-27a">
+<link rel="stylesheet" href="legacy.css?v=2026-12-27b">
+<link rel="stylesheet" href="table.css?v=2026-12-27b">
 </head>
 <body class="leg ord">
 <div class="toasts" id="toasts"></div>
@@ -234,6 +234,7 @@ const MODS = [
   ['open', 'Open Crib', 'Everyone’s crib discards are shown face up once they are all in.'],
   ['trump', 'Trump Starter', 'The starter’s suit is trump. A flush in trump scores double. Hitting 15, 31 or the count limit with a trump card pegs 1 extra.'],
   ['doublecut', 'Double Cut', 'Two starters are cut. After pegging, each player chooses which starter counts for their hand, and sees the score for each before choosing. The crib scores with whichever is better. Pegging uses the first one for trump.', true],
+  ['gods', 'The Gods', 'Four Gods join the deck, one in each suit. A God ranks above the King, so Queen, King, God is a run. It counts 15: one God is a fifteen by itself, and played first in pegging it scores 2 for fifteen. A joker never becomes a God.', false],
   ['jokers', 'Jokers Wild', 'Two jokers join the deck. In the show a joker counts as whichever card scores most. In pegging it becomes whichever rank scores the most at that moment (the higher value on a tie). If no rank scores, it counts 0.'],
   ['springs', 'Springs & Pits', 'Land exactly on a multiple of 11 and spring forward 5. Land exactly on a multiple of 13 and fall back 5.'],
   ['royal', 'Royal Decrees', 'Playing a King skips the next player. Playing a Queen reverses the play order (3 or 4 players).'],
@@ -325,7 +326,7 @@ const MODS = [
   ['cribraid', 'Crib Raid', 'When pegging ends, a single last-place player swaps one random card from their hand with a random card in the crib before everyone counts.'],
 ];
 MODS.sort((a, b) => a[1].localeCompare(b[1], 'en', { sensitivity: 'base' })); // list shown A to Z
-const RANKS = ['', 'Aces', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', 'Jacks', 'Queens', 'Kings'];
+const RANKS = ['', 'Aces', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s', '10s', 'Jacks', 'Queens', 'Kings', 'Gods'];
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -384,7 +385,7 @@ let sortHand = store.get('crib.sort') === '1';
 const recentTables = () => { try { return (JSON.parse(store.get('crib.tables') || '[]') || []).filter((x) => x && /^[A-Z]{4}$/.test(x.c) && Date.now() - x.t < 60 * 864e5); } catch { return []; } };
 function noteTable(c, what) { const list = recentTables().filter((x) => x.c !== c); if (what) list.unshift({ c, t: Date.now(), w: what }); store.set('crib.tables', JSON.stringify(list.slice(0, 4))); }
 const tableWhat = (m) => (m.camp && !m.camp.done ? `Legacy campaign, ${m.camp.played} of ${m.camp.games} games played` : m.game && !m.game.over ? 'Game in progress' : '');
-const RORD = 'A23456789TJQK', SORD = 'CDHS';
+const RORD = 'A23456789TJQKG', SORD = 'CDHS';
 // Rank order A to K, suits within a rank; jokers and the blind card go last.
 const shownRank = (c) => (LEG && LEG.face && LEG.face[c]) || c[0]; // a flipped two-faced card shows its second value
 const sortKey = (c) => (c === '??' ? 2000 : c[0] === 'X' ? 1000 : RORD.indexOf(shownRank(c)) * 4 + SORD.indexOf(c[1]));
@@ -478,7 +479,7 @@ function cardHtml0(c, cls = '', extra = '', attrs = '') {
   }
   if (c[0] === 'X') return `<button class="card jk ${cls}" data-c="${c}" data-fl="c${c}" ${attrs}><span class="s">★</span><span class="r">JOKER</span>${extra}</button>`;
   const rc = shownRank(c), lab = (x) => (x === 'T' ? '10' : x), r = lab(rc), red = c[1] === 'H' || c[1] === 'D';
-  const face = 'JQK'.includes(rc), ix = `${r}<i>${SUIT[c[1]]}</i>`;
+  const face = 'JQKG'.includes(rc), ix = `${r}<i>${SUIT[c[1]]}</i>`;
   const two = LEG && LEG.alt && LEG.alt[c] ? lab(rc === c[0] ? LEG.alt[c] : c[0]) : null; // the value on the other end, as in Scout
   if (two) { cls += ' twof'; extra += `<span class="twov">⇅${two}</span>`; }
   return `<button class="card ${red ? 'red' : ''} ${face ? 'face' : ''} ${cls}" data-c="${c}" data-fl="c${c}" ${attrs} aria-label="${r} of ${{ S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' }[c[1]]}"><span class="ix">${ix}</span><span class="pip">${!/\bsm\b/.test(cls) ? legFace(rc, c[1]) : face ? r : SUIT[c[1]]}</span><span class="ix b">${two ? `${two}<i>${SUIT[c[1]]}</i>` : ix}</span>${extra}</button>`;
@@ -576,7 +577,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-27a';
+const CLIENT_V = '2026-12-27b';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -995,8 +996,8 @@ document.addEventListener('change', (ev) => {
 });
 
 </script>
-<script src="legacy.js?v=2026-12-27a"></script>
-<script src="table.js?v=2026-12-27a"></script>
+<script src="legacy.js?v=2026-12-27b"></script>
+<script src="table.js?v=2026-12-27b"></script>
 <script>
 render();
 // Following an invite link: join straight away if we already know the player's name.

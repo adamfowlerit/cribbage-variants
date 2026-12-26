@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { discardNeed, applyGift, applyDraw, applyVote, pendingPlayers, applyBuy, PERKS, BOSSES, ENHANCE, applyToken, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, WHEEL, spinSlot, slotPayout, SLOT_LINES, applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
+import { valOf, discardNeed, applyGift, applyDraw, applyVote, pendingPlayers, applyBuy, PERKS, BOSSES, ENHANCE, applyToken, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, WHEEL, spinSlot, slotPayout, SLOT_LINES, applyCatch, tickCritter, applyRps, applySnap, applyCut, cutOptions, applyPass, applyGo, applyGamble, previewFor, core, fastTotal, mkDeck, rankOf, suitOf, SUITS, scoreShow, newGame, applyDiscard, applyPick, applyPlay, nextHand, botDiscard, botPick, botPlay, MOD_KEYS, cleanCfg, viewFor } from '../src/engine.js';
 import { newRoom, handle, settle, botStep, needsBot, stateFor } from '../src/room.js';
 
 const std = { crib: false, fivePlus: false, trump: false, poker: false };
@@ -67,7 +67,7 @@ function playGame(cfg, n, steps = 20000) {
     for (const p of g.players) assert.ok(p.score >= 0 && Number.isInteger(p.score));
     const per = g.cfg.mode === 'nine' ? 9 : n === 2 ? 6 : 5;
     const total = g.deck.length + g.players.reduce((a, p) => a + per, 0) + (g.cfg.mode !== 'nine' && n === 3 ? 1 : 0) + (g.starter && g.cfg.mode !== 'nine' ? 1 : 0) + (g.starter2 ? 1 : 0);
-    assert.equal(total, g.cfg.mods.jokers ? 54 : 52, 'card conservation');
+    assert.equal(total, (g.cfg.mods.jokers ? 54 : 52) + (g.cfg.mods.gods ? 4 : 0), 'card conservation');
     if (g.phase === 'peg' || g.phase === 'show') assert.equal(g.crib.length, g.cfg.mode === 'nine' ? 2 * n : 4);
     for (let i = 0; i < n; i++) JSON.stringify(viewFor(g, i));
   }
@@ -590,7 +590,7 @@ for (const n of [2, 3, 4]) {
   assert.equal(bossHands, 3); assert.equal(Object.keys(BOSSES).length, 6); assert.equal(Object.keys(ENHANCE).length, 4);
 }
 // Removed variants cannot be switched on any more
-{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 93); }
+{ const c = cleanCfg({ mode: 'standard', target: 121, mods: { snap: true, gopher: true, whack: true, trivia: true } }); assert.equal(c.mods.snap, undefined); assert.equal(c.mods.gopher, undefined); assert.equal(c.mods.whack, undefined); assert.equal(c.mods.trivia, true); assert.equal(MOD_KEYS.length, 94); }
 // ---- Eight Decks ----
 {
   const d = mkDeck(true, 8); assert.equal(d.length, 418); assert.equal(new Set(d).size, 418); assert.equal(d.filter((c) => c.startsWith('5H')).length, 8);
@@ -817,6 +817,34 @@ for (const n of [2, 3, 4]) {
       for (let i = 0; i < n; i++) JSON.stringify(viewFor(g, i));
     }
     assert.ok(g.winners.length >= 1);
+  }
+}
+{ // The Gods: a rank above the King that counts 15
+  assert.equal(mkDeck(false).length, 52); assert.equal(mkDeck(false, 1, true).length, 56); assert.equal(mkDeck(true, 1, true).filter((c) => c[0] === 'G').length, 4);
+  assert.equal(rankOf('GS'), 14); assert.equal(valOf('GS'), 15);
+  const sc = (h, st) => scoreShow(h.split(' '), st, {});
+  assert.deepEqual(sc('QH KD GS 2C', '3D').parts, [['Fifteens', 6], ['Runs', 3]]); // the God alone, and 2 + 3 with the Queen and with the King; Queen, King, God
+  assert.equal(sc('GH GD 5S 5C', 'KD').total, 12); // two Gods are two fifteens and a pair; two fives each with the King; a pair of fives
+  assert.deepEqual(sc('JH QH KH GH', '2H').parts, [['Fifteens', 2], ['Runs', 4], ['Flush', 5], ['Nobs', 1]]);
+  assert.equal(sc('AH 2D KS GC', '9D').total, 2, 'the God does not run round to the Ace');
+  assert.equal(scoreShow(['GS', 'QH', 'KD', '7C'], 'AS', {}).total, 5); assert.equal(scoreShow(['X1', 'QH', 'KD', '7C'], 'AS', {}).total, 4, 'a joker never becomes a God');
+  const g = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { gods: true } }), setupSeats(2));
+  assert.equal(g.deck.length + 12 + (g.starter ? 1 : 0), 56);
+  g.dealer = 1; g.starter = '2C'; g.phase = 'peg';
+  ['GS QH 3D 4C', 'KD GH 9D 8C'].forEach((h, i) => { g.players[i].hand = h.split(' '); g.players[i].kept = h.split(' '); g.players[i].score = 0; });
+  g.peg = { count: 0, seq: [], table: [], turn: 0, dir: 1, passed: [] };
+  assert.equal(applyPlay(g, 0, 'GS'), null); assert.equal(g.peg.count, 15); assert.equal(g.players[0].score, 2, 'a God led is fifteen for 2');
+  assert.equal(applyPlay(g, 1, 'GH'), null); assert.ok(g.players[1].score >= 2, 'a pair of Gods');
+  const h = newGame(cleanCfg({ mode: 'standard', target: 121, mods: { gods: true } }), setupSeats(2));
+  h.dealer = 1; h.starter = '2C'; h.phase = 'peg'; h.limit = 41; // Queen, King, God is 35, so it only fits a longer count
+  ['KS 3H 3D 4C', 'QD GH 9D 8C'].forEach((x, i) => { h.players[i].hand = x.split(' '); h.players[i].kept = x.split(' '); h.players[i].score = 0; });
+  h.peg = { count: 0, seq: [], table: [], turn: 1, dir: 1, passed: [] };
+  applyPlay(h, 1, 'QD'); applyPlay(h, 0, 'KS'); assert.equal(applyPlay(h, 1, 'GH'), null); assert.ok(h.players[1].score >= 3, 'Queen, King, God is a run in the play');
+  assert.equal(cleanCfg({ mode: 'nine', target: 241, mods: { gods: true } }).mods.gods, true);
+  for (const n of [2, 3, 4]) for (const mods of [{ gods: true }, { gods: true, jokers: true, ghost: true, poker: true }, { gods: true, eightdecks: true, passcrib: true }]) {
+    const room = newRoom('TEST'); room.seats = setupSeats(n).map((q, i) => ({ ...q, id: 'b' + i })); room.cfg = cleanCfg({ mode: 'standard', target: 121, mods }); room.game = newGame(room.cfg, room.seats); const x = room.game; let guard = 0, seen = false;
+    while (!x.over) { if (++guard > 20000) throw new Error('gods game did not finish'); if (needsBot(room)) botStep(room); else if (x.phase === 'show') nextHand(x); else throw new Error('stuck in ' + x.phase); if (x.players.some((q) => q.hand.some((c) => c[0] === 'G'))) seen = true; for (let i = 0; i < n; i++) JSON.stringify(viewFor(x, i)); }
+    assert.ok(seen, 'a God was dealt');
   }
 }
 console.log('all tests passed');

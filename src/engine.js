@@ -1,13 +1,13 @@
 import { TALENTS, TALENT_SLOTS } from '../public/talents.js';
 // Cribbage engine with variant options. Pure logic: no network, no storage.
 export const SUITS = ['S', 'H', 'D', 'C'];
-const RCH = 'A23456789TJQK';
+const RCH = 'A23456789TJQKG'; // G is the God: the rank above the King, counting 15. It is only in the deck when The Gods is on.
 
 // Card ids are rank + suit ("5H"). With several decks each copy gets a deck digit ("5H3") so every
 // card in play is still unique; rank and suit are always the first two characters.
-export function mkDeck(jokers, decks = 1) {
+export function mkDeck(jokers, decks = 1, gods = false) {
   const d = [];
-  for (let k = 0; k < decks; k++) for (const s of SUITS) for (let r = 1; r <= 13; r++) d.push(RCH[r - 1] + s + (decks > 1 ? k : ''));
+  for (let k = 0; k < decks; k++) for (const s of SUITS) for (let r = 1; r <= (gods ? 14 : 13); r++) d.push(RCH[r - 1] + s + (decks > 1 ? k : ''));
   if (jokers) d.push('X1', 'X2');
   return d;
 }
@@ -19,7 +19,7 @@ let FACE = null;
 export function useGame(s) { FACE = s && s.leg && s.leg.face ? s.leg.face : null; return s; }
 export const rankOf = (c) => { if (FACE !== null) { const f = FACE[c]; if (f !== undefined) return RCH.indexOf(f) + 1; } return isJoker(c) ? 0 : RCH.indexOf(c[0]) + 1; };
 export const suitOf = (c) => (isJoker(c) ? null : c[1]);
-export const valOf = (c) => Math.min(10, rankOf(c));
+export const valOf = (c) => { const r = rankOf(c); return r === 14 ? 15 : Math.min(10, r); };
 export const isRed = (c) => c[1] === 'H' || c[1] === 'D';
 
 function rnd(n) {
@@ -44,7 +44,7 @@ export const MOD_KEYS = ['steal', 'open', 'trump', 'doublecut', 'jokers', 'sprin
   // Variants other people have published (pagat.com, Wikipedia, cribbage-online.net, cribbagecorner.com)
   'tossfives', 'seveneights', 'nineteen', 'back10', 'nullpoint', 'threeruns', 'noregrets', 'blackhole',
   'rubberband', 'stinkhole', 'stairs', 'oddseven', 'handduel', 'hotsuit', 'gotax', 'cursed', 'quake', 'tornado', 'polter', 'pot', 'pairswap', 'magnet', 'jumpjack', 'hothands', 'cribraid', 'rockcrib', 'gopoints', 'oneeyed', 'twocuts',
-  'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib', 'drawcrib2', 'superspeed', 'choosecut', 'jokerzero', 'passcrib'];
+  'thirtyone', 'contemplation', 'pickcrib', 'speedo', 'teams', 'captain', 'threecut', 'speedcrib', 'drawcrib', 'drawcrib2', 'superspeed', 'choosecut', 'jokerzero', 'passcrib', 'gods'];
 export const LEG_KINDS = ['off', 'comp', 'coop'];
 export const MODE_KEYS = ['standard', 'nine', 'five', 'seven', 'shotgun'];
 export const TARGETS = [31, 61, 121, 181, 241];
@@ -106,17 +106,17 @@ export function core(cards, starter, o) {
   for (const c of all) { const v = valOf(c); for (let t = 15; t >= v; t--) dp[t] += dp[t - v]; }
   add('Fifteens', dp[15] * 2);
 
-  const rc = new Array(15).fill(0);
+  const rc = new Array(16).fill(0);
   for (const c of all) rc[rankOf(c)]++;
   let pr = 0;
-  for (let r = 0; r <= 13; r++) pr += rc[r] * (rc[r] - 1); // rank 0 is a Zero Joker
+  for (let r = 0; r <= 14; r++) pr += rc[r] * (rc[r] - 1); // rank 0 is a Zero Joker
   add('Pairs', pr);
 
   let runs = 0, r = 0;
-  while (r <= 13) {
+  while (r <= 14) {
     if (!rc[r]) { r++; continue; }
     let len = 0, prod = 1;
-    while (r <= 13 && rc[r]) { len++; prod *= rc[r]; r++; }
+    while (r <= 14 && rc[r]) { len++; prod *= rc[r]; r++; }
     if (len >= 3) runs += len * prod;
   }
   add('Runs', runs);
@@ -146,13 +146,13 @@ export function core(cards, starter, o) {
   if (o.poker) {
     let sf = false;
     for (const s of SUITS) {
-      const has = new Array(15).fill(false);
+      const has = new Array(16).fill(false);
       for (const c of all) if (suitOf(c) === s) has[rankOf(c)] = true;
       let len = 0;
-      for (let q = 1; q <= 13; q++) { len = has[q] ? len + 1 : 0; if (len >= 5) sf = true; }
+      for (let q = 1; q <= 14; q++) { len = has[q] ? len + 1 : 0; if (len >= 5) sf = true; }
     }
     let quad = false, trip = 0, pairRanks = 0;
-    for (let q = 1; q <= 13; q++) { if (rc[q] >= 4) quad = true; if (rc[q] >= 3) trip++; if (rc[q] >= 2) pairRanks++; }
+    for (let q = 1; q <= 14; q++) { if (rc[q] >= 4) quad = true; if (rc[q] >= 3) trip++; if (rc[q] >= 2) pairRanks++; }
     if (sf) add('Straight flush bonus', 10);
     else if (quad) add('Four of a kind bonus', 8);
     else if (trip >= 1 && pairRanks >= 2) add('Full house bonus', 4);
@@ -161,13 +161,13 @@ export function core(cards, starter, o) {
 }
 
 // Allocation-free total, used when trying joker substitutions. Must match core().
-const _dp = new Int32Array(16), _rc = new Int32Array(15), _sc = new Int32Array(4), _sm = new Int32Array(4);
+const _dp = new Int32Array(16), _rc = new Int32Array(16), _sc = new Int32Array(4), _sm = new Int32Array(4);
 export function fastTotal(R, S, n, hn, o) {
   const hasSt = hn < n, st = n - 1;
   let total = 0;
   _dp.fill(0); _dp[0] = 1; _rc.fill(0); _sc.fill(0); _sm.fill(0);
   for (let i = 0; i < n; i++) {
-    const v = R[i] > 10 ? 10 : R[i];
+    const v = R[i] === 14 ? 15 : R[i] > 10 ? 10 : R[i];
     for (let t = 15; t >= v; t--) _dp[t] += _dp[t - v];
     _rc[R[i]]++;
     _sm[S[i]] |= 1 << R[i];
@@ -175,17 +175,17 @@ export function fastTotal(R, S, n, hn, o) {
   }
   total += _dp[15] * 2;
   let quad = false, trip = 0, pairRanks = 0, r = 1;
-  for (let q = 1; q <= 13; q++) {
+  for (let q = 1; q <= 14; q++) {
     const c = _rc[q];
     total += c * (c - 1);
     if (c >= 4) quad = true;
     if (c >= 3) trip++;
     if (c >= 2) pairRanks++;
   }
-  while (r <= 13) {
+  while (r <= 14) {
     if (!_rc[r]) { r++; continue; }
     let len = 0, prod = 1;
-    while (r <= 13 && _rc[r]) { len++; prod *= _rc[r]; r++; }
+    while (r <= 14 && _rc[r]) { len++; prod *= _rc[r]; r++; }
     if (len >= 3) total += len * prod;
   }
   let fl = 0, fs = -1;
@@ -310,7 +310,7 @@ function startHand(s) {
   if (legOn(s)) legStartHand(s); // before the deal: an event or rule can change the deck, the hand size or the variants in force
   const n = s.players.length, md = s.cfg.mode, nine = md === 'nine';
   s.vote = null; s.cutDone = false; s.gift = null; s.giftPick = null;
-  s.deck = shuffle(mkDeck(s.cfg.mods.jokers || s.cfg.mods.jokerzero, s.cfg.mods.eightdecks ? 8 : 1));
+  s.deck = shuffle(mkDeck(s.cfg.mods.jokers || s.cfg.mods.jokerzero, s.cfg.mods.eightdecks ? 8 : 1, s.cfg.mods.gods));
   if (legOn(s) && s.leg.torn.length) s.deck = s.deck.filter((c) => !s.leg.torn.includes(c));
   s.crib = []; s.cribFrom = []; s.side = [];
   s.starter = null; s.starter2 = null; s.cut2 = null; s.show = null; s.ready = []; s.peg = null;
@@ -774,7 +774,7 @@ export function applySnap(s, pi) {
   return null;
 }
 
-export const RANK_NAMES = ['', 'Ace', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Jack', 'Queen', 'King'];
+export const RANK_NAMES = ['', 'Ace', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Jack', 'Queen', 'King', 'God'];
 
 export function applyPass(s, pi, card) {
   useGame(s);
@@ -956,7 +956,7 @@ function cardPeg(s, c) {
       const t = s.peg.count + 11;
       if (t === 15 || t === s.limit || (s.cfg.mode === 'nine' && t === 31)) return { rank: 1, val: 11 };
     }
-    return { rank: r, val: s.cfg.mods.ghost && r >= 11 ? 0 : valOf(c) };
+    return { rank: r, val: s.cfg.mods.ghost && r >= 11 && r <= 13 ? 0 : valOf(c) };
   }
   if (s.cfg.mods.jokerzero) return { rank: 0, val: 0 }; // Zero Jokers: count nothing, pair each other, run 0-A-2
   // A joker becomes whichever rank scores the most right now. Ties go to the higher value.
@@ -976,7 +976,7 @@ function cardPeg(s, c) {
 }
 // A blind card can only be played when any card at all would fit.
 export function canPlayCard(s, c, blind) {
-  if (blind && c === blind) return s.peg.count + 10 <= s.limit;
+  if (blind && c === blind) return s.peg.count + (s.cfg.mods.gods ? 15 : 10) <= s.limit; // with the Gods in the deck the biggest card counts 15
   return s.peg.count + cardPeg(s, c).val <= s.limit;
 }
 function moveBomb(s) {
@@ -1676,6 +1676,7 @@ export const LEG_RULES = {
   stairs: ['Stairs', 'In pegging, a card one rank above or below the card just played scores 1, whatever the count. Ace is low only.'],
   oddseven: ['Odds and Evens', 'Your hand scores +4 if all four kept cards are odd ranks or all are even (J counts as 11, Q 12, K 13). Not scored in the crib.'],
   handduel: ['Hand Duel', 'After each deal, the highest hand takes 2 points from the lowest. A tie for highest or lowest changes nothing.'],
+  gods: ['The Gods', 'Four Gods join the deck, one in each suit. A God ranks above the King, so Queen, King, God is a run, and it counts 15: one God is a fifteen by itself.'],
   jokers: ['Jokers', 'Two jokers join the deck. At the show a joker counts as whichever card scores most; in pegging it becomes the best-scoring rank.'],
   pot: ['Winner’s Pot', 'Every hand that scores pays 1 into a pot, and the best hand outright takes it. If the best hands tie, the pot rolls over.'],
   twodecks: ['Second Deck', 'Withdrawn: a second deck does not work with card ownership yet, so this rule does nothing.'], // kept so a campaign that already chose it still loads; never offered
@@ -1742,6 +1743,7 @@ const BOX_CONDS = {
 // [name, what it does, what must have arrived for it to work]
 const BOX_ITEMS = {
   jokers: ['The Jesters', 'Two jokers join the deck for the rest of the campaign.'],
+  gods: ['The Pantheon', 'Four Gods join the deck for the rest of the campaign, one in each suit. A God ranks above the King and counts 15: one God is a fifteen by itself.'],
   vault: ['The Vault', 'A pot now sits on the table: every hand that scores pays 1 into it, and the best hand outright takes it. If the best hands tie, it rolls over.'],
   second: ['The Second Seal', 'Each player’s other five becomes a signature card too.', 'sig'],
   mastery: ['Mastery', 'Every suit power rises a level at once, and powers can now be trained to level 4.', 'powers'],
@@ -1785,13 +1787,14 @@ function legOpenBox(s, box, why = '') {
   const L = s.leg, n = s.players.length, co = L.kind === 'coop';
   let item = box.item;
   const ruleKey = item === 'lostrule' ? shuffle(legRuleKeys(s))[0] : null;
-  if ((item === 'jokers' && (s.cfg.mods.jokers || s.cfg.mods.jokerzero || s.cfg.mode === 'shotgun')) || (item === 'vault' && s.cfg.mods.pot)
+  if ((item === 'jokers' && (s.cfg.mods.jokers || s.cfg.mods.jokerzero || s.cfg.mode === 'shotgun')) || (item === 'vault' && s.cfg.mods.pot) || (item === 'gods' && s.cfg.mods.gods)
     || (BOX_ITEMS[item][2] && !legHas(s, BOX_ITEMS[item][2])) || (item === 'lostrule' && !ruleKey) || (item === 'forge' && !L.talents.some((t) => t.length))
     || (item === 'second' && SUITS4.filter((x) => !L.sig['5' + x]).length < n) // a second signature each needs enough unsigned fives
     || (item === 'heirloom' && !legHeirCard(s))) item = box.item = legComp(s) && !legHas(s, 'suits') ? 'treasury' : 'cache'; // something that always works
   box.open = legGameNo(s); box.hand = s.handNo;
   let extra = '';
   if (item === 'jokers') s.cfg.mods.jokers = true;
+  else if (item === 'gods') s.cfg.mods.gods = true;
   else if (item === 'vault') s.cfg.mods.pot = true;
   else if (item === 'mastery') { L.maxLvl = 4; for (const su of Object.keys(L.pw)) L.pw[su] = Math.min(4, L.pw[su] + 1); }
   box.why = why || BOX_CONDS[box.cond](s) + '.';
@@ -1988,7 +1991,7 @@ function legBotFlips(s) {
     if (b <= a) legSetFlip(s, i, false); else log(s, `${p.name} flips their hand.`);
   });
 }
-const legSrCost = (s) => (s.leg.flags.hourglass ? 0 : SR_COST);
+const legSrCost = (s) => (s.leg.flags.hourglass || legBoon(s, s.dealer, 'freecut') ? 0 : SR_COST);
 // Dealer's choice: pay to turn a new starter before pegging begins.
 function legStarterHold(s) {
   if (!legOn(s) || !legComp(s) || !legHas(s, 'starter')) return false;
@@ -2056,6 +2059,7 @@ function legDraftOpen(s) {
   const row = shuffle(legTalentKinds(s)).slice(0, n + 1).map((key) => ({ k: 'talent', key }));
   if (rnd(2) === 0) row[row.length < n + 1 ? row.length : 0] = { k: 'purse', n: PURSE };
   const order = s.players.map((_, i) => i).sort((a, b) => (L.missions[b] || 0) - (L.missions[a] || 0) || s.players[a].score - s.players[b].score || (s.players[a].coins || 0) - (s.players[b].coins || 0) || a - b);
+  order.sort((a, b) => (legBoon(s, b, 'firstpick') ? 1 : 0) - (legBoon(s, a, 'firstpick') ? 1 : 0)); // a stable sort: boon holders move to the front, in the order they had
   if (L.burden && L.burden.key === 'lastpick') { const i = order.indexOf(L.burden.p); if (i >= 0) order.push(order.splice(i, 1)[0]); }
   L.draft = { row: shuffle(row).map((o) => ({ ...o, by: null })), order, turn: 0 }; L.missions = {};
   legDraftBots(s);
@@ -2162,6 +2166,25 @@ function legBurdenOffer(s) {
   const keys = shuffle(Object.keys(LEG_BURDENS).filter((k) => legHas(s, LEG_BURDENS[k][2]))).slice(0, 3);
   if (who < 0 || who >= n || !keys.length) return;
   legQueue(s, who, { type: 'burden', title: `${s.players[w].name} won the last game: choose their burden for this one`, opts: keys.map((key) => ({ k: 'burden', key, target: w, name: LEG_BURDENS[key][0], desc: LEG_BURDENS[key][1] })) });
+}
+// Placing in the last game: the runner-up takes coins, and everyone further back chooses a boon for this one.
+const RUNNER_UP = 3;
+const LEG_BOONS = {
+  headstart: ['Head Start', 'Start this game 4 points up.', 'coins'],
+  windfall: ['Windfall', 'Take 6 coins now.', 'coins'],
+  firstpick: ['Front of the Queue', 'You pick first in every draft this game.', 'draft'],
+  freecut: ['Dealer’s Friend', 'Your dealer’s choice is free this game.', 'starter'],
+};
+const legBoon = (s, pi, key) => !!(s.leg.boons && s.leg.boons[pi] === key);
+function legBoonOffer(s) {
+  const L = s.leg, pv = L.camp && L.camp.prev, n = s.players.length;
+  if (!legComp(s) || s.handNo !== 1 || !pv || !pv.winners || !pv.scores || pv.scores.length !== n) return;
+  const rest = pv.scores.map((_, i) => i).filter((i) => !pv.winners.includes(i)).sort((a, b) => pv.scores[b] - pv.scores[a] || a - b);
+  if (rest.length >= 2 && legHas(s, 'coins')) { const r = rest.shift(); legCoin(s, r, RUNNER_UP, 'runner-up in the last game'); legBook(s, `${s.players[r].name} was the runner-up in the last game and takes ${RUNNER_UP} coins.`); }
+  for (const i of rest) {
+    const keys = shuffle(Object.keys(LEG_BOONS).filter((k) => legHas(s, LEG_BOONS[k][2]))).slice(0, 3);
+    if (keys.length) legQueue(s, i, { type: 'boon', title: 'You finished behind in the last game: choose a boon for this one', opts: keys.map((key) => ({ k: 'boon', key, name: LEG_BOONS[key][0], desc: LEG_BOONS[key][1] })) });
+  }
 }
 const LEG_PICKS = {
   train: 'Train your suit: its power permanently goes up a level.',
@@ -2270,7 +2293,7 @@ function legInit(s, carry) {
   if (c) {
     // A later game of a saved campaign: everything that was changed permanently comes back.
     Object.assign(L, { suitOwner: { ...c.suitOwner }, conv: { ...c.conv }, boost: { ...c.boost }, torn: c.torn.slice(), rules: c.rules.slice(), flags: { ...c.flags }, scars: c.scars.slice(), book: c.book.slice(), revDone: !!c.revDone, pw: { ...(c.pw || L.pw) }, sig: JSON.parse(JSON.stringify(c.sig || {}, (k, v) => (k === 'captured' ? false : v))), setup: !!c.setup, boxes: c.boxes ? JSON.parse(JSON.stringify(c.boxes)) : null, maxLvl: c.maxLvl || 3, heir: c.heir == null ? null : c.heir });
-    for (const b of L.boxes || []) if (b.open) { if (b.item === 'jokers') s.cfg.mods.jokers = true; if (b.item === 'vault') s.cfg.mods.pot = true; }
+    for (const b of L.boxes || []) if (b.open) { if (b.item === 'jokers') s.cfg.mods.jokers = true; if (b.item === 'gods') s.cfg.mods.gods = true; if (b.item === 'vault') s.cfg.mods.pot = true; }
     for (const r of L.rules) if (MOD_KEYS.includes(r.key)) s.cfg.mods[r.key] = true;
     for (const x of L.scars) if (MOD_KEYS.includes(x.key)) s.cfg.mods[x.key] = true;
   }
@@ -2458,7 +2481,7 @@ function legStartHand(s) {
   if (k === 1 && L.flags.pactbox) { delete L.flags.pactbox; const b = legHas(s, 'boxes') ? (L.boxes || []).find((x) => !x.open) : null; if (b) legOpenBox(s, b, 'the table kept the Pact in the last game.'); }
   if (k === 1 && legHas(s, 'boxes')) legBoxCheck(s, { start: true });
   if (k === 1 && legComp(s) && L.camp && L.camp.game > 1) s.players.forEach((p, i) => { const t = Object.values(L.trophies).filter((x) => x.p === i).length; if (t) { p.score += t; log(s, `${p.name} starts ${t} point${t === 1 ? '' : 's'} up for ${t === 1 ? 'a trophy' : `${t} trophies`}.`); } });
-  if (k === 1) { L.burden = null; legBurdenOffer(s); legShopOpen(s); }
+  if (k === 1) { L.burden = null; L.boons = {}; legBurdenOffer(s); legBoonOffer(s); legShopOpen(s); }
   const lim = s.cfg.mode === 'nine' ? 51 : 31;
   if (legHas(s, 'missions')) {
     const keys = ['run3', 'pair', 'count', 'limit', 'hand'], key = keys[rnd(keys.length)];
@@ -2591,7 +2614,7 @@ function legPairs(kept, starter) {
 export function legScoringCards(kept, starter) {
   const R = 'A23456789TJQK', ok = (c) => c && R.includes(c[0]) && SUIT_SYM[c[1]];
   const hand = kept.filter(ok), all = starter && ok(starter) ? hand.concat([starter]) : hand.slice();
-  const rk = (c) => rankOf(c), vl = (c) => Math.min(10, rk(c)), hit = new Set(), n = all.length;
+  const rk = (c) => rankOf(c), vl = (c) => (rk(c) === 14 ? 15 : Math.min(10, rk(c))), hit = new Set(), n = all.length;
   let best = 0; const runs = [];
   for (let m = 1; m < 1 << n; m++) {
     const sub = all.filter((_, i) => m & (1 << i));
@@ -2633,6 +2656,11 @@ function legApply(s, pi, o) {
   }
   if (o.k === 'event') { L.nextEv = { key: o.key, by: pi }; return; }
   if (o.k === 'twoface') { if (L.torn.includes(o.card)) return; L.alt[o.card] = o.rank; legChange(s, `${p.name} writes a second value on the ${nm}: it can also be ${/^[A8]/.test(RANK_NAMES[RCH.indexOf(o.rank) + 1]) ? 'an' : 'a'} ${RANK_NAMES[RCH.indexOf(o.rank) + 1]}.`); return; }
+  if (o.k === 'boon') {
+    const b = LEG_BOONS[o.key]; (L.boons = L.boons || {})[pi] = o.key;
+    if (o.key === 'headstart') p.score += 4; if (o.key === 'windfall') legCoin(s, pi, 6, 'Windfall');
+    legBook(s, `${p.name} takes a boon for this game: ${b[0]}. ${b[1]}`); legNews(s, `${p.name}’s boon: ${b[0]}`, b[1]); return;
+  }
   if (o.k === 'burden') { const b = LEG_BURDENS[o.key]; L.burden = { p: o.target, key: o.key, by: pi, left: 4 }; legBook(s, `${p.name} gives ${s.players[o.target].name} a burden for this game: ${b[0]}. ${b[1]}`); pushFx(s, 'legacy', `${s.players[o.target].name}’s burden: ${b[0]}`, `Chosen by ${p.name}, who came last in the previous game.\n${b[1]}`); return; }
   if (o.k === 'power') { L.pw[o.suit] = 1; legChange(s, `${p.name} has the ${LEG_POWERS[o.suit][0]} ${SUIT_SYM[o.suit]}: ${LEG_POWERS[o.suit][1](1, !legComp(s))}`); return; }
   if (o.k === 'train') { L.pw[o.suit] = Math.min(L.maxLvl, (L.pw[o.suit] || 1) + 1); legChange(s, `${p.name} trains the ${LEG_POWERS[o.suit][0]} (${SUIT_SYM[o.suit]}) to level ${L.pw[o.suit]}.`); return; }
@@ -2879,6 +2907,7 @@ function legView(s, pi) {
     draft: D && s.phase === 'show' ? { row: D.row.map(dItem), order: D.order.slice(), turn: legDraftTurn(s), cost: legDraftCost(s, {}, pi) } : null,
     talents: comp ? L.talents.map((t, i) => t.map((key) => held(key, i))) : null, slots: L.slots.slice(), extra: L.extra.slice(), nextDraft: comp && H('draft') ? (s.players.length - (k % s.players.length)) % s.players.length : null,
     suitOwner: suitsOn ? { ...L.suitOwner } : {}, conv: { ...L.conv }, boost: { ...L.boost }, wildFives: legWildFives(s), wildRank: L.event && L.event.key === 'wildrank' ? L.event.rank : null, caps,
+    boons: Object.entries(L.boons || {}).map(([i, key]) => ({ p: +i, name: LEG_BOONS[key][0], desc: LEG_BOONS[key][1] })),
     burden: L.burden ? { p: L.burden.p, by: L.burden.by, name: LEG_BURDENS[L.burden.key][0], desc: LEG_BURDENS[L.burden.key][1] } : null,
     suits: s.players.map((_, i) => (suitsOn ? legSuitsOf(s, i) : [])),
     rules: L.rules.map((r) => ({ ...r, name: LEG_RULES[r.key][0], desc: LEG_RULES[r.key][1] })),
