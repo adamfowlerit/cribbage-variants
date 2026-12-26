@@ -200,8 +200,8 @@ details>summary{cursor:pointer}
 @media (min-width:760px){#app{padding-top:22px}.panel{padding:18px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
-<link rel="stylesheet" href="legacy.css?v=2026-12-26a">
-<link rel="stylesheet" href="table.css?v=2026-12-26a">
+<link rel="stylesheet" href="legacy.css?v=2026-12-26b">
+<link rel="stylesheet" href="table.css?v=2026-12-26b">
 </head>
 <body class="leg ord">
 <div class="toasts" id="toasts"></div>
@@ -560,7 +560,7 @@ function nextSlot() {
 $('slot').addEventListener('click', closeSlot);
 
 // Short full-screen moments: wheel results, dice duels and meteors. Queued like slot spins.
-const FX_ICON = { wheel: '🎡', dice: '🎲', meteor: '☄️', legacy: '📜', box: '🎁' };
+const FX_ICON = { wheel: '🎡', dice: '🎲', meteor: '☄️', legacy: '📜', box: '🎁', chapter: '📖' };
 let fxSeen = -1, fxQueue = [], fxBusy = false, fxTimer = null;
 // Non-blocking banners for rules that just fired (Earthquake, Moving Goalposts, Pair Swap and so on).
 let toastSeen = -1;
@@ -575,7 +575,7 @@ function updateToasts() {
   }
   toastSeen = Math.max(toastSeen, max);
 }
-const CLIENT_V = '2026-12-26a';
+const CLIENT_V = '2026-12-26b';
 function versionCheck() {
   if (!S || !S.v || S.v === CLIENT_V) { const b = $('newver'); if (b) b.hidden = true; return; }
   let tried = null; try { tried = sessionStorage.getItem('crib.reload'); } catch (e) {}
@@ -596,10 +596,10 @@ function nextFx() {
   if (!f) return;
   fxBusy = true;
   const ic = $('fxIcon'); ic.className = ''; if (LEGUI && LEGART[f.icon]) ic.innerHTML = LEGART[f.icon]; else ic.textContent = FX_ICON[f.icon] || '';
-  $('fx').dataset.icon = f.icon; $('fxTitle').textContent = f.title; $('fxText').textContent = f.text;
+  $('fx').dataset.icon = f.icon; $('fxTitle').textContent = f.title; if (f.icon === 'chapter') $('fxText').innerHTML = legChapterHtml(f.text); else $('fxText').textContent = f.text;
   $('fx').hidden = false; void ic.offsetWidth; ic.className = f.icon;
-  const big = f.icon === 'legacy' || f.icon === 'box';
-  if (big) $('fxText').innerHTML = f.text.split('\n').filter((x) => x.trim()).map((x) => `<div class="rline">${esc(x)}</div>`).join('');
+  const big = f.icon === 'legacy' || f.icon === 'box' || f.icon === 'chapter';
+  if (big && f.icon !== 'chapter') $('fxText').innerHTML = f.text.split('\n').filter((x) => x.trim()).map((x) => `<div class="rline">${esc(x)}</div>`).join('');
   $('fx').className = big ? 'reveal ' + f.icon : '';
   fxTimer = setTimeout(closeFx, big ? 120000 : 3600);
 }
@@ -994,8 +994,8 @@ document.addEventListener('change', (ev) => {
 });
 
 </script>
-<script src="legacy.js?v=2026-12-26a"></script>
-<script src="table.js?v=2026-12-26a"></script>
+<script src="legacy.js?v=2026-12-26b"></script>
+<script src="table.js?v=2026-12-26b"></script>
 <script>
 render();
 // Following an invite link: join straight away if we already know the player's name.

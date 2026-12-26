@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { applyShop, newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, legCarry, legEpilogue, applyFlip, useGame, applyLegBid, applyRedraw, applyStarter, legBotAct, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
+import { applyShop, newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, legCarry, legEpilogue, legCampView, applyFlip, useGame, applyLegBid, applyRedraw, applyStarter, legBotAct, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -22,12 +22,12 @@ function cleanName(n) {
 
 // Returns an error string for the sender, or null.
 const GAME_ACTIONS = ['vote', 'draw', 'gift', 'discard', 'pick', 'play', 'pass', 'go', 'gamble', 'cut', 'rps', 'snap', 'bid', 'draft', 'wheel'];
-// Competitive campaigns from before talents cannot carry on under the new rules, so they end here.
+// Competitive campaigns from before chapters cannot carry on under the new rules, so they end here.
 export function migrate(room) {
-  const oldGame = room.game && room.game.leg && room.game.leg.kind === 'comp' && !room.game.leg.talents, c = room.camp;
-  if (!oldGame && !(c && c.kind === 'comp' && !c.done && c.carry && !c.carry.talents)) return;
+  const oldGame = room.game && room.game.leg && room.game.leg.kind === 'comp' && !room.game.leg.plan, c = room.camp;
+  if (!oldGame && !(c && c.kind === 'comp' && !c.done && c.carry && !c.carry.plan)) return;
   if (oldGame) room.game = null;
-  room.camp = null; room.note = 'Legacy has been rebuilt around talents, so the campaign saved at this table has ended.';
+  room.camp = null; room.note = 'Legacy now opens in chapters, so the campaign saved at this table has ended.';
 }
 export function handle(room, pid, msg, connected) {
   migrate(room);
@@ -196,7 +196,7 @@ function handleInner(room, pid, msg, connected) {
 // Advance things that do not need a human: next hand once everyone is ready.
 // Bumped with every release. The page carries the same value and offers a reload when the two differ,
 // so a tab left open never runs old screens against new rules.
-export const VERSION = '2026-12-26a';
+export const VERSION = '2026-12-26b';
 const CAMP_GAMES = 5;
 const campActive = (room) => !!(room.camp && !room.camp.done);
 const campStarted = (room) => campActive(room) && room.camp.played > 0;
@@ -312,7 +312,7 @@ export function stateFor(room, pid, connected, now) {
     seats: room.seats.map((x) => ({ name: x.name, bot: x.bot, you: x.id === pid, on: x.bot || connected.includes(x.id) })),
     v: VERSION, note: room.note || null,
     game: room.game ? viewFor(room.game, i) : null,
-    camp: room.camp ? { kind: room.camp.kind, n: room.camp.n, games: room.camp.games, played: room.camp.played, wins: room.camp.wins, points: room.camp.points, teamWins: room.camp.teamWins, results: room.camp.results, epi: room.camp.epi || null, done: room.camp.done, champs: room.camp.champs } : null,
+    camp: room.camp ? { kind: room.camp.kind, n: room.camp.n, games: room.camp.games, played: room.camp.played, wins: room.camp.wins, points: room.camp.points, teamWins: room.camp.teamWins, results: room.camp.results, epi: room.camp.epi || null, done: room.camp.done, champs: room.camp.champs, ...(room.camp.kind === 'comp' ? legCampView(room.camp.carry, room.camp.n) : {}) } : null,
     clockMs: room.clock && now ? Math.max(0, room.clock.due - now) : null,
   };
 }
