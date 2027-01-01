@@ -404,3 +404,13 @@ body.leg #legtip:not([hidden]){display:block;position:fixed;z-index:60;max-width
 .leg .fan.open{padding-left:0;gap:.2em;bottom:-1.5em}
 .leg .fan.open b{min-width:1.9em;padding:.12em .25em;border-radius:.2em;background:#fbf6ea;color:#1b1b1b;font:700 .8em/1.25 system-ui,sans-serif;text-align:center;box-shadow:0 .1em .3em rgba(0,0,0,.5)}
 .leg .fan.open b.rd{color:#b3261e}
+
+.leg .slips.many{flex-wrap:wrap;gap:.45em}
+.leg #app .slips.many .slip.offer,.leg #app .tbl:not(.bare) .slips.many .slip.offer{flex:0 1 10.5em;padding:.4em .5em .45em;gap:.15em;font-size:.88em}
+.leg .slips.many .slip.offer .ds{white-space:pre-line;line-height:1.2}
+.leg .ask.col h2{color:#f0b26a}
+.leg .colpk{display:flex;flex-wrap:wrap;gap:.3em;justify-content:center;align-items:center;margin-top:.2em}
+.leg .colpk small{width:100%;text-align:center;color:#d8c49a}
+.leg .colpk i{font-style:normal;padding:.1em .55em;border-radius:1em;background:rgba(0,0,0,.35);border:1px solid var(--oc,#c79a4b);color:#f4e7c8;font-size:.9em}
+.leg .ch.open b{overflow-wrap:anywhere}
+.leg .colnote{color:#f0b26a}

@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { applyShop, newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, legCarry, legEpilogue, legCampView, applyFlip, useGame, applyLegBid, applyRedraw, applyStarter, legBotAct, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble } from './engine.js';
+import { applyShop, newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, legCarry, legEpilogue, legCampView, applyFlip, useGame, applyLegBid, applyRedraw, applyStarter, legBotAct, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble, legCampCol } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -41,7 +41,7 @@ export function handle(room, pid, msg, connected) {
 function handleInner(room, pid, msg, connected) {
   const g = room.game, i = seatOf(room, pid), isHost = hostId(room, connected) === pid;
   if (g && i >= 0 && g.phase !== 'show' && GAME_ACTIONS.includes(msg.t) && legPending(g).includes(i)) return 'Make your Legacy choices first.';
-  if (g && i >= 0 && GAME_ACTIONS.includes(msg.t) && (g.phase === 'legauc' || g.phase === 'legstart')) return g.phase === 'legauc' ? 'The redraw auction comes first.' : 'The dealer is deciding about the starter.';
+  if (g && i >= 0 && GAME_ACTIONS.includes(msg.t) && (g.phase === 'legauc' || g.phase === 'legstart' || g.phase === 'collapse')) return g.phase === 'collapse' ? 'The Collapse comes first.' : g.phase === 'legauc' ? 'The redraw auction comes first.' : 'The dealer is deciding about the starter.';
   switch (msg.t) {
     case 'join': {
       const name = cleanName(msg.name);
@@ -93,10 +93,10 @@ function handleInner(room, pid, msg, connected) {
       if (room.cfg.legacy.kind !== 'off') {
         // A Legacy game is one game of a saved campaign. The table code is the campaign code.
         const n = room.seats.length;
-        if (!campActive(room) || room.camp.n !== n) room.camp = { kind: room.cfg.legacy.kind, n, games: CAMP_GAMES, played: 0, wins: Array(n).fill(0), points: Array(n).fill(0), teamWins: 0, results: [], carry: null, done: false, champs: [] };
+        if (!campActive(room) || room.camp.n !== n) room.camp = { kind: room.cfg.legacy.kind, n, games: CAMP_GAMES, played: 0, wins: Array(n).fill(0), points: Array(n).fill(0), teamWins: 0, results: [], carry: null, done: false, champs: [], col: true }; // col: this campaign has the Collapse
         const c = room.camp;
         room.cfg.legacy.kind = c.kind;
-        room.game = newGame(room.cfg, room.seats, { ...(c.carry || {}), camp: { game: c.played + 1, games: c.games, wins: c.wins.slice(), points: c.points.slice(), teamWins: c.teamWins, prev: c.results.length ? c.results[c.results.length - 1] : null } });
+        room.game = newGame(room.cfg, room.seats, { ...(c.carry || {}), camp: { game: c.played + 1, games: c.games, wins: c.wins.slice(), points: c.points.slice(), teamWins: c.teamWins, prev: c.results.length ? c.results[c.results.length - 1] : null, col: !!c.col } });
       } else room.game = newGame(room.cfg, room.seats);
       return null;
     case 'campReset':
@@ -196,7 +196,7 @@ function handleInner(room, pid, msg, connected) {
 // Advance things that do not need a human: next hand once everyone is ready.
 // Bumped with every release. The page carries the same value and offers a reload when the two differ,
 // so a tab left open never runs old screens against new rules.
-export const VERSION = '2026-12-27b';
+export const VERSION = '2027-01-01a';
 const CAMP_GAMES = 5;
 const campActive = (room) => !!(room.camp && !room.camp.done);
 const campStarted = (room) => campActive(room) && room.camp.played > 0;
@@ -207,13 +207,14 @@ export function campRecord(room) {
   g.campRec = true;
   c.played++;
   g.players.forEach((p, i) => { c.points[i] += p.score; });
-  const worth = c.played >= c.games ? 2 : 1; // the finale counts as two wins
+  const worth = c.played >= c.games || g.leg.colDone ? 2 : 1; // the finale counts as two wins, and so does every game after the Collapse
+  c.double = c.double || (g.leg.colDone ? c.played : 0); // the first game that counted double
   if (c.kind === 'coop') { if (g.winners.length) c.teamWins += worth; } else for (const w of g.winners) c.wins[w] += worth;
   c.results.push({ game: c.played, scores: g.players.map((p) => p.score), winners: g.winners.slice() });
   c.carry = legCarry(g);
   if (c.played >= c.games) {
     c.done = true; c.epi = legEpilogue(g);
-    if (c.kind === 'coop') c.champs = c.teamWins >= 3 ? g.players.map((_, i) => i) : [];
+    if (c.kind === 'coop') c.champs = c.teamWins >= (c.col ? 4 : 3) ? g.players.map((_, i) => i) : []; // more than half of what the games were worth
     else { const key = (i) => c.wins[i] * 100000 + c.points[i], best = Math.max(...g.players.map((_, i) => key(i))); c.champs = g.players.map((_, i) => i).filter((i) => key(i) === best); }
     const text = c.kind === 'coop' ? `The campaign is over: the team won ${c.teamWins} of ${c.games} games and ${c.champs.length ? 'wins' : 'loses'} the campaign.` : `The campaign is over: ${c.champs.map((i) => g.players[i].name).join(' and ')} win${c.champs.length > 1 ? '' : 's'} it with ${c.wins[c.champs[0]]} game${c.wins[c.champs[0]] === 1 ? '' : 's'} and ${c.points[c.champs[0]]} points.`;
     c.carry.book.push({ game: c.played, hand: g.handNo, text });
@@ -312,7 +313,7 @@ export function stateFor(room, pid, connected, now) {
     seats: room.seats.map((x) => ({ name: x.name, bot: x.bot, you: x.id === pid, on: x.bot || connected.includes(x.id) })),
     v: VERSION, note: room.note || null,
     game: room.game ? viewFor(room.game, i) : null,
-    camp: room.camp ? { kind: room.camp.kind, n: room.camp.n, games: room.camp.games, played: room.camp.played, wins: room.camp.wins, points: room.camp.points, teamWins: room.camp.teamWins, results: room.camp.results, epi: room.camp.epi || null, done: room.camp.done, champs: room.camp.champs, ...(room.camp.kind === 'comp' ? legCampView(room.camp.carry, room.camp.n) : {}) } : null,
+    camp: room.camp ? { kind: room.camp.kind, n: room.camp.n, games: room.camp.games, played: room.camp.played, wins: room.camp.wins, points: room.camp.points, teamWins: room.camp.teamWins, results: room.camp.results, epi: room.camp.epi || null, done: room.camp.done, champs: room.camp.champs, ...(room.camp.kind === 'comp' ? legCampView(room.camp.carry, room.camp.n) : {}), collapse: legCampCol(room.camp.carry, room.camp), double: room.camp.double || 0, need: room.camp.col ? 4 : 3 } : null,
     clockMs: room.clock && now ? Math.max(0, room.clock.due - now) : null,
   };
 }
