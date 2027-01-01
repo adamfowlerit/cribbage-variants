@@ -420,3 +420,5 @@ body.leg #legtip:not([hidden]){display:block;position:fixed;z-index:60;max-width
 .leg #legbook .before .bf>div{flex:1 1 11em;border-left:.25em solid var(--oc,#a88446);padding-left:.6em}
 .leg #legbook .before .bf p{margin:.1em 0;line-height:1.25}
 .leg #legbook .before .sv{color:#7a5a2c}
+
+.leg .stand .cs{font-size:1.15em;color:#f0d596;min-width:1.4em;text-align:right}

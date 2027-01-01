@@ -2543,14 +2543,15 @@ function legCollapseHold(s) {
 }
 function legCollapseBegin(s) {
   const L = s.leg, c = L.camp, n = s.players.length, co = !legComp(s);
-  // The campaign standings, worst first: wins, then points, then the later seat.
-  const order = s.players.map((_, i) => i).sort((a, b) => (c.wins[a] || 0) - (c.wins[b] || 0) || (c.points[a] || 0) - (c.points[b] || 0) || b - a);
+  // The campaign standings, worst first: placing points (wins in co-op), then points, then the later seat.
+  const st = c.score || c.wins;
+  const order = s.players.map((_, i) => i).sort((a, b) => (st[a] || 0) - (st[b] || 0) || (c.points[a] || 0) - (c.points[b] || 0) || b - a);
   let chooser = order[0];
   if (co) { const pv = c.prev && c.prev.scores && c.prev.scores.length === n ? c.prev.scores : null; if (pv) chooser = pv.indexOf(Math.min(...pv)); }
   L.col = { stage: 'disaster', order, chooser, disaster: null, pos: 0, chosen: [], scav: [] };
   s.phase = 'collapse';
   const text = 'Most of what was built is about to be destroyed: the deck, who owns which card, the rules' + (co ? ' and the suit powers.' : ', the talents and half of every purse.') + `\nWhat ${co ? 'the team' : 'you'} had is weighed, and part of its worth comes back as salvage for the rebuild.\n${s.players[chooser].name}${co ? '' : ', last in the campaign,'} chooses the disaster.`;
-  const hv = c.halved && s.players[c.halved.p] ? `${s.players[c.halved.p].name}’s campaign wins are halved, from ${c.halved.from} to ${c.halved.to}.` : '';
+  const hv = c.halved && s.players[c.halved.p] ? `${s.players[c.halved.p].name}’s lead in the campaign is halved: ${c.halved.from} placing points become ${c.halved.to}.` : '';
   legBook(s, `The Collapse. ${hv ? hv + ' ' : ''}${s.players[chooser].name} chooses the disaster.`); pushFx(s, 'legacy', 'The Collapse', text + (hv ? '\n' + hv : ''));
 }
 const legColValue = (x) => x.talents.length * 2 + Object.keys(x.sharp).length + x.slots * 2 + Object.values(x.pw).reduce((a, v) => a + v, 0) + x.stars + Math.floor(x.recruits / 3);
@@ -3045,6 +3046,11 @@ export function applyLegacy(s, pi, idx, force = false, drop = null) {
   legBoxCheck(s); legReveal(s);
   return null;
 }
+// Placing in a finished game, 0 for first: the winners, then the rest by score (coins split a tie). Equal players share the higher place.
+export function legPlaces(scores, winners, coins) {
+  const key = (i) => (winners.includes(i) ? 1e12 : 0) + scores[i] * 1e5 + (coins ? coins[i] : 0);
+  return scores.map((_, i) => scores.filter((_, j) => key(j) > key(i)).length);
+}
 function legFinish(s) {
   const L = s.leg, second = !!(L.event && L.event.key === 'second');
   legEndEvent(s);
@@ -3057,6 +3063,7 @@ function legFinish(s) {
     const marks = [...new Set(s.players.map((p) => p.score))].sort((a, b) => b - a), max = second && marks.length > 1 ? marks[1] : marks[0], tied = s.players.map((p, i) => (p.score === max ? i : -1)).filter((i) => i >= 0);
     const rich = Math.max(...tied.map((i) => s.players[i].coins || 0));
     s.winners = legCoinsOn(s) ? tied.filter((i) => (s.players[i].coins || 0) === rich) : tied;
+    s.places = legPlaces(s.players.map((p) => p.score), s.winners, legCoinsOn(s) ? s.players.map((p) => p.coins || 0) : null);
     legBook(s, `Game over. ${s.winners.map((i) => s.players[i].name).join(' and ')} win${s.winners.length > 1 ? '' : 's'} with ${max}${tied.length > s.winners.length ? ', ahead on coins' : ''}${second && marks.length > 1 ? `: second place wins, behind ${marks[0]}` : ''}.`);
     if (s.winners.length === 1 && !second) { const w = s.winners[0], next = Math.max(...s.players.map((p, i) => (i === w ? -1e9 : p.score))); if (max - next >= 15) legTrophy(s, w, 'sweep'); if (L.burden && L.burden.p === w) legTrophy(s, w, 'underdog'); }
   }
@@ -3210,7 +3217,7 @@ export function viewFor(s, pi) {
     show: showing ? s.show : null,
     legacy: legOn(s) ? legView(s, pi) : null,
     pops: s.pops && s.pops.hand === s.handNo && (s.phase === 'peg' || s.phase === 'show' || s.over) ? s.pops : null,
-    log: s.log.slice(-40), ready: s.ready, over: s.over, winners: s.winners, sudden: s.sudden,
+    log: s.log.slice(-40), ready: s.ready, over: s.over, winners: s.winners, places: s.places || null, sudden: s.sudden,
   };
   if (view.legacy) {
     // Which cards are flipped is only told for cards this player can already see, so a flip never gives a hidden card away.

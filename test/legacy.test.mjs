@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { VERSION } from '../src/room.js';
 assert.ok(readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').includes(`const CLIENT_V = '${VERSION}';`), 'the page and the server carry the same version');
 for (const f of ['legacy.js', 'legacy.css', 'table.js', 'table.css']) assert.ok(readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').includes(`${f}?v=${VERSION}"`), f + ' is fetched afresh with each version');
-import { newRoom, handle, botStep, needsBot, settle, stateFor } from '../src/room.js';
+import { newRoom, handle, botStep, needsBot, settle, stateFor, campTally } from '../src/room.js';
+import { legPlaces } from '../src/engine.js';
 
 for (const k of LEG_SCARS) assert.ok(MOD_KEYS.includes(k), 'known mod ' + k);
 const seats = (n, bot = true) => Array.from({ length: n }, (_, i) => ({ name: 'B' + i, bot, id: 'b' + i }));
@@ -191,6 +192,21 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
   }
   assert.deepEqual(start(3, [40, 30, 20], [0]).leg.boons, {}, 'a boon lasts one game');
 }
+// ================= Placing points =================
+{
+  assert.deepEqual(legPlaces([60, 50, 40], [0], null), [0, 1, 2]); assert.deepEqual(legPlaces([60, 50, 50], [0], null), [0, 1, 1], 'equal players share the higher place');
+  assert.deepEqual(legPlaces([60, 50, 40], [1], null), [1, 0, 2], 'second place wins: the winner is first, then by score'); assert.deepEqual(legPlaces([60, 60, 40, 40], [0], [5, 3, 1, 2]), [0, 1, 3, 2], 'coins split a tie');
+  assert.deepEqual(legPlaces([60, 60, 40], [0, 1], null), [0, 0, 2]);
+  // Three players over four games, the fourth after the Collapse: 3, 2, 1 a game, then double.
+  const c = { kind: 'comp', n: 3, games: 5, double: 4, results: [{ scores: [60, 50, 40], winners: [0] }, { scores: [30, 50, 40], winners: [1] }, { scores: [60, 50, 40], winners: [0] }, { scores: [10, 20, 30], winners: [2], worth: 2, places: [2, 1, 0] }] };
+  campTally(c); assert.deepEqual(c.score, [3 + 1 + 3 + 2, 2 + 3 + 2 + 4, 1 + 2 + 1 + 6]); assert.deepEqual(c.wins, [2, 1, 1]);
+  // Two players: the lead is halved as the Collapse game starts, and stays cut when the standings are worked out again.
+  const d = { kind: 'comp', n: 2, games: 5, double: 4, halved: { p: 0, from: 6, to: 4, cut: 2, game: 4 }, results: [0, 1, 2].map(() => ({ scores: [60, 50], winners: [0] })) };
+  campTally(d); assert.deepEqual(d.score, [4, 3]); d.results.push({ scores: [40, 50], winners: [1], worth: 2 }); campTally(d); assert.deepEqual(d.score, [6, 7]);
+  // A campaign saved under the old wins scoring is worked out again from its results.
+  const old = { kind: 'comp', n: 2, games: 5, wins: [1, 0], halved: { p: 0, from: 3, to: 1 }, double: 4, results: [0, 1, 2].map(() => ({ scores: [60, 50], winners: [0] })) };
+  campTally(old); assert.deepEqual(old.score, [4, 3]);
+}
 // ================= The Collapse =================
 {
   assert.equal(legColGame({ games: 5, col: true }), 4); assert.equal(legColGame({ games: 5 }), 0, 'a campaign saved before the Collapse existed carries on without it');
@@ -269,8 +285,8 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
     const kind = kind0 === 'coop' ? 'coop' : 'comp', room = newRoom('COLL'), con = ['h0'], H = (m) => handle(room, 'h0', m, con), n = kind0 === 'comp' ? 3 : 2;
     H({ t: 'join', id: 'h0', name: 'Adam' }); for (let i = 1; i < n; i++) H({ t: 'addBot' }); H({ t: 'config', cfg: { legacy: { kind, laps: 2 }, mods: {} } });
     for (let gm = 1; gm <= 5; gm++) {
-      const w0 = room.camp ? room.camp.wins.slice() : null; assert.equal(H({ t: 'start' }), null); const x = room.game; let guard = 0, sawCol = false; const before = room.camp.wins.slice(), tw = room.camp.teamWins;
-      if (gm === 4 && kind0 === 'comp2') { const hv = room.camp.halved; if (w0[0] === w0[1]) assert.ok(!hv); else { const p = w0[0] > w0[1] ? 0 : 1; assert.deepEqual(hv, { p, from: w0[p], to: Math.floor(w0[p] / 2) }, 'with two players the leader’s wins are halved'); assert.equal(before[p], Math.floor(w0[p] / 2)); assert.equal(before[1 - p], w0[1 - p]); assert.ok(x.leg.book.some((b) => /wins are halved/.test(b.text))); } } else if (gm === 4) assert.ok(!room.camp.halved);
+      const w0 = room.camp ? room.camp.score.slice() : null; assert.equal(H({ t: 'start' }), null); const x = room.game; let guard = 0, sawCol = false; const before = room.camp.score.slice(), tw = room.camp.teamWins;
+      if (gm === 4 && kind0 === 'comp2') { const hv = room.camp.halved; if (w0[0] === w0[1]) assert.ok(!hv); else { const p = w0[0] > w0[1] ? 0 : 1; const cut = Math.ceil((w0[p] - w0[1 - p]) / 2); assert.deepEqual(hv, { p, from: w0[p], to: w0[p] - cut, cut, game: 4 }, 'with two players the leader’s lead is halved'); assert.equal(before[p], w0[p] - cut); assert.equal(before[1 - p], w0[1 - p]); assert.ok(before[p] - before[1 - p] === Math.floor((w0[p] - w0[1 - p]) / 2)); assert.ok(x.leg.book.some((b) => /lead in the campaign is halved/.test(b.text))); } } else if (gm === 4) assert.ok(!room.camp.halved);
       assert.equal(stateFor(room, 'h0', con, 0).camp.collapse.done, gm > 4);
       while (!x.over) {
         assert.ok(++guard < 40000, 'the game finishes'); JSON.stringify(stateFor(room, 'h0', con, 0));
@@ -281,7 +297,7 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
       }
       settle(room, con); settle(room, con); assert.equal(sawCol, gm === 4, 'the Collapse comes once, with game 4'); assert.equal(!!x.leg.colDone, gm >= 4);
       const worth = gm >= 4 ? 2 : 1;
-      if (kind === 'coop') assert.equal(room.camp.teamWins - tw, x.winners.length ? worth : 0); else x.winners.forEach((w) => assert.equal(room.camp.wins[w] - before[w], worth));
+      if (kind === 'coop') assert.equal(room.camp.teamWins - tw, x.winners.length ? worth : 0); else { assert.equal(x.places.length, n); x.players.forEach((_, i) => assert.equal(room.camp.score[i] - before[i], (n - x.places[i]) * worth, 'a game pays by place')); x.winners.forEach((w) => assert.equal(x.places[w], 0)); }
       if (gm >= 4) assert.equal(room.camp.double, 4);
       H({ t: 'lobby' });
     }
@@ -500,7 +516,8 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
         const fx = g.fx.slice(fxSeen).filter((x) => x.icon === 'chapter'); fxSeen = g.fx.length; chapFx += fx.length;
         const opens = (gm === 1 && g.handNo === 3) || (gm >= 2 && gm <= 4 && g.handNo === 1); assert.equal(fx.length, opens ? 1 : 0, 'one announcement for the whole chapter, and nothing in the middle of a round');
         if (opens) { assert.ok(fx[0].title.startsWith(`Chapter ${want}: `)); if (want === 1) assert.equal(fx[0].title, 'Chapter 1: Coins'); for (const f of plan[want - 1]) assert.ok(v.feats.some((x) => x.key === f && fx[0].text.includes(x.name.toUpperCase()))); }
-        if (opens && plan[want - 1].includes('sig')) { assert.ok(legPending(g).includes(0)); let pk = viewFor(g, 0).legacy.pick, tries = 0; while (pk && pk.type !== 'ab') { assert.ok(++tries < 9, 'stuck on a ' + pk.type + ' choice'); assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0 }, con), null); pk = viewFor(g, 0).legacy.pick; } assert.equal(pk.type, 'ab'); assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0 }, con), null); assert.equal(g.leg.sig[pk.opts[0].card].ab, 'double'); }
+        const sigSet = Object.values(g.leg.sig).some((x) => x.by === 'Adam' && x.ab); // in the Collapse game the ability can already be chosen by the time hand 1 is dealt
+        if (opens && plan[want - 1].includes('sig') && !sigSet) { assert.ok(legPending(g).includes(0)); let pk = viewFor(g, 0).legacy.pick, tries = 0; while (pk && pk.type !== 'ab') { assert.ok(++tries < 9, 'stuck on a ' + pk.type + ' choice'); assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0 }, con), null); pk = viewFor(g, 0).legacy.pick; } assert.equal(pk.type, 'ab'); assert.equal(handle(room, 'h0', { t: 'legacy', idx: 0 }, con), null); assert.equal(g.leg.sig[pk.opts[0].card].ab, 'double'); }
         if (want === 0) { assert.equal(v.coins, null); assert.deepEqual(v.suits, [[], []]); assert.deepEqual(legPending(g), []); assert.equal(v.mission, null); assert.deepEqual(v.powers, []); assert.deepEqual(v.sig, {}); assert.equal(v.draft, null); assert.deepEqual(v.boxes, []); }
         if (gm === 5 && g.handNo === 1) assert.ok(g.leg.boxes.every((b) => b.open), 'the finale opens every box');
       }
@@ -555,8 +572,12 @@ for (const kind of ['comp', 'coop']) {
   const c = room.camp; assert.ok(c.done); assert.equal(c.results.length, 5);
   { const ep = stateFor(room, 'h0', con, 0).camp.epi; assert.ok(ep); assert.equal(ep.territory.length, 3); assert.equal(ep.territory.reduce((a, b) => a + b, 0) + ep.free + ep.wild + ep.torn, 52); assert.equal(ep.rules.length, c.carry.rules.length); assert.ok(ep.rules.every((x) => x.name && x.by && x.game)); assert.equal(ep.sigs.length, Object.keys(c.carry.sig).length); assert.ok(ep.records.hand && ep.records.hand.n > 0); if (kind === 'comp') assert.ok(ep.records.play && ep.records.play.who); assert.equal(ep.boxes.length + ep.sealed, 5); JSON.stringify(ep); } { const tw = kind === 'comp' ? c.carry.plan.findIndex((x) => x.includes('twists')) + 1 : 1, lost = c.carry.boxes.some((b) => b.open && b.item === 'lostrule') ? 1 : 0; assert.equal(c.carry.rules.length, 5 - tw + lost); }
   assert.equal(c.carry.boxes.length, 5); if (kind === 'coop') assert.ok(c.carry.boxes.find((b) => b.cond === 'finale').open === 5, 'the last box opens in the finale'); else assert.ok(c.carry.boxes.every((b) => b.open), 'the finale leaves nothing sealed');
-  { const last = c.results[4], sum = kind === 'comp' ? c.wins.reduce((a, b) => a + b, 0) : c.teamWins, plain = c.results.reduce((a, r) => a + (kind === 'comp' ? r.winners.length : r.winners.length ? 1 : 0), 0); assert.equal(sum, plain + (kind === 'comp' ? last.winners.length : last.winners.length ? 1 : 0), 'the finale counts double'); }
-  if (kind === 'comp') { assert.ok(c.wins.reduce((a, b) => a + b, 0) >= 5); assert.ok(c.champs.length >= 1); const w = Math.max(...c.wins); assert.ok(c.champs.every((i) => c.wins[i] === w)); }
+  if (kind === 'coop') { const last = c.results[4], plain = c.results.reduce((a, r) => a + (r.winners.length ? 1 : 0), 0); assert.equal(c.teamWins, plain + (last.winners.length ? 1 : 0), 'the finale counts double'); }
+  if (kind === 'comp') {
+    const n = c.n, want = Array(n).fill(0); c.results.forEach((r, k) => { assert.equal(r.worth, k === 4 ? 2 : 1); r.places.forEach((pl, i) => { want[i] += (n - pl) * r.worth; }); r.winners.forEach((w) => assert.equal(r.places[w], 0)); });
+    assert.deepEqual(c.score, want, 'every game pays by place, the finale double'); assert.equal(c.wins.reduce((a, b) => a + b, 0), c.results.reduce((a, r) => a + r.winners.length, 0), 'wins are a plain count');
+    assert.ok(c.champs.length >= 1); const w = Math.max(...c.score); assert.ok(c.champs.every((i) => c.score[i] === w), 'the best placing total takes the campaign');
+  }
   else assert.equal(c.champs.length, c.teamWins >= 3 ? 3 : 0);
   assert.ok(/campaign is over/.test(c.carry.book[c.carry.book.length - 1].text));
   assert.equal(handle(room, 'h0', { t: 'start' }, con), null); assert.equal(room.camp.played, 0, 'a finished campaign makes way for a new one'); assert.equal(room.game.leg.rules.length, 0);
