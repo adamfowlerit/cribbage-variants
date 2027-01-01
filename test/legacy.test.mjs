@@ -228,33 +228,35 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
   assert.equal(g.players[0].coins, 12, 'salvage left over becomes coins, 2 each'); assert.equal(front(g, 0), null);
   assert.equal(front(g, 2), null, 'the only rule is back, so the third player has nothing to buy and is finished'); assert.equal(g.players[2].coins, 3 + 12);
   assert.ok(!front(g, 1).opts.some((o) => o.what === 'rule'), 'an offer that somebody else took is withdrawn'); pickKey(g, 1, (o) => o.what === 'talent'); assert.deepEqual(g.leg.talents[1], ['brush']); assert.equal(g.players[1].coins, 5 + 4);
-  // The deck, pack by pack: worst place first, two each after the Flood.
-  assert.equal(g.leg.col.stage, 'packs'); assert.deepEqual(g.leg.col.left2, [2, 2, 2]); assert.deepEqual(pendingPlayers(g), [2]); assert.equal(front(g, 2).opts.length, 17);
-  pickKey(g, 2, (o) => o.key === 'r5'); assert.deepEqual(pendingPlayers(g), [1]); assert.ok(!front(g, 1).opts.some((o) => o.key === 'r5'), 'a pack can be brought once');
-  pickKey(g, 1, (o) => o.key === 'fives2'); pickKey(g, 0, (o) => o.key === 'gods'); pickKey(g, 2, (o) => o.key === 'jokers'); pickKey(g, 1, (o) => o.key === 'r13'); assert.equal(g.phase, 'collapse'); pickKey(g, 0, (o) => o.key === 'r1');
+  // The deck, pack by pack: worst place first, three picks each after the Flood, and a strong pack uses two of them.
+  assert.equal(g.leg.col.stage, 'packs'); assert.deepEqual(g.leg.col.left2, [3, 3, 3]); assert.deepEqual(pendingPlayers(g), [2]); assert.equal(front(g, 2).opts.length, 17);
+  pickKey(g, 2, (o) => o.key === 'r5'); assert.equal(g.leg.col.left2[2], 1, 'the fives cost two picks'); assert.deepEqual(pendingPlayers(g), [1]); assert.ok(!front(g, 1).opts.some((o) => o.key === 'r5'), 'a pack can be brought once');
+  pickKey(g, 1, (o) => o.key === 'fives2'); pickKey(g, 0, (o) => o.key === 'gods'); assert.deepEqual(pendingPlayers(g), [2]);
+  assert.ok(!front(g, 2).opts.some((o) => ['jokers', 'r10', 'r11', 'r12', 'r13'].includes(o.key)), 'with one pick left the strong packs are out of reach'); assert.ok(front(g, 2).opts.some((o) => o.key === 'jacks2'));
+  pickKey(g, 2, (o) => o.key === 'r1'); pickKey(g, 1, (o) => o.key === 'r2'); assert.equal(g.phase, 'collapse'); pickKey(g, 0, (o) => o.key === 'r13');
   assert.notEqual(g.phase, 'collapse'); assert.equal(g.handNo, 1); assert.ok(g.leg.colDone);
   const L = g.leg, D = L.deck;
-  for (const c of ['5S', '5S1', 'GH', 'X1', 'X2', 'KD', 'AC']) assert.ok(D.includes(c), c + ' is in the new deck');
+  for (const c of ['5S', '5S1', 'GH', '2H', 'KD', 'AC']) assert.ok(D.includes(c), c + ' is in the new deck');
   assert.ok(D.length >= 40, 'a thin deck is topped up'); assert.equal(new Set(D).size, D.length); assert.ok(L.col.scav.length >= 3);
   const owner = (c) => { const su = L.conv[c] || c[1]; return L.suitOwner[su]; };
-  for (const c of ['5S1', '5H1', '5D1', '5C1', 'KS', 'KH', 'KD', 'KC']) assert.equal(owner(c), 1, c + ' belongs to who brought it');
-  for (const c of ['GS', 'GH', 'GD', 'GC', 'AS', 'AH', 'AD', 'AC']) assert.equal(owner(c), 0);
+  for (const c of ['5S1', '5H1', '5D1', '5C1', '2S', '2H', '2D', '2C']) assert.equal(owner(c), 1, c + ' belongs to who brought it');
+  for (const c of ['GS', 'GH', 'GD', 'GC', 'KS', 'KH', 'KD', 'KC']) assert.equal(owner(c), 0); for (const c of ['AS', 'AH', 'AD', 'AC']) assert.equal(owner(c), 2);
   for (const c of Object.keys(L.sig)) assert.ok(D.includes(c), 'a signature card always comes back');
-  assert.ok(g.cfg.mods.jokers && g.cfg.mods.gods);
+  assert.ok(!g.cfg.mods.jokers && g.cfg.mods.gods);
   const all = g.players.flatMap((p) => p.hand).concat(g.deck, g.crib, g.starter ? [g.starter] : []); assert.equal(all.length, D.length); for (const c of all) assert.ok(D.includes(c), 'only the rebuilt deck is dealt');
   assert.ok(L.book.some((b) => /Lost in the Collapse, B0: .*Odd/.test(b.text)) && L.book.some((b) => /The deck is rebuilt/.test(b.text)));
-  const v = viewFor(g, 0).legacy.collapse; assert.equal(v.done, true); assert.equal(v.deck.length, D.length); assert.equal(v.disaster.name, 'The Flood'); assert.ok(v.gone.length >= 1);
+  const v = viewFor(g, 0).legacy.collapse; assert.equal(v.done, true); assert.equal(v.deck.length, D.length); assert.equal(v.disaster.name, 'The Flood'); assert.ok(v.gone.length >= 1); assert.equal(v.before.players[0].talents.length, 4); assert.equal(v.before.players[0].coins, 21); assert.deepEqual(v.before.rules, ['Tithe']); assert.deepEqual(v.salvage, [8, 5, 6]);
   { const o = { k: 'talent', key: 'even' }; assert.equal(legDraftCost(g, o, 0) * 2, legDraftCost(g, o, 1), 'a talent held before the Collapse costs half to learn again'); }
   // The next game keeps the deck and does not collapse again.
   const cy = legCarry(g); assert.ok(cy.colDone && cy.deck.length === D.length);
   const g5 = newGame(cleanCfg({ legacy: { kind: 'comp', laps: 2 }, mods: {} }), seats(3), { ...cy, camp: { game: 5, games: 5, wins: [2, 1, 2], points: [1, 1, 1], teamWins: 0, prev: null, col: true } });
-  assert.notEqual(g5.phase, 'collapse'); assert.deepEqual(g5.leg.deck, D); assert.ok(g5.cfg.mods.jokers && g5.cfg.mods.gods);
+  assert.notEqual(g5.phase, 'collapse'); assert.deepEqual(g5.leg.deck, D); assert.ok(!g5.cfg.mods.jokers && g5.cfg.mods.gods);
   const all5 = g5.players.flatMap((p) => p.hand).concat(g5.deck); for (const c of all5) assert.ok(D.includes(c));
 
   // The Fire burns every talent; the Plague takes every coin and adds 1 to every price.
   const f = start(3); pickKey(f, 2, (o) => o.key === 'fire'); assert.ok(!front(f, 0).opts.some((o) => o.what === 'talent')); assert.ok(front(f, 0).opts.some((o) => o.what === 'pack'));
-  pickKey(f, 0, (o) => o.what === 'pack'); finishAll(f); assert.deepEqual(f.leg.talents, [[], [], []]);
-  assert.equal(f.leg.col.chosen.filter((x) => x.p === 0).length, 3 + 1, 'an extra pack was bought'); assert.equal(f.leg.col.chosen.filter((x) => x.p === 2).length, 3 + 1, 'last place brings one more'); assert.equal(f.leg.col.chosen.filter((x) => x.p === 1).length, 3);
+  pickKey(f, 0, (o) => o.what === 'pack'); for (let k = 0; k < 30 && f.leg.col.stage === 'salvage'; k++) { const i = f.players.findIndex((_, j) => front(f, j)); pickKey(f, i, (o) => o.what === 'finish'); }
+  assert.deepEqual(f.leg.col.left2, [4 + 1, 4, 4 + 1], 'four picks each, one more bought, and one more for last place'); finishAll(f); assert.deepEqual(f.leg.talents, [[], [], []]);
   const pl = start(3); pickKey(pl, 2, (o) => o.key === 'plague'); assert.deepEqual(pl.players.map((p) => p.coins), [0, 0, 0]); assert.equal(front(pl, 0).opts.find((o) => o.what === 'talent').sp, 4);
   pickKey(pl, 0, (o) => o.what === 'finish'); assert.equal(pl.players[0].coins, 0, 'under the Plague salvage cannot become coins'); finishAll(pl);
   // Two and four players, and bots on their own: it always runs through to a dealt hand.
@@ -263,11 +265,12 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
     const b = newGame(cleanCfg({ legacy: { kind: k % 2 ? 'coop' : 'comp', laps: 2 }, mods: {} }), seats(n), { ...cy2, camp: { game: 4, games: 5, wins: Array(n).fill(0), points: Array(n).fill(0), teamWins: 0, prev: { game: 3, scores: Array(n).fill(40), winners: [0] }, col: true } });
     assert.ok(b.leg.colDone, 'bots settle it between themselves'); assert.equal(b.handNo, 1); assert.ok(b.leg.deck.length >= 40); }
   // Whole campaigns at a table: the games after the Collapse count double.
-  for (const kind of ['comp', 'coop', 'comp']) {
-    const room = newRoom('COLL'), con = ['h0'], H = (m) => handle(room, 'h0', m, con), n = kind === 'coop' ? 2 : 3;
+  for (const kind0 of ['comp', 'coop', 'comp2', 'comp2']) {
+    const kind = kind0 === 'coop' ? 'coop' : 'comp', room = newRoom('COLL'), con = ['h0'], H = (m) => handle(room, 'h0', m, con), n = kind0 === 'comp' ? 3 : 2;
     H({ t: 'join', id: 'h0', name: 'Adam' }); for (let i = 1; i < n; i++) H({ t: 'addBot' }); H({ t: 'config', cfg: { legacy: { kind, laps: 2 }, mods: {} } });
     for (let gm = 1; gm <= 5; gm++) {
-      assert.equal(H({ t: 'start' }), null); const x = room.game; let guard = 0, sawCol = false; const before = room.camp.wins.slice(), tw = room.camp.teamWins;
+      const w0 = room.camp ? room.camp.wins.slice() : null; assert.equal(H({ t: 'start' }), null); const x = room.game; let guard = 0, sawCol = false; const before = room.camp.wins.slice(), tw = room.camp.teamWins;
+      if (gm === 4 && kind0 === 'comp2') { const hv = room.camp.halved; if (w0[0] === w0[1]) assert.ok(!hv); else { const p = w0[0] > w0[1] ? 0 : 1; assert.deepEqual(hv, { p, from: w0[p], to: Math.floor(w0[p] / 2) }, 'with two players the leader’s wins are halved'); assert.equal(before[p], Math.floor(w0[p] / 2)); assert.equal(before[1 - p], w0[1 - p]); assert.ok(x.leg.book.some((b) => /wins are halved/.test(b.text))); } } else if (gm === 4) assert.ok(!room.camp.halved);
       assert.equal(stateFor(room, 'h0', con, 0).camp.collapse.done, gm > 4);
       while (!x.over) {
         assert.ok(++guard < 40000, 'the game finishes'); JSON.stringify(stateFor(room, 'h0', con, 0));
@@ -284,9 +287,9 @@ const showOf = (g, totals, cribOwner = totals.length - 1) => { g.phase = 'show';
     }
     assert.ok(room.camp.done); if (kind === 'coop') assert.equal(room.camp.champs.length > 0, room.camp.teamWins >= 4);
   }
-  // Co-op: one pooled budget, spent by the player who chose the disaster.
+  // Co-op: one pool, shared out evenly.
   const co = start(2, { kind: 'coop' }); assert.equal(co.phase, 'collapse'); assert.deepEqual(pendingPlayers(co), [1], 'the lowest scorer of the last game chooses'); pickKey(co, 1, (o) => o.key === 'plague');
-  assert.equal(co.leg.col.budget[0], 0); assert.ok(co.leg.col.budget[1] >= 6); assert.deepEqual(pendingPlayers(co), [1]); finishAll(co); assert.ok(co.leg.colDone);
+  assert.ok(co.leg.col.budget[0] >= 3 && co.leg.col.budget[1] >= co.leg.col.budget[0], 'the pool is shared out'); assert.equal(co.leg.col.budget[0] + co.leg.col.budget[1], 6 + Math.ceil(co.leg.col.value.reduce((a, x) => a + x, 0) / 2)); assert.deepEqual(pendingPlayers(co).sort(), [0, 1], 'everyone spends their share'); finishAll(co); assert.ok(co.leg.colDone);
 }
 // ================= co-op keeps the earlier rules =================
 { // own-suit pegging bonus, boost pays points, mission earns an extra pick
@@ -529,7 +532,7 @@ for (const kind of ['comp', 'coop']) {
     const g = room.game; assert.deepEqual([g.leg.camp.game, g.leg.camp.games], [gm, 5]);
     room.camp.col = false; // this walk-through checks that everything carries over, so it is a campaign without the Collapse
     if (prev) { // the deck and rules come back exactly as the last game left them
-      const quiet = g.leg.boxes.filter((b) => b.open).length === prev.boxes.filter((b) => b.open).length; // a box opening as the game starts can change cards at once
+      const quiet = g.leg.boxes.filter((b) => b.open).length === prev.boxes.filter((b) => b.open).length && g.leg.chap === (prev.chap || 0); // a box or a chapter opening as the game starts can change cards at once (signature cards go back to their own suit)
       if (quiet) { assert.deepEqual(g.leg.suitOwner, prev.suitOwner); assert.deepEqual(g.leg.conv, prev.conv); assert.deepEqual(g.leg.boost, prev.boost); assert.deepEqual(g.leg.torn, prev.torn); }
       for (const su of Object.keys(prev.pw)) assert.ok(g.leg.pw[su] >= prev.pw[su], 'powers carry over'); for (const c of Object.keys(prev.sig)) assert.ok(g.leg.sig[c], 'signature cards carry over');
       assert.deepEqual(g.leg.boxes.map((x) => x.cond), prev.boxes.map((x) => x.cond)); prev.boxes.forEach((x, i) => { if (x.open) assert.deepEqual(g.leg.boxes[i], x, 'an open box stays as it was'); });

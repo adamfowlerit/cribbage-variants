@@ -1,5 +1,5 @@
 // Room logic: lobby, seats, options, and routing player actions to the engine.
-import { applyShop, newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, legCarry, legEpilogue, legCampView, applyFlip, useGame, applyLegBid, applyRedraw, applyStarter, legBotAct, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble, legCampCol } from './engine.js';
+import { applyShop, newGame, cleanCfg, defaultCfg, applyDiscard, applyPick, applyPlay, applyPass, applyGo, applyGamble, applyVote, applyDraw, applyGift, applyCatch, tickCritter, applyBid, applyDraft, applyWheel, applyWhack, applyAnswer, applyTimeout, applyToken, applyBuy, applyLegacy, legPending, legCarry, legEpilogue, legCampView, applyFlip, useGame, applyLegBid, applyRedraw, applyStarter, legBotAct, botBid, botDraft, botWheel, applyRps, applySnap, applyCut, botCut, nextHand, viewFor, pendingPlayers, botDiscard, botPick, botPlay, botPass, botGamble, legCampCol, legColGame } from './engine.js';
 
 const BOT_NAMES = ['Bot Ada', 'Bot Bix', 'Bot Cy'];
 
@@ -96,7 +96,9 @@ function handleInner(room, pid, msg, connected) {
         if (!campActive(room) || room.camp.n !== n) room.camp = { kind: room.cfg.legacy.kind, n, games: CAMP_GAMES, played: 0, wins: Array(n).fill(0), points: Array(n).fill(0), teamWins: 0, results: [], carry: null, done: false, champs: [], col: true }; // col: this campaign has the Collapse
         const c = room.camp;
         room.cfg.legacy.kind = c.kind;
-        room.game = newGame(room.cfg, room.seats, { ...(c.carry || {}), camp: { game: c.played + 1, games: c.games, wins: c.wins.slice(), points: c.points.slice(), teamWins: c.teamWins, prev: c.results.length ? c.results[c.results.length - 1] : null, col: !!c.col } });
+        // With two players the Collapse also halves the leader's wins, so either of the double games can decide the campaign.
+        if (c.col && n === 2 && c.kind === 'comp' && !c.halved && c.played + 1 === legColGame(c) && c.wins[0] !== c.wins[1]) { const p = c.wins[0] > c.wins[1] ? 0 : 1, from = c.wins[p]; c.wins[p] = Math.floor(from / 2); c.halved = { p, from, to: c.wins[p] }; }
+        room.game = newGame(room.cfg, room.seats, { ...(c.carry || {}), camp: { game: c.played + 1, games: c.games, wins: c.wins.slice(), points: c.points.slice(), teamWins: c.teamWins, prev: c.results.length ? c.results[c.results.length - 1] : null, col: !!c.col, halved: c.halved || null } });
       } else room.game = newGame(room.cfg, room.seats);
       return null;
     case 'campReset':
@@ -196,7 +198,7 @@ function handleInner(room, pid, msg, connected) {
 // Advance things that do not need a human: next hand once everyone is ready.
 // Bumped with every release. The page carries the same value and offers a reload when the two differ,
 // so a tab left open never runs old screens against new rules.
-export const VERSION = '2027-01-01a';
+export const VERSION = '2027-01-01b';
 const CAMP_GAMES = 5;
 const campActive = (room) => !!(room.camp && !room.camp.done);
 const campStarted = (room) => campActive(room) && room.camp.played > 0;
@@ -313,7 +315,7 @@ export function stateFor(room, pid, connected, now) {
     seats: room.seats.map((x) => ({ name: x.name, bot: x.bot, you: x.id === pid, on: x.bot || connected.includes(x.id) })),
     v: VERSION, note: room.note || null,
     game: room.game ? viewFor(room.game, i) : null,
-    camp: room.camp ? { kind: room.camp.kind, n: room.camp.n, games: room.camp.games, played: room.camp.played, wins: room.camp.wins, points: room.camp.points, teamWins: room.camp.teamWins, results: room.camp.results, epi: room.camp.epi || null, done: room.camp.done, champs: room.camp.champs, ...(room.camp.kind === 'comp' ? legCampView(room.camp.carry, room.camp.n) : {}), collapse: legCampCol(room.camp.carry, room.camp), double: room.camp.double || 0, need: room.camp.col ? 4 : 3 } : null,
+    camp: room.camp ? { kind: room.camp.kind, n: room.camp.n, games: room.camp.games, played: room.camp.played, wins: room.camp.wins, points: room.camp.points, teamWins: room.camp.teamWins, results: room.camp.results, epi: room.camp.epi || null, done: room.camp.done, champs: room.camp.champs, ...(room.camp.kind === 'comp' ? legCampView(room.camp.carry, room.camp.n) : {}), collapse: legCampCol(room.camp.carry, room.camp), double: room.camp.double || 0, need: room.camp.col ? 4 : 3, halved: room.camp.halved || null } : null,
     clockMs: room.clock && now ? Math.max(0, room.clock.due - now) : null,
   };
 }

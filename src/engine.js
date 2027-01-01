@@ -2386,6 +2386,8 @@ function legColView(s, pi) {
   if (C && C.chosen) out.packs = C.chosen.map((x) => ({ name: COL_PACKS[x.key].name, by: x.p }));
   if (C && C.scav && C.scav.length) out.scav = C.scav.map((k) => COL_PACKS[k].name);
   if (C && C.gone) out.gone = C.gone;
+  if (C && C.before && L.colDone) { out.before = C.before; out.salvage = C.salvage; }
+  if (c.halved) out.halved = c.halved;
   if (L.deck) out.deck = legDeckNow(s);
   if (out.now && C) {
     out.stage = C.stage; out.chooser = C.chooser;
@@ -2474,7 +2476,14 @@ function legFront(s, pi) {
   while (q && q.length && q[0].type === 'sig') { q.shift(); const card = legSignCard(s, pi); if (card && legComp(s)) q.unshift(legAbSet(card)); }
   return (q && q[0]) || null;
 }
-export const legQuota = (s, j) => Math.round(s.players.length * ((s.players.length === 2 ? 14.8 : 10.6) + Math.min(j, 5) * 0.8 + (legGameNo(s) - 1) * 0.4) * (s.leg.deck ? 1.2 : 1)); // a rebuilt deck scores more, so it asks for more // later games ask for more, because the deck has grown stronger
+// How much more a rebuilt deck is asked for in co-op: it goes by how much of the deck is fives, tens, court cards and
+// jokers (a plain deck is 38%), and the Collapse's own game asks a little less while the team finds its feet.
+function legDeckAsk(s) {
+  const L = s.leg; if (!L.deck) return 1;
+  const d = L.deck, rich = d.reduce((a, c) => a + (isJoker(c) ? 2 : [5, 10, 11, 12, 13].includes(RCH.indexOf(c[0]) + 1) ? 1 : 0), 0) / d.length;
+  return Math.max(1, Math.min(1.25, 1.05 + 0.4 * (rich - 0.2) - (L.camp && L.camp.game === legColGame(L.camp) ? 0.09 : 0)));
+}
+export const legQuota = (s, j) => Math.round(s.players.length * ((s.players.length === 2 ? 14.8 : 10.6) + Math.min(j, 5) * 0.8 + (legGameNo(s) - 1) * 0.4) * legDeckAsk(s)); // a rebuilt deck can score more, so it asks for more // later games ask for more, because the deck has grown stronger
 export const legGoal = (s, k) => { let g = 0; for (let j = 1; j <= k; j++) g += legQuota(s, j); return g; };
 const teamTotal = (s) => s.players.reduce((a, p) => a + p.score, 0);
 function legMissionText(m) {
@@ -2505,13 +2514,15 @@ const COL_PACKS = (() => {
   P.jokers = { name: 'The Jokers', cards: ['X1', 'X2'], note: 'Two jokers. They belong to nobody.' };
   return P;
 })();
+const COL_STRONG = ['r5', 'r10', 'r11', 'r12', 'r13', 'fives2', 'jokers']; // the packs everyone wants use two of your picks
+const legPackCost = (key) => (COL_STRONG.includes(key) ? 2 : 1);
 const COL_MIN = 40; // a deck smaller than this is topped up with packs nobody chose
 const COL_DISASTERS = {
   fire: ['The Fire', 'Every talent burns. Nobody can keep one.', 'Every suit power burns back to its first level. None can be kept.'],
   flood: ['The Flood', 'The deck is washed thin: fewer packs come back.', 'The deck is washed thin: fewer packs come back.'],
   plague: ['The Plague', 'Every coin is lost, salvage cannot become coins, and everything in the rebuild costs 1 more.', 'Everything in the rebuild costs 1 more, and salvage left over is lost.'],
 };
-const legColBase = (n, flood) => (flood ? { 2: 4, 3: 2, 4: 2 } : { 2: 5, 3: 3, 4: 2 })[n] || 2; // packs each; about a dozen come back in all, fewer after the Flood
+const legColBase = (n, flood) => (flood ? { 2: 5, 3: 3, 4: 2 } : { 2: 6, 3: 4, 4: 3 })[n] || 3; // picks each, fewer after the Flood; a strong pack uses two of them
 const legColWait = (s, i) => !!(s.leg.pick && s.leg.pick.q[i] && s.leg.pick.q[i].length);
 // A card now belongs to this player: by claim after the Clean Slate, otherwise by joining their suit.
 function legGive(s, c, pi) {
@@ -2539,7 +2550,8 @@ function legCollapseBegin(s) {
   L.col = { stage: 'disaster', order, chooser, disaster: null, pos: 0, chosen: [], scav: [] };
   s.phase = 'collapse';
   const text = 'Most of what was built is about to be destroyed: the deck, who owns which card, the rules' + (co ? ' and the suit powers.' : ', the talents and half of every purse.') + `\nWhat ${co ? 'the team' : 'you'} had is weighed, and part of its worth comes back as salvage for the rebuild.\n${s.players[chooser].name}${co ? '' : ', last in the campaign,'} chooses the disaster.`;
-  legBook(s, `The Collapse. ${s.players[chooser].name} chooses the disaster.`); pushFx(s, 'legacy', 'The Collapse', text);
+  const hv = c.halved && s.players[c.halved.p] ? `${s.players[c.halved.p].name}’s campaign wins are halved, from ${c.halved.from} to ${c.halved.to}.` : '';
+  legBook(s, `The Collapse. ${hv ? hv + ' ' : ''}${s.players[chooser].name} chooses the disaster.`); pushFx(s, 'legacy', 'The Collapse', text + (hv ? '\n' + hv : ''));
 }
 const legColValue = (x) => x.talents.length * 2 + Object.keys(x.sharp).length + x.slots * 2 + Object.values(x.pw).reduce((a, v) => a + v, 0) + x.stars + Math.floor(x.recruits / 3);
 function legCollapseDestroy(s) {
@@ -2552,9 +2564,12 @@ function legCollapseDestroy(s) {
     return { talents: L.talents[i].slice(), sharp: { ...L.sharp[i] }, slots: Math.max(0, L.slots[i] - TALENT_SLOTS), pw, recruits, stars };
   });
   C.value = C.lost.map(legColValue);
+  { const own = s.players.map(() => 0); let wild = 0, free = 0; for (const c of REAL) { if (L.torn.includes(c)) continue; if (legSuit(s, c) === 'W') { wild++; continue; } const o = legOwnerOf(s, c); if (o == null) free++; else own[o]++; }
+    C.before = { players: s.players.map((p, i) => ({ talents: C.lost[i].talents.map((k) => TALENTS[k][0] + (C.lost[i].sharp[k] ? ' (sharpened)' : '')), slots: L.slots[i], powers: legSuitsOf(s, i).filter((su) => L.pw[su]).map((su) => ({ suit: su, lvl: L.pw[su] })), cards: own[i], coins: p.coins || 0 })), wild, free, torn: L.torn.length, rules: L.rules.map((r) => (LEG_RULES[r.key] ? LEG_RULES[r.key][0] : r.key)), scars: L.scars.length }; }
   const relief = (i) => (i === C.order[0] ? 6 : i === C.order[n - 1] ? 2 : 4);
-  C.budget = co ? s.players.map((_, i) => (i === C.chooser ? 6 + Math.ceil(C.value.reduce((a, v) => a + v, 0) / 2) : 0)) : s.players.map((_, i) => relief(i) + Math.ceil(C.value[i] / 2));
-  C.left = C.budget.slice(); C.fin = s.players.map((_, i) => co && i !== C.chooser); C.extra = s.players.map(() => 0); C.ruled = s.players.map(() => 0); C.keptTal = s.players.map(() => 0); C.keptSlot = s.players.map(() => 0);
+  const pool = 6 + Math.ceil(C.value.reduce((a, v) => a + v, 0) / 2); // co-op: one pool, shared out evenly, and what does not divide goes to whoever chose the disaster
+  C.budget = co ? s.players.map((_, i) => Math.floor(pool / n) + (i === C.chooser ? pool % n : 0)) : s.players.map((_, i) => relief(i) + Math.ceil(C.value[i] / 2));
+  C.left = C.budget.slice(); C.fin = s.players.map(() => false); C.extra = s.players.map(() => 0); C.ruled = s.players.map(() => 0); C.keptTal = s.players.map(() => 0); C.keptSlot = s.players.map(() => 0);
   C.oldRules = [...new Set(L.rules.map((r) => r.key))].filter((k) => LEG_RULES[k] && k !== 'jokers' && k !== 'gods');
   // What was lost, for the history book.
   s.players.forEach((p, i) => {
@@ -2562,7 +2577,7 @@ function legCollapseDestroy(s) {
     if (x.talents.length) bits.push(x.talents.map((k) => TALENTS[k][0] + (x.sharp[k] ? ' (sharpened)' : '')).join(', '));
     if (x.slots) bits.push('a fifth talent slot'); for (const su of Object.keys(x.pw)) bits.push(`${SUIT_SYM[su]} power at level ${x.pw[su] + 1}`);
     if (x.recruits) bits.push(`${x.recruits} recruited card${x.recruits === 1 ? '' : 's'}`);
-    legBook(s, `Lost in the Collapse, ${p.name}: ${bits.length ? bits.join('; ') : 'nothing built yet'}. Salvage: ${co ? (i === C.chooser ? C.budget[i] + ' for the team' : 'pooled') : C.budget[i]}.`);
+    legBook(s, `Lost in the Collapse, ${p.name}: ${bits.length ? bits.join('; ') : 'nothing built yet'}. Salvage: ${C.budget[i]}${co ? ', a share of the team’s' : ''}.`);
   });
   if (L.rules.length || L.scars.length) legBook(s, `Lifted by the Collapse: ${[L.rules.map((r) => (LEG_RULES[r.key] ? LEG_RULES[r.key][0] : r.key)).join(', '), L.scars.length ? `${L.scars.length} scar${L.scars.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(', and ')}.`);
   // The wipe.
@@ -2577,7 +2592,7 @@ function legCollapseDestroy(s) {
   if (!co) s.players.forEach((p) => { p.coins = dis === 'plague' ? 0 : Math.floor((p.coins || 0) / 2); });
   const D = COL_DISASTERS[dis];
   legBook(s, `${D[0]}: ${D[co ? 2 : 1]}`);
-  pushFx(s, 'legacy', D[0], `${D[co ? 2 : 1]}\n` + (co ? `The team has ${C.budget[C.chooser]} salvage, spent by ${nm(C.chooser)}.` : s.players.map((p, i) => `${p.name}: ${C.budget[i]} salvage`).join(' · ')));
+  pushFx(s, 'legacy', D[0], `${D[co ? 2 : 1]}\n` + (co ? 'The team’s salvage is shared out: ' : '') + s.players.map((p, i) => `${p.name}: ${C.budget[i]} salvage`).join(' · '));
 }
 // What a player can still buy with their salvage. The last entry is always Finish.
 function legSalvOpts(s, i) {
@@ -2586,9 +2601,9 @@ function legSalvOpts(s, i) {
   const x = C.lost[i], leader = !co && i === C.order[n - 1];
   if (!co && dis !== 'fire' && !(leader && C.keptTal[i] >= 1)) for (const t of x.talents) if (!L.talents[i].includes(t)) add('talent', t, 3, `Keep ${TALENTS[t][0]}`, TALENTS[t][1](n) + (x.sharp[t] ? ' It stays sharpened.' : ''));
   if (!co && x.slots > C.keptSlot[i]) add('slot', '', 2, 'Keep your fifth talent slot', 'Hold one more talent.');
-  if (!(co && dis === 'fire')) for (const q of co ? s.players.map((_, j) => j) : [i]) for (const su of Object.keys(C.lost[q].pw)) if (C.lost[q].pw[su] > 0) add('pw', `${q}:${su}`, 2, `Keep a level of ${SUIT_SYM[su]} power`, `${s.players[q].name}’s ${SUIT_SYM[su]} power goes back up one level.`);
-  if (dis !== 'flood' && C.extra[i] < (co ? 2 : 1)) add('pack', '', 4, 'An extra pack', 'Choose one more pack when the deck is rebuilt.');
-  if (C.ruled[i] < (co ? 2 : 1)) for (const key of C.oldRules.filter((k) => !L.flags[k] && !s.cfg.mods[k] && (!MOD_KEYS.includes(k) || legCanMod(s, k))).slice(0, 3)) add('rule', key, 2, `Restore ${LEG_RULES[key][0]}`, LEG_RULES[key][1]);
+  if (!(co && dis === 'fire')) for (const su of Object.keys(x.pw)) if (x.pw[su] > 0) add('pw', `${i}:${su}`, 2, `Keep a level of ${SUIT_SYM[su]} power`, `Your ${SUIT_SYM[su]} power goes back up one level.`);
+  if (dis !== 'flood' && C.extra[i] < 1) add('pack', '', 4, 'An extra pack', 'Choose one more pack when the deck is rebuilt.');
+  if (C.ruled[i] < 1) for (const key of C.oldRules.filter((k) => !L.flags[k] && !s.cfg.mods[k] && (!MOD_KEYS.includes(k) || legCanMod(s, k))).slice(0, 3)) add('rule', key, 2, `Restore ${LEG_RULES[key][0]}`, LEG_RULES[key][1]);
   out.push({ k: 'salv', what: 'finish', key: '', sp: 0, name: 'Finish', desc: !left ? 'Nothing is left to spend.' : dis === 'plague' ? `The ${left} salvage left is lost.` : co ? `The team starts this game ${left} point${left === 1 ? '' : 's'} up.` : `Turn the ${left} salvage left into ${left * 2} coins.` });
   return out;
 }
@@ -2608,15 +2623,16 @@ function legSalvBuy(s, i, o) {
 }
 // A bot saves what it built before anything else, then takes a pack.
 const legSalvBot = (opts) => { for (const w of ['talent', 'pack', 'slot', 'pw', 'rule', 'finish']) { const o = opts.find((x) => x.what === w); if (o) return o; } return opts[opts.length - 1]; };
-function legPackOpts(s) {
+function legPackOpts(s, i) {
   const C = s.leg.col;
-  return C.avail.map((key) => { const P = COL_PACKS[key]; return { k: 'pack', key, name: P.name, desc: (P.cards.length === 2 ? '' : P.cards.map(cardName).join(' ')) + (P.note ? (P.cards.length === 2 ? '' : '\n') + P.note : '') }; });
+  return C.avail.filter((key) => legPackCost(key) <= C.left2[i]).map((key) => { const P = COL_PACKS[key], two = legPackCost(key) === 2; return { k: 'pack', key, name: P.name + (two ? ' (2 picks)' : ''), desc: (P.cards.length === 2 ? '' : P.cards.map(cardName).join(' ')) + (P.note ? (P.cards.length === 2 ? '' : '\n') + P.note : '') }; });
 }
 function legPackTake(s, i, key) {
-  const C = s.leg.col; C.avail = C.avail.filter((k) => k !== key); C.chosen.push({ key, p: i }); C.left2[i]--; C.pos++;
+  const C = s.leg.col; if (!C.avail.includes(key) || legPackCost(key) > C.left2[i]) return;
+  C.avail = C.avail.filter((k) => k !== key); C.chosen.push({ key, p: i }); C.left2[i] -= legPackCost(key); C.pos++;
   legBook(s, `${s.players[i].name} brings ${COL_PACKS[key].name} into the new deck.`);
 }
-const legPackBot = (s) => { const w = { r5: 5, r10: 4, r11: 4, r12: 4, r13: 4 }; return s.leg.col.avail.map((k) => ({ k, v: (w[k] || 3) + rnd(500) / 100 })).sort((a, b) => b.v - a.v)[0].k; }; // a taste for fives and tens, but not the same deck every time
+const legPackBot = (s, i) => { const C = s.leg.col, w = { r5: 14, r10: 11.5, r11: 11.5, r12: 11.5, r13: 11.5, fives2: 10.5, jokers: 10.5 }; return C.avail.filter((k) => legPackCost(k) <= C.left2[i]).map((k) => ({ k, v: ((w[k] || 3) + rnd(500) / 100) / legPackCost(k) })).sort((a, b) => b.v - a.v)[0].k; }; // a strong pack has to be worth two ordinary ones
 function legCollapseBuild(s) {
   const L = s.leg, C = L.col, cards = [];
   for (const x of C.chosen) for (const c of COL_PACKS[x.key].cards) { cards.push(c); if (!L.sig[c]) legGive(s, c, x.p); }
@@ -2628,7 +2644,7 @@ function legCollapseBuild(s) {
   const by = s.players.map((p, i) => { const m = C.chosen.filter((x) => x.p === i).map((x) => COL_PACKS[x.key].name); return m.length ? `${p.name}: ${m.join(', ')}` : ''; }).filter(Boolean);
   const text = `${cards.length} cards.\n${by.join('\n')}` + (C.scav.length ? `\nScavenged, for their suits: ${C.scav.map((k) => COL_PACKS[k].name).join(', ')}` : '') + (gone.length ? `\nGone for the rest of the campaign: ${gone.join(', ')}` : '') + '\nGames from here on count double.';
   legBook(s, `The deck is rebuilt: ${text.replace(/\n/g, ' ')}`); pushFx(s, 'legacy', 'The deck is rebuilt', text);
-  C.stage = 'done'; L.colDone = true; L.col = { stage: 'done', disaster: C.disaster, chosen: C.chosen, scav: C.scav, gone };
+  C.stage = 'done'; L.colDone = true; L.col = { stage: 'done', disaster: C.disaster, chosen: C.chosen, scav: C.scav, gone, before: C.before, salvage: C.budget };
 }
 // Move the Collapse on as far as it can go without a person's answer.
 function legCollapseRun(s) {
@@ -2660,11 +2676,11 @@ function legCollapseRun(s) {
       continue;
     }
     if (C.stage === 'packs') {
-      let i = -1; for (let j = 0; j < n; j++) { const q = C.order[(C.pos + j) % n]; if (C.left2[q] > 0 && C.avail.length) { i = q; C.pos += j; break; } }
+      let i = -1; for (let j = 0; j < n; j++) { const q = C.order[(C.pos + j) % n]; if (C.avail.some((k) => legPackCost(k) <= C.left2[q])) { i = q; C.pos += j; break; } }
       if (i < 0) { legCollapseBuild(s); return; }
       if (legColWait(s, i)) return;
-      if (s.players[i].bot) { legPackTake(s, i, legPackBot(s)); continue; }
-      legQueue(s, i, { type: 'packs', title: `Rebuild the deck: choose a pack (${C.left2[i]} to choose). What you bring is yours.`, opts: legPackOpts(s) }); return;
+      if (s.players[i].bot) { legPackTake(s, i, legPackBot(s, i)); continue; }
+      legQueue(s, i, { type: 'packs', title: `Rebuild the deck: ${C.left2[i]} pick${C.left2[i] === 1 ? '' : 's'} left. What you bring is yours.`, opts: legPackOpts(s, i) }); return;
     }
     return;
   }
